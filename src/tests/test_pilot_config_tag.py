@@ -218,6 +218,98 @@ def test_model_type_tag():
     return True
 
 
+def test_gamma_budget_and_byzantine_tags():
+    """Both knobs change the system materially, so neither may share a
+    directory with the honest / default-budget runs already on disk.
+
+    Untagged at their current values is load-bearing: every result in
+    results/ was produced at gamma_budget=0.35 with no attacker, and
+    --skip-completed would silently reuse them if the tag did not change.
+    """
+    m = _load_pilot_module()
+    base = m._config_tag(_Args())
+
+    # Defaults, explicit or absent, must reproduce the historical tag.
+    assert m._config_tag(_Args(gamma_budget=0.35)) == base
+    assert m._config_tag(_Args(byzantine_fraction=0.0)) == base
+    # Float noise must not tag (0.1+0.25 != 0.35 exactly in binary).
+    assert m._config_tag(_Args(gamma_budget=0.1 + 0.25)) == base
+
+    # Non-defaults must each produce their own distinct directory.
+    seen = {base}
+    for gb, suffix in ((0.55, "gb055"), (1.0, "gb100")):
+        t = m._config_tag(_Args(gamma_budget=gb))
+        assert t == f"{base}_{suffix}", (gb, t)
+        seen.add(t)
+    t = m._config_tag(_Args(byzantine_fraction=0.2,
+                            attack_types="null_space"))
+    assert "byz020" in t and "atk-null_space" in t, t
+    seen.add(t)
+    # Two attacks collapse into one readable segment.
+    t2 = m._config_tag(_Args(byzantine_fraction=0.2,
+                             attack_types="null_space,layerwise"))
+    assert "atk-null_space-layerwise" in t2, t2
+    seen.add(t2)
+    # The sweep arms must not collide with each other.
+    assert len(seen) == 5, sorted(seen)
+    print("✓ gamma-budget and byzantine tags: untagged at defaults, "
+          "distinct otherwise")
+    return True
+
+
+def test_sweep_flag_validation_rejects_the_destructive_values():
+    """REVIEW FINDINGS. Both new float flags have a value that is silently
+    destructive rather than loud, so both are range-checked in main().
+
+    gamma_budget=0 empties the promoted set every round -- measured directly
+    on the scheduler: 10 clients at trust 0.9, streak 5, freshly verified
+    give verified=10 promoted=0 at 0.0, versus 7/3 at 0.35 and 3/7 at 1.0.
+    That IS the full_verify arm, under a directory named gb000 that looks
+    like a deliberate TAVS setting.
+
+    byzantine_fraction=1.0 leaves num_honest = 0, a run with no honest
+    client whose accuracy collapse reads as a defence failure.
+
+    attack_types had no choices= (unlike --model-type), so a typo only
+    raised inside a Ray worker after the run had started.
+    """
+    import subprocess
+    import sys as _sys
+    from pathlib import Path as _Path
+    root = _Path(__file__).resolve().parents[2]
+    script = root / "experiments" / "pilot_skip_comparison.py"
+    cases = [
+        (["--gamma-budget", "0"], "--gamma-budget must be in"),
+        (["--gamma-budget", "-0.1"], "--gamma-budget must be in"),
+        (["--gamma-budget", "1.5"], "--gamma-budget must be in"),
+        (["--byzantine-fraction", "1.0"], "--byzantine-fraction must be in"),
+        (["--byzantine-fraction", "-0.1"], "--byzantine-fraction must be in"),
+        (["--attack-types", "null-space"], "--attack-types: unknown"),
+        (["--attack-types", "null_space,bogus"], "--attack-types: unknown"),
+    ]
+    for args, expect in cases:
+        # timeout is load-bearing, not defensive. If a guard is ever removed,
+        # the bad value stops being rejected and the subprocess goes on to
+        # start a REAL training run -- which hangs the suite instead of
+        # failing it. Found exactly that way while mutation-testing these
+        # guards. A guard that works exits in well under a second.
+        try:
+            r = subprocess.run([_sys.executable, str(script), *args,
+                                "--rounds", "40", "--seeds", "1"],
+                               capture_output=True, text=True,
+                               cwd=str(root), timeout=60)
+        except subprocess.TimeoutExpired:
+            raise AssertionError(
+                f"{args} was NOT rejected -- the process got past validation "
+                f"and began a real run. The guard is missing or broken."
+            )
+        out = r.stdout + r.stderr
+        assert expect in out, f"{args} was not rejected; got: {out[-300:]}"
+        assert r.returncode != 0, f"{args} must exit non-zero"
+    print(f"✓ all {len(cases)} destructive flag values are rejected at the CLI")
+    return True
+
+
 def main():
     print("🧪 pilot _config_tag Test Suite")
     print("=" * 60)
@@ -227,6 +319,8 @@ def main():
         test_partial_noise_config_raises,
         test_streak_score_cutoff_tag,
         test_model_type_tag,
+        test_gamma_budget_and_byzantine_tags,
+        test_sweep_flag_validation_rejects_the_destructive_values,
     ]
     for t in tests:
         assert t() is True
