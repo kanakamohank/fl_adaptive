@@ -201,6 +201,18 @@ def _config_tag(args) -> str:
     _ssc = float(getattr(args, "streak_score_cutoff", 0.8))
     if abs(_ssc - 0.8) > 1e-9:
         parts.append(f"ssc{int(round(_ssc * 100)):03d}")
+    # gamma_budget bounds the aggregate weight unverified clients may hold.
+    # Untagged at 0.35 so every run already on disk keeps its path.
+    _gb = float(getattr(args, "gamma_budget", 0.35))
+    if abs(_gb - 0.35) > 1e-9:
+        parts.append(f"gb{int(round(_gb * 100)):03d}")
+    # Byzantine clients. Untagged at 0.0 -- every existing result is honest-only,
+    # and an attacked run shares nothing meaningful with them.
+    _bf = float(getattr(args, "byzantine_fraction", 0.0))
+    if _bf > 0:
+        parts.append(f"byz{int(round(_bf * 100)):03d}")
+        _at = str(getattr(args, "attack_types", "null_space") or "null_space")
+        parts.append("atk-" + _at.replace(",", "-"))
     return "_".join(parts)
 
 
@@ -294,7 +306,8 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
     # historical name so the dataclass default (True = off) stays stable.
     _disable_trust_wagg = not bool(getattr(args, "trust_weighted_aggregation", False))
     tavs_config = TavsEspConfig(
-        theta_low=0.3, theta_high=0.7, alpha_trust=_alpha_trust, gamma_budget=0.35,
+        theta_low=0.3, theta_high=0.7, alpha_trust=_alpha_trust,
+        gamma_budget=float(getattr(args, "gamma_budget", 0.35)),
         initial_trust=_initial_trust,
         tau_ramp=5.0,
         k_trust=3, target_k=150,
@@ -414,7 +427,10 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         num_rounds=args.rounds,
         num_clients=args.num_clients,
         clients_per_round=args.clients_per_round,
-        byzantine_fraction=0.0,   # honest only
+        byzantine_fraction=float(getattr(args, "byzantine_fraction", 0.0)),
+        attack_types=[a.strip() for a in
+                      str(getattr(args, "attack_types", "null_space")
+                          or "null_space").split(",") if a.strip()],
         tavs_config=tavs_config,
         strategy_class=strategy_class,
         model_type=str(getattr(args, "model_type", "cifar_cnn") or "cifar_cnn"),
@@ -831,6 +847,39 @@ def main():
                              "must be raised together to test the expiry at "
                              "all. Doing so does NOT lift the skip rate -- see "
                              "--s-max-appearances.")
+    parser.add_argument("--gamma-budget", type=float, default=0.35,
+                        dest="gamma_budget",
+                        help="Max share of AGGREGATE WEIGHT that unverified "
+                             "(skipped) clients may hold in a round: "
+                             "gamma = sum(p_i) / (|V| + sum(p_i)). Default "
+                             "0.35. This is the binding limiter on the skip "
+                             "rate -- measured over 10 seeds it demotes 200.4 "
+                             "of 400 sampled client-rounds, against trust "
+                             "eligibility's 10.7. Pre-demotion demand is "
+                             "0.815, so the budget is refusing most of it. "
+                             "1.0 disables the constraint entirely, which is "
+                             "the same as removing it. Raising it WITHOUT a "
+                             "--byzantine-fraction arm shows only that "
+                             "checking less saves more, which is trivially "
+                             "true: pair the two.")
+    parser.add_argument("--byzantine-fraction", type=float, default=0.0,
+                        dest="byzantine_fraction",
+                        help="Fraction of the client pool that is Byzantine. "
+                             "Default 0.0 -- every result on disk is "
+                             "honest-only, so the staleness, dose, floor and "
+                             "schedule findings say NOTHING about behaviour "
+                             "under attack. Required to make a gamma_budget "
+                             "sweep meaningful, since gamma exists precisely "
+                             "to bound unverified influence.")
+    parser.add_argument("--attack-types", default="null_space",
+                        dest="attack_types",
+                        metavar="null_space[,layerwise]",
+                        help="Comma-separated attacks for the Byzantine "
+                             "clients: null_space, layerwise. Ignored when "
+                             "--byzantine-fraction is 0. NOTE these are "
+                             "GRADIENT attacks; they are a different threat "
+                             "from the label noise the rest of the pipeline "
+                             "studies.")
     parser.add_argument("--model-type", default="cifar_cnn",
                         choices=["cifar_cnn", "resnet18"],
                         dest="model_type",
@@ -943,6 +992,35 @@ def main():
     # flips among the first 10 labels. Refuse at parse time.
     _expected_k = {"cifar10": 10, "cifar100": 100}
     _exp = _expected_k.get(getattr(args, "dataset", "cifar10"))
+    # Range guards on the two new float flags. Both have a value that is
+    # silently destructive rather than loud: gamma_budget=0 empties the
+    # promoted set every round (verified 10/10, measured), which IS the
+    # full_verify arm wearing a TAVS directory name (gb000); and
+    # byzantine_fraction=1.0 leaves num_honest=0, a run with no honest
+    # client at all whose accuracy collapse reads as a defence failure.
+    if not 0.0 < args.gamma_budget <= 1.0:
+        raise SystemExit(
+            f"--gamma-budget must be in (0.0, 1.0], got {args.gamma_budget}. "
+            f"0 or below demotes every promoted client every round, which "
+            f"silently turns TAVS into full verification. Use 1.0 to disable "
+            f"the constraint."
+        )
+    if not 0.0 <= args.byzantine_fraction < 1.0:
+        raise SystemExit(
+            f"--byzantine-fraction must be in [0.0, 1.0), got "
+            f"{args.byzantine_fraction}. At 1.0 there are no honest clients "
+            f"left, and above 1.0 num_honest goes negative."
+        )
+    _KNOWN_ATTACKS = {"null_space", "layerwise"}
+    _bad = [a.strip() for a in str(args.attack_types or "").split(",")
+            if a.strip() and a.strip() not in _KNOWN_ATTACKS]
+    if _bad:
+        raise SystemExit(
+            f"--attack-types: unknown {_bad}. Known: "
+            f"{sorted(_KNOWN_ATTACKS)}. Without this check the typo reaches "
+            f"the Ray worker and raises 'Unknown client type' only after the "
+            f"run has started."
+        )
     if _exp is not None and int(getattr(args, "label_noise_num_classes", 10)) != _exp:
         raise SystemExit(
             f"--dataset={args.dataset} requires --label-noise-num-classes={_exp}; "
