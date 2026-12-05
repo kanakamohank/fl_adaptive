@@ -170,9 +170,20 @@ only distinguishable by the loss pattern on its own data.
 and the cosine gate are all consensus-deviation defences. A client doing
 honest gradient descent on wrong labels produces a perfectly normal-looking
 update, so there is nothing for them to catch. They were not misconfigured;
-they are aimed at a different threat. This has **not** been tested under an
-actual Byzantine attacker — `byzantine_fraction` is 0.0 in every run on
-disk — so it does not show they are useless, only that they are idle here.
+they are aimed at a different threat.
+
+This has **not** been tested under an attacker in the regime that matters.
+Over all 801 `pipeline_results.json` under `results/`: 674 runs have label
+noise only, **6 have a Byzantine attacker only** (`clip_factor_sweep` and
+`verification_strategy_comparison`, at byzantine_fraction 0.15 and 0.25,
+20 rounds, layerwise + distributed attacks, and **no label noise**), 121
+have neither, and **0 combine label noise with an attacker**. Parts sum to
+801. So the idle-defence reading is untested against an adversary who is
+actively trying to look normal.
+
+*(An earlier version of this file said "byzantine_fraction is 0.0 in every
+run on disk". That was wrong — 6 runs have an attacker. The claim that
+matters, and that is true, is that no run combines noise with an attacker.)*
 
 ---
 
@@ -189,11 +200,37 @@ disk — so it does not show they are useless, only that they are idle here.
 
 ## Open questions
 
-1. **Does `gamma_budget` need to exist?** It is the limiter, and it is the
-   only thing bounding unverified influence per round. Sweep
-   0.35 / 0.55 / 0.75 / 1.0 **with a Byzantine arm** — 1.0 is the same as
-   removing it. Without an attacker the sweep only shows that checking less
-   saves more, which is trivially true.
+1. **Does `gamma_budget` need to exist?** Sweep 0.35 / 0.55 / 0.75 / 1.0
+   **with a Byzantine arm** — 1.0 is the same as removing it. Without an
+   attacker the sweep only shows that checking less saves more, which is
+   trivially true.
+
+   **But note what the budget is already measurably doing, beyond bounding
+   influence: it is what makes verification SELECTIVE.** Replaying both
+   phases over the full 4000 client-rounds and labelling each by ground
+   truth:
+
+   | | skipped | verified | gap |
+   |---|---|---|---|
+   | with the budget (0.35) | 1256 rounds, **30.3% noisy** | 2744 rounds, **44.0% noisy** | **+13.7 pts** |
+   | without it (gamma = 1.0) | 3260 rounds, 39.6% noisy | 740 rounds, 40.1% noisy | **+0.5 pts** |
+
+   Base rate is 39.7%. With the budget, the clients that get checked are
+   enriched for noisy ones and the clients that skip are enriched for clean
+   ones. Without it, both sides sit at the base rate: **checking becomes
+   uncorrelated with who is actually noisy.**
+
+   The reason is structural. Phase 1 uses trust only at `theta_low`, which
+   routes 107 of 4000 client-rounds. Everything else is tentatively
+   promoted. It is Phase 2 — demoting in ascending trust order until the
+   budget is met — that actually converts the trust score into a
+   verification decision. Remove it and the trust score stops driving
+   routing almost entirely.
+
+   This does not settle whether the budget should stay: a cheaper mechanism
+   could do the same selection. It does mean "remove gamma_budget" is not a
+   free simplification, and the sweep has to measure selectivity, not just
+   accuracy and skip rate.
 2. **Does BVD earn its place?** AUROC 0.373 on this data, yet it still gates
    aggregation and resets streaks. Test removing it (`enable_outlier_detection
    = False`) against keeping it, with and without an attacker.

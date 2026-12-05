@@ -112,6 +112,45 @@ class TavsScheduler:
         # wrong: it is that t* was previously un-settable at all, being split
         # across a config field and a literal in the source.
         streak_score_cutoff: float = 0.8,
+        # Which scheduling policy to use.
+        #
+        # "tiered"  (default, unchanged): the three-tier scheme plus the
+        #           Phase-2 weight budget. Every result on disk used this.
+        #
+        # "backoff": one rule replaces Tier 1/2/3, p_decoy AND the budget.
+        #           A client at level k is verified with probability
+        #               p_k = max(backoff_p_min, k ** -backoff_s)
+        #           where k is its clean streak + 1. Level rises on a clean
+        #           check and resets on a bad one, so a client that keeps
+        #           behaving is checked geometrically less often -- TCP-style
+        #           backoff -- while a client that misbehaves drops straight
+        #           back to being checked every round.
+        #
+        # WHY backoff_s MUST NOT EXCEED 1. The total expected checks for one
+        # client over T rounds is sum_k k**-s. For s <= 1 that diverges, so
+        # every client is re-checked forever. For s > 1 it CONVERGES (at
+        # s=2 it totals pi^2/6 ~ 1.64), meaning after a couple of checks a
+        # client is never looked at again -- a permanent free pass, and the
+        # exact hole the bootstrap gate exists to close. The constructor
+        # rejects s > 1.
+        verification_policy: str = "tiered",
+        backoff_s: float = 1.0,
+        backoff_p_min: float = 0.05,
+        # What the backoff level is keyed on.
+        #
+        # "streak": k = clean_streak + 1. Simple, but coarse -- it is an
+        #           integer that resets to 0 on one bad check, so it forgets
+        #           a long good history instantly and treats "2 clean checks"
+        #           identically whether the client is excellent or marginal.
+        #
+        # "trust":  k is derived from the trust EMA instead,
+        #               k = 1 + k_scale * max(0, t_eff - theta_low)
+        #                             / max(1e-9, 1 - theta_low)
+        #           so the level rises smoothly with accumulated evidence.
+        #           Trust is the better discriminator -- it integrates every
+        #           past check rather than the current run of them.
+        backoff_key: str = "streak",
+        backoff_k_scale: float = 20.0,
     ):
         # 1-to-1 Notation Mapping with Paper
         self.gamma_budget = gamma_budget  # \gamma_{budget}: Max unverified influence
@@ -160,6 +199,31 @@ class TavsScheduler:
                 f"{streak_score_cutoff!r}."
             )
         self.streak_score_cutoff = streak_score_cutoff
+        if verification_policy not in ("tiered", "backoff"):
+            raise ValueError(
+                f"verification_policy must be 'tiered' or 'backoff', got "
+                f"{verification_policy!r}"
+            )
+        self.verification_policy = verification_policy
+        if not 0.0 < backoff_s <= 1.0:
+            raise ValueError(
+                f"backoff_s must be in (0.0, 1.0], got {backoff_s}. Above 1 "
+                f"the total expected checks per client converges, so a "
+                f"client stops being verified entirely after a finite number "
+                f"of checks."
+            )
+        self.backoff_s = backoff_s
+        if not 0.0 <= backoff_p_min <= 1.0:
+            raise ValueError(
+                f"backoff_p_min must be in [0.0, 1.0], got {backoff_p_min}"
+            )
+        self.backoff_p_min = backoff_p_min
+        if backoff_key not in ("streak", "trust"):
+            raise ValueError(
+                f"backoff_key must be 'streak' or 'trust', got {backoff_key!r}"
+            )
+        self.backoff_key = backoff_key
+        self.backoff_k_scale = float(backoff_k_scale)
 
         # State tracking
         self.trust_scores: Dict[str, float] = {}       # T_i(r)
@@ -250,7 +314,10 @@ class TavsScheduler:
                 # promoted before it has been looked at even once.
 
         V, P, D = set(), set(), set()
-        
+
+        if self.verification_policy == "backoff":
+            return self._schedule_backoff(available_clients, round_num)
+
         # --- PHASE 1: SEGMENTATION & DECOY INJECTION (Section 4.2) ---
         for cid in available_clients:
             t_eff = self.get_effective_trust(cid, round_num)
@@ -286,7 +353,19 @@ class TavsScheduler:
         # "If violated, the lowest-T_i promoted clients are demoted to verified status"
         
         # Sort tentatively promoted clients by trust score (ascending)
-        sorted_promoted = sorted(list(P), key=lambda c: self.get_effective_trust(c, round_num))
+        # Tie-break on the client id, NOT on set iteration order.
+        #
+        # P is a set, so `sorted(list(P), key=trust)` left clients with equal
+        # effective trust in hash order, which Python randomises per process.
+        # Ties are common here: a cohort of clients that have all been
+        # verified the same number of times with the same clipped score sit
+        # at identical trust. The result was that the same seed and the same
+        # config demoted DIFFERENT clients on different runs. Measured on the
+        # replay harness across PYTHONHASHSEED 0/1/2, selectivity moved
+        # +11.5 / +12.1 / +11.1 points and the skip rate 31.9 / 31.5 / 32.2%.
+        # Small, but it means results were not reproducible.
+        sorted_promoted = sorted(
+            P, key=lambda c: (self.get_effective_trust(c, round_num), str(c)))
         
         # Iteratively demote until the budget condition holds
         while True:
@@ -305,6 +384,57 @@ class TavsScheduler:
             P.remove(demoted_client)
             V.add(demoted_client)
 
+        return V, P, D
+
+    def backoff_probability(self, client_id: str, round_num: int = None) -> float:
+        """Verification probability for one client under the backoff policy.
+
+        k = clean_streak + 1, so a client with no clean history is k=1 and is
+        verified with probability 1.0 -- it cannot skip until it has earned
+        at least one clean check. p_min is the floor that stops the tail
+        growing without bound; it is what replaces the staleness caps.
+        """
+        if self.backoff_key == "trust":
+            if round_num is None:
+                t = self.trust_scores.get(client_id, self.initial_trust)
+            else:
+                t = self.get_effective_trust(client_id, round_num)
+            span = max(1e-9, 1.0 - self.theta_low)
+            k = 1.0 + self.backoff_k_scale * max(0.0, t - self.theta_low) / span
+        else:
+            k = self.clean_streaks.get(client_id, 0) + 1
+        return max(self.backoff_p_min, float(k) ** (-self.backoff_s))
+
+    def _schedule_backoff(self, available_clients, round_num):
+        """One rule instead of three tiers, a decoy roll and a weight budget.
+
+        Every skipped client is covered: there is no tier that escapes the
+        roll, which was true of the tiered policy (the decoy roll sat inside
+        the Tier-3 branch, so Tier 2 -- 62.8% of client-rounds -- was never
+        subject to a surprise check).
+
+        The bootstrap gate is kept: a client that has never been verified is
+        always verified, so a fresh identity cannot be promoted on no
+        evidence. theta_low is kept as a hard floor for clients whose trust
+        has actually collapsed, because the streak alone forgets a bad
+        history after k_trust clean checks while trust does not.
+        """
+        V, P, D = set(), set(), set()
+        for cid in available_clients:
+            if self.bootstrap_verify_new_clients and cid not in self.last_verified_round:
+                V.add(cid)
+                continue
+            if self.get_effective_trust(cid, round_num) < self.theta_low:
+                V.add(cid)
+                continue
+            if self._csprng_roll(cid, round_num) < self.backoff_probability(
+                    cid, round_num):
+                # Verified, but told it was promoted -- every check under this
+                # policy is a decoy in the old sense, which is the point.
+                V.add(cid)
+                D.add(cid)
+            else:
+                P.add(cid)
         return V, P, D
 
     def update_trust(self, client_id: str, behavior_score: float, was_verified: bool,
