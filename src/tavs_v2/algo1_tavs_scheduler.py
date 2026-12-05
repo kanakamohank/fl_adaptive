@@ -224,6 +224,22 @@ class TavsScheduler:
             )
         self.backoff_key = backoff_key
         self.backoff_k_scale = float(backoff_k_scale)
+        if (verification_policy == "backoff"
+                and (s_max_appearances != 4 or s_max_rounds != 10)):
+            # The backoff path never calls is_stale, so these do nothing.
+            # Silence here would be worse than noise: _config_tag still
+            # writes sa/sr segments, so two behaviourally identical runs
+            # would land in different directories and a later analysis could
+            # read pure noise between them as a caps effect.
+            import warnings
+            warnings.warn(
+                f"s_max_appearances={s_max_appearances} / "
+                f"s_max_rounds={s_max_rounds} have NO EFFECT under "
+                f"verification_policy='backoff': the backoff path does not "
+                f"consult is_stale. backoff_p_min={backoff_p_min} is what "
+                f"bounds the tail instead.",
+                RuntimeWarning, stacklevel=2,
+            )
 
         # State tracking
         self.trust_scores: Dict[str, float] = {}       # T_i(r)

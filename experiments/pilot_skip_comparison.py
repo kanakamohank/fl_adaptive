@@ -190,12 +190,17 @@ def _config_tag(args) -> str:
             parts.append(f"twflr{int(round(float(_flr) * 100)):03d}")
     # Staleness caps are OUTSIDE the twagg block: they govern routing, which
     # applies whether or not trust is translated into aggregation weight.
-    _sa = int(getattr(args, "s_max_appearances", 4) or 4)
-    if _sa != 4:
-        parts.append(f"sa{_sa:02d}")
-    _sr = int(getattr(args, "s_max_rounds", 10) or 10)
-    if _sr != 10:
-        parts.append(f"sr{_sr:02d}")
+    # Staleness caps are a NO-OP under the backoff policy (its scheduler
+    # never calls is_stale), so tagging them there would name a directory
+    # after a setting that did nothing -- and would split two behaviourally
+    # identical runs across two directories.
+    if str(getattr(args, "verification_policy", "tiered") or "tiered") == "tiered":
+        _sa = int(getattr(args, "s_max_appearances", 4) or 4)
+        if _sa != 4:
+            parts.append(f"sa{_sa:02d}")
+        _sr = int(getattr(args, "s_max_rounds", 10) or 10)
+        if _sr != 10:
+            parts.append(f"sr{_sr:02d}")
     # Also outside the twagg block: the streak cutoff gates Tier-3 ENTRY, so
     # it changes routing whether or not trust is translated into weight.
     _ssc = float(getattr(args, "streak_score_cutoff", 0.8))
@@ -208,6 +213,22 @@ def _config_tag(args) -> str:
         parts.append(f"gb{int(round(_gb * 100)):03d}")
     # Byzantine clients. Untagged at 0.0 -- every existing result is honest-only,
     # and an attacked run shares nothing meaningful with them.
+    # Verification policy. Untagged at "tiered" so every run on disk keeps
+    # its path; a backoff run shares nothing meaningful with a tiered one.
+    _pol = str(getattr(args, "verification_policy", "tiered") or "tiered")
+    if _pol != "tiered":
+        parts.append(f"pol-{_pol}")
+        parts.append(f"bs{int(round(float(getattr(args,'backoff_s',1.0))*100)):03d}")
+        parts.append(f"bpm{int(round(float(getattr(args,'backoff_p_min',0.05))*100)):03d}")
+        _bk = str(getattr(args, "backoff_key", "streak") or "streak")
+        if _bk != "streak":
+            parts.append(f"bk-{_bk}")
+            # k_scale only changes behaviour for the trust-keyed variant.
+            # Omitting it collided k_scale=20 and k_scale=50 in one
+            # directory, which --skip-completed would then silently reuse.
+            _ks = float(getattr(args, "backoff_k_scale", 20.0))
+            if abs(_ks - 20.0) > 1e-9:
+                parts.append(f"bks{int(round(_ks)):03d}")
     _bf = float(getattr(args, "byzantine_fraction", 0.0))
     if _bf > 0:
         parts.append(f"byz{int(round(_bf * 100)):03d}")
@@ -321,6 +342,12 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         trust_weight_strength=float(
             getattr(args, "trust_weight_strength", 1.0)),
         streak_score_cutoff=float(getattr(args, "streak_score_cutoff", 0.8)),
+        verification_policy=str(getattr(args, "verification_policy", "tiered")
+                                or "tiered"),
+        backoff_s=float(getattr(args, "backoff_s", 1.0)),
+        backoff_p_min=float(getattr(args, "backoff_p_min", 0.05)),
+        backoff_key=str(getattr(args, "backoff_key", "streak") or "streak"),
+        backoff_k_scale=float(getattr(args, "backoff_k_scale", 20.0)),
         s_max_appearances=int(getattr(args, "s_max_appearances", 4) or 4),
         s_max_rounds=int(getattr(args, "s_max_rounds", 10) or 10),
         # One CLI flag sets BOTH floors. Omitted -> the dataclass defaults
@@ -847,6 +874,67 @@ def main():
                              "must be raised together to test the expiry at "
                              "all. Doing so does NOT lift the skip rate -- see "
                              "--s-max-appearances.")
+    parser.add_argument("--verification-policy", default="tiered",
+                        choices=["tiered", "backoff"],
+                        dest="verification_policy",
+                        help="How the scheduler decides who is verified. "
+                             "'tiered' (default) is the three-tier scheme "
+                             "plus the Phase-2 weight budget -- every result "
+                             "on disk used it. 'backoff' replaces Tier 1/2/3, "
+                             "the constant p_decoy and the budget with one "
+                             "rule: p(verify) = max(p_min, k ** -s) where k "
+                             "is the clean streak + 1. Replaying the real "
+                             "scheduler over the logged cohorts, backoff at "
+                             "s=1.0 skips 53.3%% of client-rounds against "
+                             "tiered's 32.2%%, while keeping +6.3 points of "
+                             "selectivity (noisy share among verified minus "
+                             "among skipped) against tiered's +11.6 and "
+                             "+0.7 for simply switching the budget off. That "
+                             "replay freezes model weights, so it says "
+                             "NOTHING about accuracy -- that is what this "
+                             "flag exists to measure.")
+    parser.add_argument("--backoff-s", type=float, default=1.0,
+                        dest="backoff_s",
+                        help="Backoff exponent. p(verify) = k ** -s, so "
+                             "higher s backs off faster. MUST be in "
+                             "(0.0, 1.0]: sum_k k**-s diverges for s <= 1 "
+                             "(every client re-checked forever) and "
+                             "CONVERGES for s > 1 (at s=2 a client is "
+                             "checked ~1.64 times EVER, then never again). "
+                             "The scheduler rejects s > 1. Lower s trades "
+                             "skipping for selectivity: s=0.5 gave 36.4%% "
+                             "skip at +7.1 points, s=1.0 gave 53.3%% at "
+                             "+6.3. No effect unless "
+                             "--verification-policy backoff.")
+    parser.add_argument("--backoff-p-min", type=float, default=0.05,
+                        dest="backoff_p_min",
+                        help="Floor on the verification probability, in "
+                             "[0, 1]. This is what replaces the staleness "
+                             "caps: without it the backoff tail is unbounded "
+                             "and a long-lived client could go very long "
+                             "unchecked by luck. At 0.05 a settled client is "
+                             "checked about 1 round in 20. No effect unless "
+                             "--verification-policy backoff.")
+    parser.add_argument("--backoff-key", default="streak",
+                        choices=["streak", "trust"],
+                        dest="backoff_key",
+                        help="What the backoff level k is derived from. "
+                             "'streak' (default) uses the clean streak; "
+                             "'trust' uses the trust EMA. MEASURED: trust is "
+                             "much worse (+0.1 points of selectivity vs "
+                             "+6.3), because it is an EMA at alpha=0.7 so "
+                             "one bad check moves p(verify) from 0.051 to "
+                             "only 0.088, where a streak reset takes it from "
+                             "0.050 straight to 1.0. Responsiveness beats "
+                             "discriminative power here. Kept for ablation.")
+    parser.add_argument("--backoff-k-scale", type=float, default=20.0,
+                        dest="backoff_k_scale",
+                        help="Only used with --backoff-key trust: scales how "
+                             "fast the level rises with trust. Ignored for "
+                             "the default streak key. Exposed so the "
+                             "trust-keyed ablation is reproducible -- "
+                             "without it two runs at different k_scale "
+                             "shared one results directory.")
     parser.add_argument("--gamma-budget", type=float, default=0.35,
                         dest="gamma_budget",
                         help="Max share of AGGREGATE WEIGHT that unverified "

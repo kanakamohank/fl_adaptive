@@ -241,6 +241,180 @@ def test_an_unknown_policy_is_rejected():
     return True
 
 
+def test_backoff_reaches_the_scheduler_from_the_config():
+    """Guard the wiring end to end, WITHOUT importing the strategy.
+
+    A field nothing threads through is a field that silently does nothing --
+    this repo already hit exactly that with model_type, where the strategy
+    read it off the wrong config object and shipped a CIFARCNN while holding
+    ResNet-18 blocks.
+
+    Parsed with ast rather than imported because tavs_esp_strategy imports
+    torch, which is not installed in every environment this suite runs in.
+    A test that silently skips is worse than one that fails, so this checks
+    the source directly and always runs.
+    """
+    import ast
+    src = (ROOT / "src" / "tavs_v2" / "tavs_esp_strategy.py").read_text()
+    tree = ast.parse(src)
+
+    # (a) the dataclass carries the fields with the historical defaults
+    cfg = next(n for n in ast.walk(tree)
+               if isinstance(n, ast.ClassDef) and n.name == "TavsEspConfig")
+    defaults = {}
+    for stmt in cfg.body:
+        if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            if stmt.value is not None:
+                try:
+                    defaults[stmt.target.id] = ast.literal_eval(stmt.value)
+                except ValueError:
+                    pass
+    for field, want in (("verification_policy", "tiered"),
+                        ("backoff_s", 1.0), ("backoff_p_min", 0.05),
+                        ("backoff_key", "streak")):
+        assert field in defaults, f"{field} missing from TavsEspConfig"
+        assert defaults[field] == want, (field, defaults[field], want)
+
+    # (b) the TavsScheduler(...) call actually forwards them
+    call = next(n for n in ast.walk(tree)
+                if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Name)
+                and n.func.id == "TavsScheduler")
+    forwarded = {k.arg for k in call.keywords}
+    for field in ("verification_policy", "backoff_s", "backoff_p_min",
+                  "backoff_key"):
+        assert field in forwarded, (
+            f"{field} is on the config but never passed to TavsScheduler, "
+            f"so setting it would do nothing")
+    print(f"✓ 4 backoff fields on TavsEspConfig, all forwarded to the "
+          f"scheduler (ast, no import)")
+    return True
+
+
+def test_the_pilot_exposes_backoff_on_the_cli():
+    """The flags must exist with the right choices and defaults.
+
+    Also ast-parsed: the pilot imports matplotlib and the pipeline, so it
+    cannot be run as a subprocess in every environment. Checking the parser
+    definition is weaker than running it, but it always runs and it catches
+    the realistic failure -- a flag that was never added, or added with the
+    wrong default so existing runs change meaning.
+    """
+    import ast
+    src = (ROOT / "experiments" / "pilot_skip_comparison.py").read_text()
+    tree = ast.parse(src)
+    found = {}
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "add_argument" and n.args):
+            try:
+                flag = ast.literal_eval(n.args[0])
+            except ValueError:
+                continue
+            kw = {}
+            for k in n.keywords:
+                try:
+                    kw[k.arg] = ast.literal_eval(k.value)
+                except ValueError:
+                    kw[k.arg] = None
+            found[flag] = kw
+    for flag, default, choices in (
+        ("--verification-policy", "tiered", ["tiered", "backoff"]),
+        ("--backoff-s", 1.0, None),
+        ("--backoff-p-min", 0.05, None),
+        ("--backoff-key", "streak", ["streak", "trust"]),
+    ):
+        assert flag in found, f"{flag} is not on the CLI"
+        assert found[flag].get("default") == default, (
+            f"{flag} default is {found[flag].get('default')!r}, expected "
+            f"{default!r} -- changing it silently changes every existing run")
+        if choices is not None:
+            assert found[flag].get("choices") == choices, (
+                f"{flag} choices are {found[flag].get('choices')}, "
+                f"expected {choices}")
+    print("✓ 4 backoff flags on the CLI with historical defaults and choices")
+    return True
+
+
+def test_staleness_caps_warn_when_set_under_backoff():
+    """REVIEW FINDING. _schedule_backoff never calls is_stale, so the caps
+    are no-ops under this policy. Silence would be worse than noise: the
+    config tag used to still write sa/sr segments, splitting two
+    behaviourally identical runs across two directories where a later
+    analysis could read pure noise between them as a caps effect."""
+    import warnings
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        _sched(verification_policy="backoff", s_max_rounds=20)
+        assert any("NO EFFECT" in str(x.message) for x in w), [str(x.message) for x in w]
+    # Defaults must stay quiet, and the tiered policy must never warn.
+    for kw in ({"verification_policy": "backoff"},
+               {"verification_policy": "tiered", "s_max_rounds": 20},
+               {"verification_policy": "tiered", "s_max_appearances": 8}):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            _sched(**kw)
+            assert not [x for x in w if "NO EFFECT" in str(x.message)], kw
+    print("✓ staleness caps warn under backoff, stay silent under tiered")
+    return True
+
+
+def test_tag_omits_noop_caps_and_keeps_k_scale():
+    """REVIEW FINDINGS, both about directory naming.
+
+    (a) Under backoff the caps do nothing, so tagging them would name a
+        directory after a setting that had no effect.
+    (b) backoff_k_scale DOES change behaviour for the trust-keyed variant,
+        and was absent from the tag -- so k_scale 20 and 50 collided in one
+        directory, which --skip-completed would silently reuse.
+
+    _config_tag is extracted with ast and exec'd on its own: the pilot
+    imports matplotlib and flwr, which are not present in every environment
+    this suite runs in, and a test that silently skips is worse than one
+    that fails.
+    """
+    import ast
+    src = (ROOT / "experiments" / "pilot_skip_comparison.py").read_text()
+    fn = next(n for n in ast.parse(src).body
+              if isinstance(n, ast.FunctionDef) and n.name == "_config_tag")
+    ns = {}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), "pilot", "exec"), ns)
+    tag = ns["_config_tag"]
+
+    class A:
+        def __init__(self, **kw):
+            d = dict(data_split="iid", data_alpha=0.3, num_clients=100,
+                     clients_per_round=20, noisy_client_fraction=0.4,
+                     label_noise_rate=0.3, label_noise_type="uniform",
+                     label_noise_num_classes=10, cifar10n_label_set="random1",
+                     trust_signal="bvd", small_loss_rescale=None,
+                     local_epochs=None, log_oracle_signals=False,
+                     dataset="cifar10")
+            d.update(kw)
+            for k, v in d.items():
+                setattr(self, k, v)
+
+    base = tag(A())
+    # (a) caps tag under tiered, do NOT tag under backoff
+    assert "sr20" in tag(A(s_max_rounds=20))
+    assert "sr20" not in tag(A(verification_policy="backoff", s_max_rounds=20))
+    # ... and the two backoff runs must therefore share a directory, because
+    # they genuinely behave identically.
+    assert (tag(A(verification_policy="backoff", s_max_rounds=20))
+            == tag(A(verification_policy="backoff"))), "no-op caps must not split runs"
+    # (b) k_scale must separate trust-keyed runs, and be ignored otherwise
+    t20 = tag(A(verification_policy="backoff", backoff_key="trust"))
+    t50 = tag(A(verification_policy="backoff", backoff_key="trust",
+                backoff_k_scale=50.0))
+    assert t20 != t50, (t20, t50)
+    assert tag(A(verification_policy="backoff", backoff_k_scale=50.0)) == \
+        tag(A(verification_policy="backoff")), "k_scale is inert for streak"
+    assert tag(A(verification_policy="tiered")) == base
+    print("✓ tag drops no-op caps under backoff; k_scale separates "
+          "trust-keyed runs")
+    return True
+
+
 def main():
     ok = [
         test_default_policy_is_unchanged(),
@@ -253,6 +427,10 @@ def main():
         test_streak_snaps_back_faster_than_trust(),
         test_budget_demotion_is_deterministic_under_ties(),
         test_an_unknown_policy_is_rejected(),
+        test_backoff_reaches_the_scheduler_from_the_config(),
+        test_the_pilot_exposes_backoff_on_the_cli(),
+        test_staleness_caps_warn_when_set_under_backoff(),
+        test_tag_omits_noop_caps_and_keeps_k_scale(),
     ]
     if all(ok):
         print("\n\U0001F3AF All backoff-policy tests PASSED!")
