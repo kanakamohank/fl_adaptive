@@ -346,6 +346,19 @@ class TavsEspConfig:
     # 3.5 points of it. Sweep t*, not one side of it -- and if you do, say
     # in the writeup that the value was label-tuned.
     streak_score_cutoff: float = 0.8
+    # Which scheduling policy the scheduler runs. "tiered" is the historical
+    # three-tier scheme plus the Phase-2 weight budget and is the default, so
+    # every result on disk keeps its meaning. "backoff" replaces Tier 1/2/3,
+    # the constant p_decoy AND the budget with one rule:
+    #     p(verify) = max(backoff_p_min, k ** -backoff_s),  k = streak + 1
+    # See docs/PARAMETERS.md and algo1_tavs_scheduler for why backoff_s may
+    # not exceed 1.0 (above 1 the total expected checks per client converges,
+    # so a client stops being verified at all after finitely many checks).
+    verification_policy: str = "tiered"
+    backoff_s: float = 1.0
+    backoff_p_min: float = 0.05
+    backoff_key: str = "streak"
+    backoff_k_scale: float = 20.0
     # Oracle-only: config-ids ("honest_XX") of clients the pipeline KNOWS to
     # be clean (did not inject label noise). Pushed by the pipeline before
     # the simulation starts; empty means no oracle info is available and the
@@ -481,6 +494,12 @@ class TavsEspStrategy(Strategy):
                 self.config, 'bootstrap_verify_new_clients', True),
             streak_score_cutoff=getattr(
                 self.config, 'streak_score_cutoff', 0.8),
+            verification_policy=getattr(
+                self.config, 'verification_policy', 'tiered'),
+            backoff_s=getattr(self.config, 'backoff_s', 1.0),
+            backoff_p_min=getattr(self.config, 'backoff_p_min', 0.05),
+            backoff_key=getattr(self.config, 'backoff_key', 'streak'),
+            backoff_k_scale=getattr(self.config, 'backoff_k_scale', 20.0),
         )
         
         self.projector = EphemeralStructuredProjection(
