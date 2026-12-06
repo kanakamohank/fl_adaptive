@@ -24,7 +24,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   - The noise signals are **inverted on attackers** (`pretrain_loss_var`
     0.290, `cosine_vs_simple_mean` 0.266), confirming the two threats are
     genuinely different signals.
-  - [ ] **SECURITY DEFECT, measured.** Attackers end with **HIGHER trust than
+  - [x] **SECURITY DEFECT, measured -- now fixed.** Attackers end with **HIGHER trust than
     honest clients: 0.7859 vs 0.7083, gap +0.0776** (100 attacker-instances,
     400 honest, 10 seeds). Cause: `trust_signal=pretrain_loss_var` overrides
     BVD's score (`tavs_esp_strategy.py:1133-1160`) and attackers have LOWER
@@ -32,12 +32,34 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
     more (44.4% vs honest 43.7%) only because BVD's binary `is_outlier` flag
     survives the override and still resets their streaks. This is the
     override-precedence inversion already listed below, now with a number
-    attached. Fix before any security claim is written.
-  - [ ] **The attack barely works.** Attacked vs honest-only late accuracy is
-    **-0.0021** (tavs_skip) and **0.0000** (full_verify). A defence cannot be
-    shown to work against an attack that does nothing. Either raise the
-    attack strength / fraction, or use an attack with measurable impact,
-    before this arm can support a Byzantine-robustness claim.
+    attached. FIXED: a BVD-flagged client now keeps the detector's own score
+    and no trust_signal branch may raise it (`detector_verdict_is_final`,
+    default True; `--allow-signal-to-override-detector` restores the old
+    behaviour and tags its own results directory). This CHANGES results for
+    every run on disk, since BVD fires on 17.6% of verifications.
+  - [ ] **NO ATTACK EVER RAN.** `NullSpaceAttacker` needs a STATIC
+    projection matrix to compute a null space, supplied by
+    `learn_static_projection()`. That method is called nowhere in the
+    pipeline -- only in `src/tests/test_no_silent_fabrication.py`. The
+    attacker's own code says an unarmed attacker "degrades to an ordinary
+    honest client" and sets `attack_executed: False`. So all 10 attackers in
+    every seed trained honestly, which is why the accuracy delta is -0.0021.
+    Raising `attack_intensity` cannot help: intensity scales a poison vector
+    that is never generated.
+    This also invalidates the attacker AUROCs. Attackers were the only
+    clients with CLEAN labels (noise goes only to honest clients, 20 of 40),
+    so every signal was really ranking clean-vs-noisy. Against CLEAN honest
+    clients only: `update_norm` 0.738 -> **0.584**, `bvd_max_z` 0.615 ->
+    **0.564/0.542**, `pretrain_loss_var` 0.290 -> **0.474** (chance).
+    Nothing detected an attack because none happened.
+  - [ ] Next attack arm: use `--attack-types layerwise`, which arms itself at
+    construction (`target_layers=["fc1"]` resolves against `cifar_cnn`), or
+    add a projection-independent attack (sign-flip / scaling / additive
+    Gaussian). Do NOT evaluate TAVS-ESP against `null_space`: ESP's
+    ephemeral R_t makes that attack unarmable BY DESIGN, so "defended" and
+    "never attempted" are indistinguishable in the results.
+  - [ ] Log `attack_executed` into the results. The client sets it; nothing
+    persists it, which is why this took a code read to find.
   - Skipping still costs nothing under attack: tavs_skip vs full_verify is
     +0.0068 / +0.0065 / +0.0018 / +0.0014 across the four endpoints, none
     significant (|t| <= 1.75, t_crit 2.262, 9 dof).

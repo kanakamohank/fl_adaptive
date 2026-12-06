@@ -61,6 +61,13 @@ class TavsEspConfig:
     # false-positive table; 0.9 preserves the historical behaviour of every
     # run on disk.
     alpha_sigma: float = 0.9
+    # When True (default), a client BVD flagged as an outlier keeps the
+    # detector's own behaviour score: no trust_signal branch may raise it.
+    # False restores the pre-fix behaviour, where a client-reported
+    # statistic overwrote the Byzantine verdict -- needed only to reproduce
+    # runs made before this guard existed. See the precedence comment in
+    # aggregate_fit for the measured reason this defaults to True.
+    detector_verdict_is_final: bool = True
     scheduling_type: str = "csprng"
     min_fit_clients: int = 2
     # Declared explicitly because configure_fit now samples against it. It was
@@ -1122,6 +1129,48 @@ class TavsEspStrategy(Strategy):
         # run" promise is broken because the field logged as bvd_behavior_score
         # is actually the overridden signal.
         bvd_behavior_scores_snapshot = dict(behavior_scores)
+
+        # OVERRIDE PRECEDENCE: the Byzantine detector's verdict is final.
+        #
+        # Every trust_signal branch below replaces behavior_scores for the
+        # verified clients. Until this guard existed it replaced them for ALL
+        # verified clients, including the ones BVD had just flagged as
+        # outliers -- so a client-reported statistic could overrule the
+        # server-side Byzantine detector.
+        #
+        # That is not hypothetical. Measured on results/atk_a10_twagg (10
+        # seeds, 20% Byzantine): attackers finished with HIGHER trust than
+        # honest clients, 0.7859 vs 0.7083 (+0.0776 over 100 attacker and 400
+        # honest client-instances). Cause: the attackers hold clean labels
+        # while half the honest clients hold noisy ones, so attackers score
+        # BETTER on pretrain_loss_var than honest clients do (AUROC 0.290,
+        # i.e. inverted) and the override rewarded them for it. Under backoff
+        # trust feeds clean_streak, which sets each client's own verification
+        # probability, so a forgeable self-report could buy a client less
+        # scrutiny.
+        #
+        # Flagged clients keep BVD's own (low) score. BVD's binary is_outlier
+        # flag was already authoritative -- it is passed to update_trust
+        # separately and resets the streak regardless -- so this closes the
+        # score half of the same hole.
+        #
+        # NOTE this changes results for any run where BVD flags anyone and
+        # trust_signal != "bvd", which is every run on disk (BVD fires on
+        # 17.6% of verifications). Set detector_verdict_is_final=False to
+        # reproduce the old behaviour exactly.
+        _verdict_final = bool(getattr(self.config,
+                                      "detector_verdict_is_final", True))
+        _protected = set(outliers) if _verdict_final else set()
+        if _protected:
+            logger.info(
+                f"Round {server_round} override precedence: {len(_protected)} "
+                f"BVD-flagged client(s) keep the detector's score; "
+                f"trust_signal='{trust_signal}' may not raise them")
+
+        def _may_override(cid: str) -> bool:
+            """False when BVD flagged this client, so its score stands."""
+            return cid not in _protected
+
         if trust_signal == "small_loss_fraction":
             lo = float(getattr(self.config, "small_loss_rescale_lo", 0.0))
             hi = float(getattr(self.config, "small_loss_rescale_hi", 1.0))
@@ -1133,7 +1182,7 @@ class TavsEspStrategy(Strategy):
             overridden = 0
             for proxy, fit_res in results:
                 cid = proxy.cid
-                if cid not in V_ids:
+                if cid not in V_ids or not _may_override(cid):
                     continue
                 reported = (fit_res.metrics or {}).get("small_loss_fraction")
                 if reported is None:
@@ -1167,7 +1216,7 @@ class TavsEspStrategy(Strategy):
             overridden = 0
             for proxy, fit_res in results:
                 cid = proxy.cid
-                if cid not in V_ids:
+                if cid not in V_ids or not _may_override(cid):
                     continue
                 reported = (fit_res.metrics or {}).get("pretrain_loss_var")
                 if reported is None:
@@ -1208,7 +1257,8 @@ class TavsEspStrategy(Strategy):
             overridden = 0
             for proxy, _fit_res in results:
                 cid = proxy.cid
-                if cid not in V_ids or cid not in pc_scores:
+                if (cid not in V_ids or cid not in pc_scores
+                        or not _may_override(cid)):
                     continue
                 behavior_scores[cid] = 1.0 - pc_scores[cid]
                 overridden += 1
