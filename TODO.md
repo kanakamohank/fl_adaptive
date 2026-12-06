@@ -10,15 +10,37 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
 
 ## Publication-ready (thesis cannot be submitted without these)
 
-- [ ] **Run the attacker arm.** 6 of 811 `pipeline_results.json` have
-  `byzantine_fraction > 0`, and all 6 have an empty `cid_to_client_config_id`,
-  so no true positive has ever been computable under attack. Ground-truth
-  logging landed in `aa38c46`. This is the single highest-value run: every
-  claim about ESP+BVD and about Byzantine robustness currently rests on
-  nothing measured.
-  Command: see `docs/PARAMETERS.md` / the attacker-arm command in the session
-  notes (`--byzantine-fraction 0.2 --attack-types null_space`, arms
-  `tavs_skip,full_verify`).
+- [x] **Attacker arm run** (`results/atk_a10_twagg`, 10 seeds x
+  {tavs_skip, full_verify}, 20% Byzantine, `null_space`, `alpha_sigma=0.9`).
+  Ground truth is sound in all 20 runs: 10 attackers, 20 noisy, **overlap 0**.
+  Findings:
+  - **BVD finally points the right way** -- AUROC vs attackers **0.615**
+    (full_verify) / **0.619** (tavs_skip), above 0.5 for the first time. It is
+    a Byzantine detector, measured as such. But it is WEAK: the flag at
+    `tau_z=5` gives precision 26.2% against a 20.0% base rate, and recall
+    19.5%.
+  - **`update_norm` beats BVD at BVD's own job**: **0.738 / 0.740**,
+    server-side, no projection needed.
+  - The noise signals are **inverted on attackers** (`pretrain_loss_var`
+    0.290, `cosine_vs_simple_mean` 0.266), confirming the two threats are
+    genuinely different signals.
+  - [ ] **SECURITY DEFECT, measured.** Attackers end with **HIGHER trust than
+    honest clients: 0.7859 vs 0.7083, gap +0.0776** (100 attacker-instances,
+    400 honest, 10 seeds). Cause: `trust_signal=pretrain_loss_var` overrides
+    BVD's score (`tavs_esp_strategy.py:1133-1160`) and attackers have LOWER
+    loss variance, so the pipeline rewards them. They are not yet skipped
+    more (44.4% vs honest 43.7%) only because BVD's binary `is_outlier` flag
+    survives the override and still resets their streaks. This is the
+    override-precedence inversion already listed below, now with a number
+    attached. Fix before any security claim is written.
+  - [ ] **The attack barely works.** Attacked vs honest-only late accuracy is
+    **-0.0021** (tavs_skip) and **0.0000** (full_verify). A defence cannot be
+    shown to work against an attack that does nothing. Either raise the
+    attack strength / fraction, or use an attack with measurable impact,
+    before this arm can support a Byzantine-robustness claim.
+  - Skipping still costs nothing under attack: tavs_skip vs full_verify is
+    +0.0068 / +0.0065 / +0.0018 / +0.0014 across the four endpoints, none
+    significant (|t| <= 1.75, t_crit 2.262, 9 dof).
 
 - [ ] **At least one external baseline.** Every comparison on disk is
   internal: `tavs_skip` (304 runs), `random_skip` (208), `full_verify` (194).
