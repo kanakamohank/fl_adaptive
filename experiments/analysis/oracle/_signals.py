@@ -158,11 +158,8 @@ def per_round_accuracy(osh: Dict[str, Dict[str, dict]], signal: str,
     return out
 
 
-def mann_whitney_u(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, float]:
-    """Mann-Whitney U two-tailed, normal approximation. Handles ties by
-    mid-rank. Returns (U_min, z, p). Dependency-free so analysis scripts
-    don't need scipy."""
-    combined = list(x) + list(y)
+def _mid_ranks(combined: Sequence[float]) -> Dict[int, float]:
+    """1-based ranks of `combined`, ties averaged (mid-rank)."""
     pairs = sorted((v, i) for i, v in enumerate(combined))
     rank_of: Dict[int, float] = {}
     i = 0
@@ -174,6 +171,36 @@ def mann_whitney_u(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float
         for k in range(i, j + 1):
             rank_of[pairs[k][1]] = avg
         i = j + 1
+    return rank_of
+
+
+def auroc(x: Sequence[float], y: Sequence[float]) -> Optional[float]:
+    """P(a random x outranks a random y), ties counted as half.
+
+    This is U1 / (n1 * n2) on the SAME mid-rank ranking mann_whitney_u
+    uses. It exists because mann_whitney_u returns U_min, which throws the
+    DIRECTION away: U_min cannot distinguish "x above y" from "y above x",
+    so it cannot tell a working detector from an inverted one. Reading its
+    second return value (z) as an AUROC gives numbers like -5.7, which is
+    how this was caught.
+
+    Returns None when either group is empty.
+    """
+    n1, n2 = len(x), len(y)
+    if n1 == 0 or n2 == 0:
+        return None
+    rank_of = _mid_ranks(list(x) + list(y))
+    R1 = sum(rank_of[i] for i in range(n1))
+    U1 = R1 - n1 * (n1 + 1) / 2
+    return U1 / (n1 * n2)
+
+
+def mann_whitney_u(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, float]:
+    """Mann-Whitney U two-tailed, normal approximation. Handles ties by
+    mid-rank. Returns (U_min, z, p) -- NOT an AUROC; U_min is
+    direction-free. For a directional effect size use `auroc` above.
+    Dependency-free so analysis scripts don't need scipy."""
+    rank_of = _mid_ranks(list(x) + list(y))
     R1 = sum(rank_of[i] for i in range(len(x)))
     n1, n2 = len(x), len(y)
     U1 = R1 - n1 * (n1 + 1) / 2

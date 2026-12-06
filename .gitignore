@@ -19,3 +19,8 @@ plots/
 experiments/analysis/*/plots/
 src/__pycache__/*
 **.pyc
+
+# Throwaway validation runs (tiny client/round counts, not results).
+# A smoke run proves the pipeline executes; it is not evidence of anything
+# and should not sit in results/ alongside real arms.
+results/_smoke_*/

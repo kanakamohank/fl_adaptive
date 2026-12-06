@@ -213,6 +213,25 @@ class PipelineResults:
     noisy_pool_indices: List[int] = field(default_factory=list)
     noisy_client_config_ids: List[str] = field(default_factory=list)
     cid_to_client_config_id: Dict[str, str] = field(default_factory=dict)
+
+    # Byzantine ground truth, the adversarial counterpart of the noise block
+    # above. Without it an attacked run cannot be analysed at all: the
+    # detector logs WHICH cids it flagged, but nothing recorded which cids
+    # were actually attackers, so true positives were not computable.
+    # Checked over the full population of pipeline_results.json files
+    # under results/ (811 at the time of writing): 6 have
+    # byzantine_fraction > 0, and in every one of them
+    # cid_to_client_config_id is empty, so the detection rate under attack has
+    # never been measurable from anything on disk.
+    #   byzantine_pool_indices    : indices into client_configs that are
+    #                               attackers
+    #   byzantine_client_config_ids: the corresponding "byzantine_XX" strings
+    #   byzantine_attack_types    : "byzantine_XX" -> the attack it runs,
+    #                               because attack_types cycles so different
+    #                               attackers in one run may differ
+    byzantine_pool_indices: List[int] = field(default_factory=list)
+    byzantine_client_config_ids: List[str] = field(default_factory=list)
+    byzantine_attack_types: Dict[str, str] = field(default_factory=dict)
     # Ground-truth per-round V/P/D split, keyed by round number, keyed by
     # role ("verified" | "promoted" | "decoy"), value = sorted client-cid
     # list. Necessary for forensics: tier_evolution defaults absent clients
@@ -330,8 +349,34 @@ class TAVSESPPipeline:
                 # not the global RNG, so a later helper's reseeding cannot
                 # move the noisy set silently.
                 pick_rng = np.random.default_rng(self.config.seed)
+                # Draw ONLY from the honest clients. setup_clients lays out
+                # honest at [0, num_honest) and Byzantine after them, and
+                # this used to sample the whole pool -- so in an attacked run
+                # some attackers also had their labels flipped. At the
+                # planned arm (50 clients, 40% noisy, 20% Byzantine) that is
+                # a mean of 4.0 of the 10 attackers, with at least one
+                # overlap in 99.7% of seeds. Such a client lands in BOTH
+                # noisy_client_config_ids and byzantine_client_config_ids, so
+                # a detector flag on it cannot be attributed to the attack or
+                # to the noise, and neither population has a clean
+                # denominator.
+                #
+                # Honest-only runs are BIT-IDENTICAL: byzantine_fraction is
+                # 0.0 there, so _honest_pool == num_clients and the draw is
+                # the same call on the same seeded generator.
+                _n_byz = int(self.config.num_clients
+                             * getattr(self.config, "byzantine_fraction", 0.0))
+                _honest_pool = self.config.num_clients - _n_byz
+                if num_noisy > _honest_pool:
+                    raise ValueError(
+                        f"cannot make {num_noisy} clients noisy: only "
+                        f"{_honest_pool} honest clients exist "
+                        f"({self.config.num_clients} total minus {_n_byz} "
+                        f"Byzantine). Lower label_noise_client_fraction or "
+                        f"byzantine_fraction."
+                    )
                 self.noisy_client_ids = sorted(pick_rng.choice(
-                    self.config.num_clients, size=num_noisy, replace=False).tolist())
+                    _honest_pool, size=num_noisy, replace=False).tolist())
 
                 # For CIFAR-10N: load the human-annotator label stream ONCE
                 # (not per-client) and pass the array into every noisy
@@ -807,6 +852,20 @@ class TAVSESPPipeline:
             if 0 <= i < len(self.client_configs):
                 noisy_config_ids.append(self.client_configs[i].client_id)
 
+        # Byzantine ground truth, read from the client configs the setup
+        # phase built rather than recomputed from byzantine_fraction: the
+        # two could drift (num_byzantine is an int() truncation of
+        # num_clients * byzantine_fraction), and the configs are what the
+        # run actually used. client_type is "honest" for honest clients and
+        # the attack name otherwise, which is the only reliable marker.
+        byz_indices, byz_config_ids, byz_attacks = [], [], {}
+        for i, cfg in enumerate(self.client_configs or []):
+            if getattr(cfg, "client_type", "honest") == "honest":
+                continue
+            byz_indices.append(i)
+            byz_config_ids.append(cfg.client_id)
+            byz_attacks[cfg.client_id] = cfg.client_type
+
         return PipelineResults(
             config=self.config, server_metrics=[], server_losses=server_losses, server_accuracies=server_accuracies,
             final_trust_state=trust_state, trust_evolution=trust_evolution, tier_evolution=tier_evolution,
@@ -818,6 +877,9 @@ class TAVSESPPipeline:
             convergence_metrics=convergence_metrics, security_metrics=security_metrics,
             noisy_pool_indices=pool_indices,
             noisy_client_config_ids=noisy_config_ids,
+            byzantine_pool_indices=byz_indices,
+            byzantine_client_config_ids=byz_config_ids,
+            byzantine_attack_types=byz_attacks,
             cid_to_client_config_id=dict(cid_map),
             round_assignments=round_assignments,
         )
