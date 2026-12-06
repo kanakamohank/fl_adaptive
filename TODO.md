@@ -121,7 +121,9 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   nothing in them was analysable under attack. No code, doc or test read those
   paths; the generating scripts (`experiments/verification_strategy_comparison.py`,
   `experiments/clip_factor_sweep.py`) are untouched, and `results/clip_factor_sweep_v2/`
-  is unaffected. Recoverable from git history.
+  is unaffected. Recoverable from git history. 793 pipeline_results.json remain, 0 with
+  `byzantine_fraction > 0`. (The 047d025 commit message says 765; the real
+  count is 793 -- I wrote the figure before re-querying.)
 - [x] **Count-Sketch projection path**, behind `--projection-type`. Matrix-free:
   0 MiB instead of 70 MiB (`cifar_cnn`) / 682 MiB (`resnet18`) at `k_m=16`.
   A cost change, NOT a fidelity one — distortion is set by `k_m`, not by the
