@@ -240,6 +240,12 @@ def _config_tag(args) -> str:
     # --skip-completed reuse a dense run as if it were a sketch run.
     if str(getattr(args, "projection_type", "dense_gaussian")) == "count_sketch":
         parts.append("proj-cs")
+    # Only tag a non-default alpha_sigma, for the same reason: every
+    # directory on disk was produced at 0.9, and adding a segment for it
+    # would orphan them from --skip-completed.
+    _as = float(getattr(args, "alpha_sigma", 0.9))
+    if abs(_as - 0.9) > 1e-9:
+        parts.append(f"as{int(round(_as * 100)):03d}")
     return "_".join(parts)
 
 
@@ -349,6 +355,7 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
                                     "dense_gaussian")
                             or "dense_gaussian"),
         detection_threshold=5.0,
+        alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
         clip_promoted_updates=True, promoted_clip_factor=2.0,
         cosine_filter_promoted=False,
         enable_outlier_detection=True,
@@ -984,6 +991,20 @@ def main():
                              "GRADIENT attacks; they are a different threat "
                              "from the label noise the rest of the pipeline "
                              "studies.")
+    parser.add_argument("--alpha-sigma", type=float, default=0.9,
+                        dest="alpha_sigma",
+                        help="EMA factor for BVD's per-block variance "
+                             "estimate. 0.9 (default) is what every run on "
+                             "disk used -- it was hardcoded in "
+                             "BlockVarianceDetector and unreachable from "
+                             "here. Its own measured false-positive rate "
+                             "through the early variance ramp is 66.7%% at "
+                             "0.9, 24.0%% at 0.5 and 9.3%% at 0.0, and 0.9 "
+                             "was chosen for a 100-round horizon; at the 40 "
+                             "rounds we actually run, the transient spans "
+                             "roughly rounds 6-20. Sweep {0.0, 0.5, 0.9} to "
+                             "separate 'BVD is unsuited to this data' from "
+                             "'BVD is mis-calibrated for this horizon'.")
     parser.add_argument("--projection-type", default="dense_gaussian",
                         choices=["dense_gaussian", "count_sketch"],
                         dest="projection_type",

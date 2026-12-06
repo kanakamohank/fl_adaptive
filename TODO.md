@@ -50,8 +50,11 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   6-20. Re-run ONE existing honest-only config with
   `alpha_sigma in {0.0, 0.5, 0.9}`, nothing else changed, and recompute
   `bvd_max_z` AUROC and outlier rate per round band.
-  - [ ] `alpha_sigma` has no CLI flag in `pilot_skip_comparison.py` — add one
-    first (one line).
+  - [x] `alpha_sigma` is now settable end to end: `TavsEspConfig.alpha_sigma`,
+    forwarded to `BlockVarianceDetector`, exposed as `--alpha-sigma`, and
+    tagged `asNNN` in the results directory when non-default. It was
+    hardcoded in the detector's signature and never forwarded, so it could
+    not be swept at all.
   Run this BEFORE the attacker arm: if `alpha_sigma=0.0` restores BVD, the
   attacker arm would otherwise measure a detector we would not ship.
 
@@ -124,6 +127,10 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   is unaffected. Recoverable from git history. 793 pipeline_results.json remain, 0 with
   `byzantine_fraction > 0`. (The 047d025 commit message says 765; the real
   count is 793 -- I wrote the figure before re-querying.)
+- [x] **ESP tutorial** at `docs/ESP_TUTORIAL.md` — random projection from
+  first principles, the memory/MAC table derived line by line, why
+  `target_k` is inert, what Count-Sketch changes, the fidelity limit, and
+  reading list.
 - [x] **Count-Sketch projection path**, behind `--projection-type`. Matrix-free:
   0 MiB instead of 70 MiB (`cifar_cnn`) / 682 MiB (`resnet18`) at `k_m=16`.
   A cost change, NOT a fidelity one — distortion is set by `k_m`, not by the

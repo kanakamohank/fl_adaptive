@@ -55,6 +55,12 @@ class TavsEspConfig:
     target_k: int = 2048 
     
     projection_type: str = "structured"
+    # EMA factor for BVD's per-block variance estimate sigma_sq. Higher is
+    # smoother and slower to adapt. See the forwarding comment in
+    # __init__ and algo3_bvd_aggregation.py:200-217 for the measured
+    # false-positive table; 0.9 preserves the historical behaviour of every
+    # run on disk.
+    alpha_sigma: float = 0.9
     scheduling_type: str = "csprng"
     min_fit_clients: int = 2
     # Declared explicitly because configure_fit now samples against it. It was
@@ -516,7 +522,17 @@ class TavsEspStrategy(Strategy):
         )
         
         self.detector = BlockVarianceDetector(
-            tau_z=getattr(self.config, 'detection_threshold', 5.0)
+            tau_z=getattr(self.config, 'detection_threshold', 5.0),
+            # alpha_sigma was previously NOT forwarded, so BVD always ran at
+            # its constructor default of 0.9 and the constant was
+            # unreachable from any config or CLI. Its own docstring records a
+            # 66.7% false-positive rate through the early variance ramp at
+            # 0.9, versus 24.0% at 0.5 and 9.3% at 0.0, and justifies 0.9 on
+            # a 100-ROUND horizon ("~16 updates out of ~520"). Every run on
+            # disk is 40 rounds, where the transient covers roughly rounds
+            # 6-20. Making it settable is what lets that be tested instead
+            # of assumed.
+            alpha_sigma=float(getattr(self.config, 'alpha_sigma', 0.9)),
         )
         
         self.round_analytics = []
