@@ -42,21 +42,24 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   is wired (`--model-type resnet18`, 11,173,962 params, GroupNorm), so this
   is compute, not code.
 
-- [ ] **Settle whether BVD is unsuited to the data or merely mis-calibrated.**
-  Blocks the thesis claim about BVD either way. `alpha_sigma=0.9` has a
-  documented 66.7% false-positive rate during the warm-up ramp
-  (`algo3_bvd_aggregation.py:206-215`), justified on a 100-round horizon —
-  but every run on disk is 40 rounds, so the transient covers roughly rounds
-  6-20. Re-run ONE existing honest-only config with
-  `alpha_sigma in {0.0, 0.5, 0.9}`, nothing else changed, and recompute
-  `bvd_max_z` AUROC and outlier rate per round band.
-  - [x] `alpha_sigma` is now settable end to end: `TavsEspConfig.alpha_sigma`,
-    forwarded to `BlockVarianceDetector`, exposed as `--alpha-sigma`, and
-    tagged `asNNN` in the results directory when non-default. It was
-    hardcoded in the detector's signature and never forwarded, so it could
-    not be swept at all.
-  Run this BEFORE the attacker arm: if `alpha_sigma=0.0` restores BVD, the
-  attacker arm would otherwise measure a detector we would not ship.
+- [x] **Settled: BVD is unsuited to this data, not merely mis-calibrated.**
+  Ran `results/bvdcal_a10_twagg`, 15 runs, `alpha_sigma in {0.0, 0.5, 0.9}`
+  x 5 seeds, nothing else changed. The warm-up transient is REAL and
+  reproduced: at 0.9 the outlier rate spikes to 39.9% in rounds 6-10 and
+  decays to 6.2% by rounds 31-40. But removing it does not rescue BVD -- it
+  makes it worse. Per-client `bvd_max_z` AUROC 0.352 (0.9) -> 0.290 (0.5)
+  -> 0.263 (0.0); paired 0.0 vs 0.9 is -0.089, t = -3.21, significant at 4
+  dof. **All 15 runs are inverted**, max AUROC 0.435. Late accuracy is
+  unaffected (0.3620 / 0.3632 / 0.3631), so `alpha_sigma` is not
+  load-bearing for the model.
+  CAVEAT: this container runs torch 2.6.0 / flwr 1.45.0, and the 0.9
+  control does not exactly reproduce `sweep_a10_twagg` on the same seeds
+  (skip 46.8% vs 44.1%, AUROC 0.352 vs 0.334). Code is a no-op for this
+  config, so the gap is environmental. The WITHIN-sweep comparison is sound
+  -- all three legs ran in the same container -- but these numbers are not
+  interchangeable with numbers from another machine.
+  - [ ] Runs should record library versions, so this gap is detectable
+    rather than inferred.
 
 - [ ] **Decide the two-path architecture, then write it up.** Noise detection
   on the full update the server already holds; ESP+BVD only on the
