@@ -234,6 +234,12 @@ def _config_tag(args) -> str:
         parts.append(f"byz{int(round(_bf * 100)):03d}")
         _at = str(getattr(args, "attack_types", "null_space") or "null_space")
         parts.append("atk-" + _at.replace(",", "-"))
+    # Only tag the non-default family. Every directory on disk was produced
+    # by the dense Gaussian, so adding a segment for it would orphan them
+    # from --skip-completed; omitting a segment for count_sketch would let
+    # --skip-completed reuse a dense run as if it were a sketch run.
+    if str(getattr(args, "projection_type", "dense_gaussian")) == "count_sketch":
+        parts.append("proj-cs")
     return "_".join(parts)
 
 
@@ -332,6 +338,16 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         initial_trust=_initial_trust,
         tau_ramp=5.0,
         k_trust=3, target_k=150,
+        # target_k=150 is BELOW the projector's floor of M * k_min_per_block
+        # (160 for cifar_cnn's 10 blocks, 992 for resnet18's 62), so
+        # EphemeralStructuredProjection silently raises it and this literal
+        # has never had an effect on any run. Left as-is rather than
+        # "corrected" to the floor: changing it would change nothing, and
+        # writing 992 here would break cifar_cnn runs by inflating the
+        # largest block's k_m. See _allocate_k_m.
+        projection_type=str(getattr(args, "projection_type",
+                                    "dense_gaussian")
+                            or "dense_gaussian"),
         detection_threshold=5.0,
         clip_promoted_updates=True, promoted_clip_factor=2.0,
         cosine_filter_promoted=False,
@@ -968,6 +984,18 @@ def main():
                              "GRADIENT attacks; they are a different threat "
                              "from the label noise the rest of the pipeline "
                              "studies.")
+    parser.add_argument("--projection-type", default="dense_gaussian",
+                        choices=["dense_gaussian", "count_sketch"],
+                        dest="projection_type",
+                        help="Which ESP projection family generates R_m. "
+                             "'dense_gaussian' (default) materialises a "
+                             "k_m x d_m table and is what produced every "
+                             "result on disk. 'count_sketch' is matrix-free: "
+                             "same k_m and same E||y||^2, but O(1) memory "
+                             "instead of k_bar x the model (70 MiB for "
+                             "cifar_cnn, 0.67 GiB for resnet18 at k_m=16). "
+                             "Distortion is set by k_m, not by the family, "
+                             "so this is a cost change, NOT a fidelity one.")
     parser.add_argument("--model-type", default="cifar_cnn",
                         choices=["cifar_cnn", "resnet18"],
                         dest="model_type",

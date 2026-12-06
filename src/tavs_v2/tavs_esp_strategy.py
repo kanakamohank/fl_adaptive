@@ -505,7 +505,14 @@ class TavsEspStrategy(Strategy):
         self.projector = EphemeralStructuredProjection(
             target_k=getattr(self.config, 'target_k', 2048),
             model_blocks=self.model_blocks,
-            master_key=getattr(self.config, 'master_key', b'default_key')
+            master_key=getattr(self.config, 'master_key', b'default_key'),
+            # projection_type was previously NOT forwarded, so the config
+            # field existed and selected nothing: every run on disk used the
+            # dense Gaussian whatever it said. Forwarding it keeps that
+            # behaviour ("structured" maps to dense_gaussian in the
+            # projector) and makes "count_sketch" selectable.
+            projection_type=getattr(self.config, 'projection_type',
+                                    'dense_gaussian'),
         )
         
         self.detector = BlockVarianceDetector(
