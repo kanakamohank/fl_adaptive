@@ -102,6 +102,45 @@ def test_midpoint_threshold_counts_overlap_errors():
           f"(acc={r['accuracy']:.2f} on 6 clients)")
 
 
+def test_auroc_is_directional_where_mann_whitney_u_is_not():
+    """The reason `auroc` exists.
+
+    mann_whitney_u returns U_min = min(U1, U2), which is identical whether
+    x ranks above y or below it. So it cannot tell a working detector from
+    an inverted one, and its second return value is a z-score, not an
+    AUROC -- reading it as one yields values like -5.7.
+    """
+    hi, lo = [3.0, 4.0, 5.0], [0.0, 1.0, 2.0]
+    assert sig.auroc(hi, lo) == 1.0
+    assert sig.auroc(lo, hi) == 0.0
+    # U_min is blind to that flip, and its z is outside [0, 1].
+    a, b = sig.mann_whitney_u(hi, lo), sig.mann_whitney_u(lo, hi)
+    assert a == b, (a, b)
+    assert not (0.0 <= a[1] <= 1.0), a
+    print("\u2713 auroc is directional (1.0 / 0.0) where U_min is not")
+
+
+def test_auroc_counts_ties_as_half():
+    """Ties must count half, or identical groups would not score 0.5."""
+    assert sig.auroc([1.0, 1.0, 1.0], [1.0, 1.0, 1.0]) == 0.5
+    # x={1,2}, y={2,3}. Pairs: (1,2) lose, (1,3) lose, (2,2) TIE, (2,3) lose
+    # => (0 wins + 0.5 ties) / 4 = 0.125. Hand-computed, not from the code.
+    assert sig.auroc([1.0, 2.0], [2.0, 3.0]) == 0.125
+    print("\u2713 auroc counts ties as half (0.5 on identical, 0.125 on the "
+          "hand-computed case)")
+
+
+def test_auroc_mirrors_and_handles_empty_groups():
+    """auroc(x,y) + auroc(y,x) == 1, and an empty group has no AUROC at all
+    -- returning 0.5 there would read as 'no signal' when the truth is
+    'no data', which is how an absent signal silently became a result."""
+    x, y = [1.0, 5.0, 9.0], [2.0, 3.0, 4.0]
+    assert abs(sig.auroc(x, y) + sig.auroc(y, x) - 1.0) < 1e-12
+    assert sig.auroc([], y) is None
+    assert sig.auroc(x, []) is None
+    print("\u2713 auroc mirrors to 1.0 and returns None on an empty group")
+
+
 def test_mann_whitney_u_rejects_uniform_vs_shifted():
     """Classic sanity check: samples drawn from clearly-shifted
     distributions produce a tiny p-value."""
@@ -154,6 +193,9 @@ def main():
         test_midpoint_threshold_separates_two_separable_groups,
         test_midpoint_threshold_handles_direction_both_ways,
         test_midpoint_threshold_counts_overlap_errors,
+        test_auroc_is_directional_where_mann_whitney_u_is_not,
+        test_auroc_counts_ties_as_half,
+        test_auroc_mirrors_and_handles_empty_groups,
         test_mann_whitney_u_rejects_uniform_vs_shifted,
         test_mann_whitney_u_accepts_identical_samples,
         test_per_round_accuracy_falls_back_to_none_on_small_groups,
