@@ -115,6 +115,13 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] **Directional `auroc()` helper** (`b17e712`). `mann_whitney_u` returns
   `U_min`, which is direction-free and cannot tell a working detector from an
   inverted one.
+- [x] **Removed the stale attacker results.** `results/verification_strategy_comparison/`
+  and `results/clip_factor_sweep/` (46 tracked files) held the only 6 runs with
+  `byzantine_fraction > 0`, all of them without a `cid_to_client_config_id`, so
+  nothing in them was analysable under attack. No code, doc or test read those
+  paths; the generating scripts (`experiments/verification_strategy_comparison.py`,
+  `experiments/clip_factor_sweep.py`) are untouched, and `results/clip_factor_sweep_v2/`
+  is unaffected. Recoverable from git history.
 - [x] **Count-Sketch projection path**, behind `--projection-type`. Matrix-free:
   0 MiB instead of 70 MiB (`cifar_cnn`) / 682 MiB (`resnet18`) at `k_m=16`.
   A cost change, NOT a fidelity one — distortion is set by `k_m`, not by the
