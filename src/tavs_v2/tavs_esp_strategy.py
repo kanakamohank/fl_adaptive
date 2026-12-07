@@ -544,6 +544,26 @@ class TavsEspStrategy(Strategy):
         
         self.round_analytics = []
 
+        # Attack provenance, accumulated across the whole run and ALWAYS ON
+        # (not gated behind log_oracle_signals). Attacker clients report
+        # attack_executed in their fit metrics; nothing persisted it, so a
+        # run whose attackers were never armed was indistinguishable from a
+        # no-attack run in the output. results/atk_a10_twagg is exactly that
+        # case: 20% null-space attackers, none armed, accuracy delta -0.0021,
+        # and the only way to find out was to read the attacker's source.
+        self._attack_execution = {
+            "client_rounds_reporting": 0,
+            "attacker_client_rounds": 0,
+            "executed": 0,
+            "unarmed": 0,
+            "unarmed_reasons": {},
+            "attack_types": {},
+            # An attacker standing down because it believed it was under
+            # inspection is the evasion mechanism working, not a broken
+            # attack. Counted separately so the two never get conflated.
+            "evaded": 0,
+        }
+
         # Centralised evaluation results, recorded per round by evaluate().
         #
         # flwr.simulation.run_simulation() returns None (its signature is
@@ -1276,6 +1296,36 @@ class TavsEspStrategy(Strategy):
             if V_ids and len(inliers) < max(1, int(min_frac * len(V_ids))):
                 inliers_for_agg = set(V_ids)
 
+        # Record attack provenance for every client that replied this round,
+        # verified or not. Done before the trust updates so an exception
+        # later still leaves the tally.
+        for _proxy, _res in results:
+            _m = _res.metrics or {}
+            if "is_attacker" not in _m and "attack_executed" not in _m:
+                continue
+            ae = self._attack_execution
+            ae["client_rounds_reporting"] += 1
+            if _m.get("is_attacker"):
+                ae["attacker_client_rounds"] += 1
+            if _m.get("attack_executed"):
+                ae["executed"] += 1
+            else:
+                ae["unarmed"] += 1
+                _r = str(_m.get("attack_unarmed_reason", "unspecified"))
+                if _m.get("evaded_this_round"):
+                    ae["evaded"] = ae.get("evaded", 0) + 1
+                ae["unarmed_reasons"][_r] = ae["unarmed_reasons"].get(_r, 0) + 1
+            _t = str(_m.get("attack_type", "unknown"))
+            ae["attack_types"][_t] = ae["attack_types"].get(_t, 0) + 1
+        _ae = self._attack_execution
+        if _ae["attacker_client_rounds"] and not _ae["executed"]:
+            logger.warning(
+                f"Round {server_round}: {_ae['attacker_client_rounds']} "
+                f"attacker client-round(s) so far and ZERO executed attacks "
+                f"(reasons: {_ae['unarmed_reasons']}). This run is "
+                f"behaviourally a NO-ATTACK run; do not read its results as "
+                f"evidence that a defence worked.")
+
         for cid in V_ids:
             self.scheduler.update_trust(cid, behavior_score=behavior_scores.get(cid, 0.0),
                                         was_verified=True, is_outlier=cid in outliers,
@@ -1618,6 +1668,29 @@ class TavsEspStrategy(Strategy):
                                 "loss_epoch_last", "update_norm",
                                 "first_batch_grad_norm", "pretrain_loss_mean",
                                 "pretrain_loss_var", "small_loss_fraction"):
+                        if key in m:
+                            try:
+                                entry[key] = float(m[key])
+                            except (TypeError, ValueError):
+                                pass
+                    # Attack provenance. The attacker clients set these and
+                    # nothing persisted them, so a run whose attackers were
+                    # never armed looked exactly like a no-attack run. That
+                    # is not hypothetical: results/atk_a10_twagg configured
+                    # 20% null-space attackers and every one of them
+                    # degraded to an honest client, because
+                    # NullSpaceAttacker needs a static projection matrix via
+                    # learn_static_projection() and the pipeline never calls
+                    # it. The accuracy delta was -0.0021 and nothing in the
+                    # output said why.
+                    for key in ("attack_type", "attack_unarmed_reason"):
+                        if key in m:
+                            entry[key] = str(m[key])
+                    for key in ("attack_executed", "is_attacker",
+                                "evaded_this_round"):
+                        if key in m:
+                            entry[key] = bool(m[key])
+                    for key in ("attack_intensity", "poison_norm"):
                         if key in m:
                             try:
                                 entry[key] = float(m[key])

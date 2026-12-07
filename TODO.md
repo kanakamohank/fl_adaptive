@@ -58,8 +58,25 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
     Gaussian). Do NOT evaluate TAVS-ESP against `null_space`: ESP's
     ephemeral R_t makes that attack unarmable BY DESIGN, so "defended" and
     "never attempted" are indistinguishable in the results.
-  - [ ] Log `attack_executed` into the results. The client sets it; nothing
-    persists it, which is why this took a code read to find.
+  - [x] **`attack_execution` is now logged, always on.** Two holes, both
+    fixed: `_prepare_fit_metrics` built a FRESH dict so the attacker's
+    `attack_executed` was stored in `training_history` and dropped before
+    the reply left the client; and nothing on the server accumulated it.
+    `PipelineResults.attack_execution` now carries executed / unarmed /
+    evaded counts with reasons, and the strategy logs a warning naming the
+    run "behaviourally a NO-ATTACK run" when attackers are configured and
+    none executes. Validated on live 6-round runs:
+    - `null_space` -> `executed 0`, reasons `{no_projection_matrix: 1,
+      evaded_believing_it_was_verified: 2}` — the unarmed finding confirmed
+      by a run, not only by reading code.
+    - `layerwise` -> `executed 1`, `evaded 2`. It DOES arm and attack.
+  - [ ] **Evasion will suppress most attacks.** `adaptive_evasion` defaults
+    True, so an attacker stands down whenever the server tells it
+    "verified". At the measured 44.8% skip rate an attacker attacks on
+    roughly 45% of its client-rounds, and in the smoke runs it evaded 2 of 3.
+    Decide deliberately whether the headline attacker arm runs with evasion
+    on (realistic adaptive adversary, weaker measured impact) or off (upper
+    bound on attack strength). Report which.
   - Skipping still costs nothing under attack: tavs_skip vs full_verify is
     +0.0068 / +0.0065 / +0.0018 / +0.0014 across the four endpoints, none
     significant (|t| <= 1.75, t_crit 2.262, 9 dof).

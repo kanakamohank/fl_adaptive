@@ -232,6 +232,12 @@ class PipelineResults:
     byzantine_pool_indices: List[int] = field(default_factory=list)
     byzantine_client_config_ids: List[str] = field(default_factory=list)
     byzantine_attack_types: Dict[str, str] = field(default_factory=dict)
+    # Did the configured attack actually RUN? Counts of attacker
+    # client-rounds that executed versus degraded to honest behaviour, with
+    # reasons. Always populated, never gated behind log_oracle_signals.
+    # Without it, results/atk_a10_twagg looked like a defended run when in
+    # fact no attack was ever attempted.
+    attack_execution: Dict[str, Any] = field(default_factory=dict)
     # Ground-truth per-round V/P/D split, keyed by round number, keyed by
     # role ("verified" | "promoted" | "decoy"), value = sorted client-cid
     # list. Necessary for forensics: tier_evolution defaults absent clients
@@ -880,6 +886,8 @@ class TAVSESPPipeline:
             byzantine_pool_indices=byz_indices,
             byzantine_client_config_ids=byz_config_ids,
             byzantine_attack_types=byz_attacks,
+            attack_execution=dict(
+                getattr(strategy, "_attack_execution", {}) or {}),
             cid_to_client_config_id=dict(cid_map),
             round_assignments=round_assignments,
         )
