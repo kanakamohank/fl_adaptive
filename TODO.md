@@ -136,6 +136,80 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
 
 ---
 
+## Next run plan: the attacker evaluation
+
+Agreed after the Step-3 design review. Measured cost on this container
+(4 CPUs, no GPU): **4.26 min per run** (mean over the 15 calibration runs,
+min 4.13, max 4.33) and **1.01 MiB** of results per run.
+
+### Arm A -- headline, NAIVE adversary (`--no-adaptive-evasion`)
+
+Reported as "20% Byzantine, non-adaptive adversary". Two attacks, two arms,
+10 seeds = 40 runs, ~2.8 h, ~40 MiB.
+
+- [ ] `--attack-types sign_flip --attack-intensities 1.0` ->
+  `results/atk_signflip_a10_twagg`
+  Headline because clipping cannot cap it: `clip_promoted_to_consensus`
+  pins the deviation from the verified centre and PRESERVES DIRECTION, and
+  a reversed update has the honest norm so it is never clipped at all
+  (`num_clipped=0`, measured).
+- [ ] `--attack-types alie --attack-intensities 1.0` ->
+  `results/atk_alie_a10_twagg`
+  BVD's statistic is `dist / sigma_sq`, so an in-variance perturbation is
+  what it is weakest against by construction. NOTE this is the
+  non-colluding variant -- read it as a lower bound.
+
+Both arms: `--arms tavs_skip,full_verify --seeds 1..10 --num-clients 50
+--clients-per-round 10 --rounds 40 --local-epochs 5 --alpha-sigma 0.9
+--byzantine-fraction 0.2 --log-oracle-signals --skip-completed`, with the
+same data/trust settings as `sweep_a10_twagg`.
+
+### Arm B -- ADAPTIVE adversary (evasion on, the default)
+
+Same two attacks, run separately, another 40 runs (~2.8 h).
+
+- [ ] `sign_flip`, evasion on -> `results/atk_signflip_adaptive_a10_twagg`
+- [ ] `alie`, evasion on -> `results/atk_alie_adaptive_a10_twagg`
+
+**Report its own effective fraction, never the nominal 20%.** Hypergeometric
+on 50 clients / 10 attackers / cohort 10 gives **E[attackers per round] =
+2.0**; at the measured 44.8% skip rate only the skipped ones attack, so
+**~0.90 attacking attackers per round = 9.0% effective**, and roughly 39%
+of rounds have no attacking attacker at all.
+
+**NEVER mix Arm A and Arm B in one table.** They are different threat
+models with different effective fractions.
+
+### Before reading any of it
+
+- [ ] Check `attack_execution.executed > 0` in a result file. That field
+  exists because the last attacker arm ran no attack at all.
+- [ ] None of these are comparable to `results/atk_a10_twagg` (no attack
+  executed) or to any pre-`d78407d` run (override precedence changed).
+- [ ] Container restarts kill a run in flight -- three happened during the
+  session that produced this plan. `--skip-completed` resumes and loses at
+  most the current run (~4 min), so chunk the job and relaunch.
+
+### Ablation, not a robustness result
+
+- [ ] `scaling` with a fixed high lambda, run with and WITHOUT
+  `clip_promoted_updates`, to show clipping is load-bearing. A lambda sweep
+  is near-worthless: post-clip updates saturate (4.4% apart at lambda 5 vs
+  20, 0.3% at 100 vs 1000).
+
+### Deferred
+
+- [ ] Faithful colluding ALIE / IPM need a server-side hook handing
+  attackers the cohort per-coordinate mean and sd. Ray isolates the client
+  processes, so attackers cannot share state on their own.
+- [ ] `gaussian` as one row, lowest priority. Weakest baseline; its value
+  is separating "detects structure" from "detects magnitude".
+- [ ] No attack-success metric exists: `attack_success_rates` is hardcoded
+  empty (`end_to_end_pipeline.py:881`) and there is no trigger or target
+  label anywhere in `src/`. So `layerwise` is NOT a backdoor -- it is
+  additive noise on `fc1` -- and no targeted claim is measurable. Clean
+  accuracy degradation is the right metric for all of Arm A and B.
+
 ## Correctness / known defects
 
 - [ ] **`policy_replay.py` does not pass `is_outlier`.** It omits BVD's

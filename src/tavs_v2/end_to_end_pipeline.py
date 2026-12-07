@@ -105,6 +105,13 @@ class PipelineConfig:
 
     attack_types: List[str] = None
     attack_intensities: List[float] = None
+    # Adaptive adversary: an attacker stands down whenever the server TELLS
+    # it "verified". True is the threat model decoy verification exists for;
+    # False is the naive adversary that poisons even under inspection. With
+    # True the EFFECTIVE attack fraction is far below the nominal one -- at
+    # 50 clients / 20% Byzantine / cohort 10 the expectation is 2.0
+    # attackers per round, of which only the skipped ones attack.
+    adaptive_evasion: bool = True
 
     simulation_backend: str = "ray"
     ray_init_args: Dict = None
@@ -514,6 +521,11 @@ class TAVSESPPipeline:
                 client_id=f"byzantine_{i:02d}", client_type=attack_type, model_type=self.config.model_type,
                 model_kwargs={"num_classes": _nc},
                 attack_intensity=attack_intensity, target_fraction=0.001 if attack_type == "layerwise" else 1.0,
+                # Previously never passed, so every attacker silently used
+                # the dataclass default of True and the adaptive/naive
+                # threat models could not be separated.
+                adaptive_evasion=bool(getattr(self.config,
+                                              "adaptive_evasion", True)),
                 epochs=self.config.client_epochs, batch_size=self.config.client_batch_size, learning_rate=self.config.client_learning_rate
             ))
 
