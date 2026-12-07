@@ -250,6 +250,13 @@ def _config_tag(args) -> str:
     # before the fix are not orphaned from --skip-completed.
     if bool(getattr(args, "allow_signal_to_override_detector", False)):
         parts.append("sigovr")
+    # Both of these change what the run MEANS, so neither may share a
+    # directory with a run that used the other value.
+    _ai = str(getattr(args, "attack_intensities", "1.0") or "1.0")
+    if _bf > 0 and _ai not in ("1.0", "1"):
+        parts.append("ai-" + _ai.replace(",", "-").replace(".", ""))
+    if _bf > 0 and bool(getattr(args, "no_adaptive_evasion", False)):
+        parts.append("naive")
     return "_".join(parts)
 
 
@@ -487,6 +494,10 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         attack_types=[a.strip() for a in
                       str(getattr(args, "attack_types", "null_space")
                           or "null_space").split(",") if a.strip()],
+        attack_intensities=[float(x) for x in
+                            str(getattr(args, "attack_intensities", "1.0")
+                                or "1.0").split(",") if x.strip()],
+        adaptive_evasion=not bool(getattr(args, "no_adaptive_evasion", False)),
         tavs_config=tavs_config,
         strategy_class=strategy_class,
         model_type=str(getattr(args, "model_type", "cifar_cnn") or "cifar_cnn"),
@@ -990,13 +1001,38 @@ def main():
                              "to bound unverified influence.")
     parser.add_argument("--attack-types", default="null_space",
                         dest="attack_types",
-                        metavar="null_space[,layerwise]",
+                        metavar="sign_flip[,alie,...]",
                         help="Comma-separated attacks for the Byzantine "
-                             "clients: null_space, layerwise. Ignored when "
+                             "clients: sign_flip, alie, gaussian, scaling (all "
+                             "projection-independent), or the legacy "
+                             "null_space / layerwise. Ignored when "
                              "--byzantine-fraction is 0. NOTE these are "
                              "GRADIENT attacks; they are a different threat "
                              "from the label noise the rest of the pipeline "
                              "studies.")
+    parser.add_argument("--attack-intensities", default="1.0",
+                        dest="attack_intensities",
+                        metavar="1.0[,2.0]",
+                        help="Comma-separated intensities, CYCLED across the "
+                             "attackers. Previously unreachable from here and "
+                             "defaulted to '1.0,2.0', which for the scaling "
+                             "attack means half the attackers ran the IDENTITY "
+                             "transform. What the number means depends on the "
+                             "attack: eta for sign_flip (1 = classic flip, <1 "
+                             "= inner-product manipulation), lambda for "
+                             "scaling, noise fraction for gaussian, z for "
+                             "alie. Default '1.0' = one intensity for all.")
+    parser.add_argument("--no-adaptive-evasion", action="store_true",
+                        dest="no_adaptive_evasion",
+                        help="Make attackers NAIVE: poison every round, even "
+                             "when told they are verified. Default is the "
+                             "adaptive adversary (stands down under "
+                             "inspection), which is the threat model decoy "
+                             "verification exists for -- but it cuts the "
+                             "EFFECTIVE attack fraction well below the "
+                             "nominal --byzantine-fraction, so report the "
+                             "effective figure. Use this flag for the "
+                             "headline '20% Byzantine' arm.")
     parser.add_argument("--allow-signal-to-override-detector",
                         action="store_true",
                         dest="allow_signal_to_override_detector",
@@ -1165,7 +1201,13 @@ def main():
             f"{args.byzantine_fraction}. At 1.0 there are no honest clients "
             f"left, and above 1.0 num_honest goes negative."
         )
-    _KNOWN_ATTACKS = {"null_space", "layerwise"}
+    # Sourced from the registry, not written out again: a hardcoded list
+    # here is exactly how sign_flip/alie/gaussian/scaling were rejected
+    # after being implemented and wired into the dispatch.
+    from src.attacks.projection_independent import (
+        PROJECTION_INDEPENDENT_ATTACKS)
+    _KNOWN_ATTACKS = ({"null_space", "layerwise", "distributed"}
+                      | set(PROJECTION_INDEPENDENT_ATTACKS))
     _bad = [a.strip() for a in str(args.attack_types or "").split(",")
             if a.strip() and a.strip() not in _KNOWN_ATTACKS]
     if _bad:

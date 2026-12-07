@@ -31,6 +31,7 @@ from flwr.common import NDArrays, Scalar
 from .honest_client import HonestClient
 from ..attacks.null_space_attack import NullSpaceAttacker
 from ..attacks.layerwise_attacks import LayerwiseBackdoorAttacker, DistributedPoisonAttacker
+from ..attacks.projection_independent import PROJECTION_INDEPENDENT_ATTACKS
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,9 @@ logger = logging.getLogger(__name__)
 class TAVSClientConfig:
     """Configuration for TAVS Flower client."""
     client_id: str
-    client_type: str  # "honest", "null_space", "layerwise", "distributed"
+    client_type: str  # "honest", "null_space", "layerwise", "distributed",
+                      # or a projection-independent attack: "sign_flip",
+                      # "scaling", "gaussian", "alie"
     model_type: str = "cifar_cnn"
     model_kwargs: Dict[str, Any] = None
     device: str = "cpu"
@@ -425,6 +428,24 @@ class TAVSFlowerClient(NumPyClient):
                 target_layers=target_layers,
                 attack_intensity=self.config.attack_intensity,
                 device=self.config.device
+            )
+
+        elif self.config.client_type in PROJECTION_INDEPENDENT_ATTACKS:
+            # Projection-independent attacks: need nothing from the server
+            # and work against any aggregator. See
+            # src/attacks/projection_independent.py for what
+            # attack_intensity means for each one -- it is eta, lambda, frac
+            # or z depending on the attack, not a single "strength" knob.
+            return PROJECTION_INDEPENDENT_ATTACKS[self.config.client_type](
+                client_id=self.config.client_id,
+                model_type=self.config.model_type,
+                model_kwargs=model_kwargs,
+                train_loader=self.train_loader,
+                test_loader=self.test_loader,
+                attack_intensity=self.config.attack_intensity,
+                device=self.config.device,
+                local_epochs=self.config.epochs,
+                lr=self.config.learning_rate,
             )
 
         elif self.config.client_type == "distributed":
