@@ -10,15 +10,76 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
 
 ## Publication-ready (thesis cannot be submitted without these)
 
-- [ ] **Run the attacker arm.** 6 of 811 `pipeline_results.json` have
-  `byzantine_fraction > 0`, and all 6 have an empty `cid_to_client_config_id`,
-  so no true positive has ever been computable under attack. Ground-truth
-  logging landed in `aa38c46`. This is the single highest-value run: every
-  claim about ESP+BVD and about Byzantine robustness currently rests on
-  nothing measured.
-  Command: see `docs/PARAMETERS.md` / the attacker-arm command in the session
-  notes (`--byzantine-fraction 0.2 --attack-types null_space`, arms
-  `tavs_skip,full_verify`).
+- [x] **Attacker arm run** (`results/atk_a10_twagg`, 10 seeds x
+  {tavs_skip, full_verify}, 20% Byzantine, `null_space`, `alpha_sigma=0.9`).
+  Ground truth is sound in all 20 runs: 10 attackers, 20 noisy, **overlap 0**.
+  Findings:
+  - **BVD finally points the right way** -- AUROC vs attackers **0.615**
+    (full_verify) / **0.619** (tavs_skip), above 0.5 for the first time. It is
+    a Byzantine detector, measured as such. But it is WEAK: the flag at
+    `tau_z=5` gives precision 26.2% against a 20.0% base rate, and recall
+    19.5%.
+  - **`update_norm` beats BVD at BVD's own job**: **0.738 / 0.740**,
+    server-side, no projection needed.
+  - The noise signals are **inverted on attackers** (`pretrain_loss_var`
+    0.290, `cosine_vs_simple_mean` 0.266), confirming the two threats are
+    genuinely different signals.
+  - [x] **SECURITY DEFECT, measured -- now fixed.** Attackers end with **HIGHER trust than
+    honest clients: 0.7859 vs 0.7083, gap +0.0776** (100 attacker-instances,
+    400 honest, 10 seeds). Cause: `trust_signal=pretrain_loss_var` overrides
+    BVD's score (`tavs_esp_strategy.py:1133-1160`) and attackers have LOWER
+    loss variance, so the pipeline rewards them. They are not yet skipped
+    more (44.4% vs honest 43.7%) only because BVD's binary `is_outlier` flag
+    survives the override and still resets their streaks. This is the
+    override-precedence inversion already listed below, now with a number
+    attached. FIXED: a BVD-flagged client now keeps the detector's own score
+    and no trust_signal branch may raise it (`detector_verdict_is_final`,
+    default True; `--allow-signal-to-override-detector` restores the old
+    behaviour and tags its own results directory). This CHANGES results for
+    every run on disk, since BVD fires on 17.6% of verifications.
+  - [ ] **NO ATTACK EVER RAN.** `NullSpaceAttacker` needs a STATIC
+    projection matrix to compute a null space, supplied by
+    `learn_static_projection()`. That method is called nowhere in the
+    pipeline -- only in `src/tests/test_no_silent_fabrication.py`. The
+    attacker's own code says an unarmed attacker "degrades to an ordinary
+    honest client" and sets `attack_executed: False`. So all 10 attackers in
+    every seed trained honestly, which is why the accuracy delta is -0.0021.
+    Raising `attack_intensity` cannot help: intensity scales a poison vector
+    that is never generated.
+    This also invalidates the attacker AUROCs. Attackers were the only
+    clients with CLEAN labels (noise goes only to honest clients, 20 of 40),
+    so every signal was really ranking clean-vs-noisy. Against CLEAN honest
+    clients only: `update_norm` 0.738 -> **0.584**, `bvd_max_z` 0.615 ->
+    **0.564/0.542**, `pretrain_loss_var` 0.290 -> **0.474** (chance).
+    Nothing detected an attack because none happened.
+  - [ ] Next attack arm: use `--attack-types layerwise`, which arms itself at
+    construction (`target_layers=["fc1"]` resolves against `cifar_cnn`), or
+    add a projection-independent attack (sign-flip / scaling / additive
+    Gaussian). Do NOT evaluate TAVS-ESP against `null_space`: ESP's
+    ephemeral R_t makes that attack unarmable BY DESIGN, so "defended" and
+    "never attempted" are indistinguishable in the results.
+  - [x] **`attack_execution` is now logged, always on.** Two holes, both
+    fixed: `_prepare_fit_metrics` built a FRESH dict so the attacker's
+    `attack_executed` was stored in `training_history` and dropped before
+    the reply left the client; and nothing on the server accumulated it.
+    `PipelineResults.attack_execution` now carries executed / unarmed /
+    evaded counts with reasons, and the strategy logs a warning naming the
+    run "behaviourally a NO-ATTACK run" when attackers are configured and
+    none executes. Validated on live 6-round runs:
+    - `null_space` -> `executed 0`, reasons `{no_projection_matrix: 1,
+      evaded_believing_it_was_verified: 2}` — the unarmed finding confirmed
+      by a run, not only by reading code.
+    - `layerwise` -> `executed 1`, `evaded 2`. It DOES arm and attack.
+  - [ ] **Evasion will suppress most attacks.** `adaptive_evasion` defaults
+    True, so an attacker stands down whenever the server tells it
+    "verified". At the measured 44.8% skip rate an attacker attacks on
+    roughly 45% of its client-rounds, and in the smoke runs it evaded 2 of 3.
+    Decide deliberately whether the headline attacker arm runs with evasion
+    on (realistic adaptive adversary, weaker measured impact) or off (upper
+    bound on attack strength). Report which.
+  - Skipping still costs nothing under attack: tavs_skip vs full_verify is
+    +0.0068 / +0.0065 / +0.0018 / +0.0014 across the four endpoints, none
+    significant (|t| <= 1.75, t_crit 2.262, 9 dof).
 
 - [ ] **At least one external baseline.** Every comparison on disk is
   internal: `tavs_skip` (304 runs), `random_skip` (208), `full_verify` (194).
@@ -42,21 +103,24 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
   is wired (`--model-type resnet18`, 11,173,962 params, GroupNorm), so this
   is compute, not code.
 
-- [ ] **Settle whether BVD is unsuited to the data or merely mis-calibrated.**
-  Blocks the thesis claim about BVD either way. `alpha_sigma=0.9` has a
-  documented 66.7% false-positive rate during the warm-up ramp
-  (`algo3_bvd_aggregation.py:206-215`), justified on a 100-round horizon —
-  but every run on disk is 40 rounds, so the transient covers roughly rounds
-  6-20. Re-run ONE existing honest-only config with
-  `alpha_sigma in {0.0, 0.5, 0.9}`, nothing else changed, and recompute
-  `bvd_max_z` AUROC and outlier rate per round band.
-  - [x] `alpha_sigma` is now settable end to end: `TavsEspConfig.alpha_sigma`,
-    forwarded to `BlockVarianceDetector`, exposed as `--alpha-sigma`, and
-    tagged `asNNN` in the results directory when non-default. It was
-    hardcoded in the detector's signature and never forwarded, so it could
-    not be swept at all.
-  Run this BEFORE the attacker arm: if `alpha_sigma=0.0` restores BVD, the
-  attacker arm would otherwise measure a detector we would not ship.
+- [x] **Settled: BVD is unsuited to this data, not merely mis-calibrated.**
+  Ran `results/bvdcal_a10_twagg`, 15 runs, `alpha_sigma in {0.0, 0.5, 0.9}`
+  x 5 seeds, nothing else changed. The warm-up transient is REAL and
+  reproduced: at 0.9 the outlier rate spikes to 39.9% in rounds 6-10 and
+  decays to 6.2% by rounds 31-40. But removing it does not rescue BVD -- it
+  makes it worse. Per-client `bvd_max_z` AUROC 0.352 (0.9) -> 0.290 (0.5)
+  -> 0.263 (0.0); paired 0.0 vs 0.9 is -0.089, t = -3.21, significant at 4
+  dof. **All 15 runs are inverted**, max AUROC 0.435. Late accuracy is
+  unaffected (0.3620 / 0.3632 / 0.3631), so `alpha_sigma` is not
+  load-bearing for the model.
+  CAVEAT: this container runs torch 2.6.0 / flwr 1.45.0, and the 0.9
+  control does not exactly reproduce `sweep_a10_twagg` on the same seeds
+  (skip 46.8% vs 44.1%, AUROC 0.352 vs 0.334). Code is a no-op for this
+  config, so the gap is environmental. The WITHIN-sweep comparison is sound
+  -- all three legs ran in the same container -- but these numbers are not
+  interchangeable with numbers from another machine.
+  - [ ] Runs should record library versions, so this gap is detectable
+    rather than inferred.
 
 - [ ] **Decide the two-path architecture, then write it up.** Noise detection
   on the full update the server already holds; ESP+BVD only on the

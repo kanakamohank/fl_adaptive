@@ -575,6 +575,18 @@ class TAVSFlowerClient(NumPyClient):
         # Update our parameters
         self.set_parameters(trained_params)
 
+        # Keep the underlying client's own metrics reachable by
+        # _prepare_fit_metrics.
+        #
+        # _prepare_fit_metrics builds a FRESH dict, so everything the
+        # attacker reported here -- attack_executed, attack_unarmed_reason,
+        # poison_norm -- was recorded in training_history and then dropped
+        # before the reply left the client. That is why
+        # results/atk_a10_twagg contains no trace of the fact that none of
+        # its 10 attackers was ever armed: the client knew, said so, and the
+        # server never heard it.
+        self._last_underlying_metrics = dict(metrics)
+
         # Store training history
         self.training_history.append({
             "round": self.round_number,
@@ -782,6 +794,48 @@ class TAVSFlowerClient(NumPyClient):
 
             if self.config.client_type == "layerwise":
                 metrics["target_fraction"] = self.config.target_fraction
+
+        # Forward the attack provenance the underlying attacker reported.
+        # Whitelisted and coerced, because Flower's protobuf serde for fit
+        # metrics accepts only bool/bytes/float/int/str -- an unexpected
+        # type here fails the whole round rather than this one field.
+        _under = getattr(self, "_last_underlying_metrics", None) or {}
+        for _k, _cast in (("attack_executed", bool),
+                          ("is_attacker", bool),
+                          ("attack_type", str),
+                          ("attack_unarmed_reason", str),
+                          ("poison_norm", float),
+                          ("evaded_this_round", bool)):
+            if _k in _under:
+                try:
+                    metrics[_k] = _cast(_under[_k])
+                except (TypeError, ValueError):
+                    pass
+        # An attacker that reported nothing at all is itself a finding: the
+        # tally would read zero attacker client-rounds and look like an
+        # honest run. Assert the attacker identity from config, which is
+        # always known server-side anyway.
+        if self.config.client_type != "honest":
+            metrics.setdefault("is_attacker", True)
+            metrics.setdefault("attack_executed", False)
+            if not metrics.get("attack_executed"):
+                # Name the RIGHT reason. An attacker that stood down because
+                # it believed it was being watched is the adaptive-evasion
+                # mechanism working as designed (adaptive_evasion defaults
+                # True, and it stands down whenever current_assignment ==
+                # "verified"). Reporting that as
+                # "underlying_client_reported_nothing" would send the next
+                # reader hunting for a plumbing bug instead.
+                metrics.setdefault(
+                    "attack_unarmed_reason",
+                    "evaded_believing_it_was_verified"
+                    if metrics.get("evaded_this_round")
+                    else "underlying_client_reported_nothing")
+            else:
+                # An executed attack has no unarmed reason. Leaving a stale
+                # one alongside attack_executed=True is a contradiction the
+                # analysis would have to guess its way out of.
+                metrics.pop("attack_unarmed_reason", None)
 
         return metrics
 

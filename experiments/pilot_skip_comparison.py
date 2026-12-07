@@ -246,6 +246,10 @@ def _config_tag(args) -> str:
     _as = float(getattr(args, "alpha_sigma", 0.9))
     if abs(_as - 0.9) > 1e-9:
         parts.append(f"as{int(round(_as * 100)):03d}")
+    # Same rule again: tag only the unsafe non-default, so directories made
+    # before the fix are not orphaned from --skip-completed.
+    if bool(getattr(args, "allow_signal_to_override_detector", False)):
+        parts.append("sigovr")
     return "_".join(parts)
 
 
@@ -356,6 +360,8 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
                             or "dense_gaussian"),
         detection_threshold=5.0,
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
+        detector_verdict_is_final=not bool(
+            getattr(args, "allow_signal_to_override_detector", False)),
         clip_promoted_updates=True, promoted_clip_factor=2.0,
         cosine_filter_promoted=False,
         enable_outlier_detection=True,
@@ -991,6 +997,17 @@ def main():
                              "GRADIENT attacks; they are a different threat "
                              "from the label noise the rest of the pipeline "
                              "studies.")
+    parser.add_argument("--allow-signal-to-override-detector",
+                        action="store_true",
+                        dest="allow_signal_to_override_detector",
+                        help="Let the trust_signal overwrite the behaviour "
+                             "score of clients BVD flagged as outliers. This "
+                             "is the pre-fix behaviour and is UNSAFE: measured "
+                             "on results/atk_a10_twagg, it left attackers with "
+                             "HIGHER trust than honest clients (0.7859 vs "
+                             "0.7083), because attackers hold clean labels and "
+                             "so score better on pretrain_loss_var. Use only "
+                             "to reproduce runs made before the fix.")
     parser.add_argument("--alpha-sigma", type=float, default=0.9,
                         dest="alpha_sigma",
                         help="EMA factor for BVD's per-block variance "
