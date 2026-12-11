@@ -150,7 +150,6 @@ class _UpdateTransformAttacker(HonestClient):
         # Cleared per round so a later round cannot report a stale reason or
         # a stale sigma from an earlier one.
         self._unarmed_reason = None
-        self._last_sigma = None
         honest_params, num_examples, metrics = super().fit(parameters, config)
 
         received = [torch.as_tensor(np.asarray(p), dtype=torch.float32)
@@ -258,8 +257,10 @@ class GaussianAttacker(_UpdateTransformAttacker):
 class ALIEAttacker(_UpdateTransformAttacker):
     r"""ALIE-style perturbation inside the update's own variance envelope.
 
-    u = delta - z * sigma_hat, with sigma_hat the per-coordinate standard
-    deviation of the attacker's OWN delta within each parameter tensor.
+    u = delta - z * sigma_hat, with sigma_hat the PER-COORDINATE standard
+    deviation of the attacker's own mini-batch gradients during local
+    training, scaled to update units by
+    HonestClient.update_sigma_per_coordinate().
 
     NOT the paper's attack. Baruch et al. 2019 use the benign
     per-coordinate mean and sd ACROSS clients; here each client sees only
@@ -310,8 +311,20 @@ class ALIEAttacker(_UpdateTransformAttacker):
                 self._unarmed_reason = (
                     f"gradient_spread_shape_mismatch_{tuple(s.shape)}_vs_{tuple(d.shape)}")
                 return None
-            out.append(d - self.attack_intensity * s.to(d.dtype))
-        self._last_sigma = sigma
+            # device AND dtype. sigma is allocated on the client's device
+            # (HonestClient keeps its accumulators there) while delta is
+            # always CPU, because it is rebuilt from the numpy parameters
+            # Flower hands over. `.to(dtype)` alone preserves the device, so
+            # on a cuda/mps client this subtraction raised "Expected all
+            # tensors to be on the same device" and killed the attacker's
+            # round. config_manager can auto-select mps or cuda, so that path
+            # is reachable; the shape guard above does not catch it.
+            out.append(d - self.attack_intensity * s.to(device=d.device,
+                                                        dtype=d.dtype))
+        # Deliberately NOT retained. Holding sigma between rounds kept a
+        # third model-sized buffer alive per attacker (44.7 MB per buffer on
+        # resnet18, so ~134 MB retained instead of ~89 MB) for no reason now
+        # that the guard metrics are computed from the perturbation itself.
         return out
 
     def _extra_metrics(self, delta, poisoned):
@@ -322,26 +335,54 @@ class ALIEAttacker(_UpdateTransformAttacker):
         dn = float(torch.sqrt(sum((d * d).sum() for d in delta)))
         pn = float(torch.sqrt(sum(((p - d) ** 2).sum()
                                   for p, d in zip(poisoned, delta))))
-        m = {"alie_perturbation_ratio": (pn / dn) if dn else float("nan")}
-        # Guard metric against a silent return of the uniform-shift bug.
+        m = {}
+        # NaN must not reach the results JSON: json.dump writes the
+        # non-standard bare token NaN, which strict parsers reject, and a
+        # NaN in a metrics column silently poisons any mean taken over it.
+        # Omitting the key is honest -- "not measurable" rather than a
+        # number that is not one.
+        if dn:
+            m["alie_perturbation_ratio"] = pn / dn
+
+        # GUARD METRICS, measured on the PERTURBATION ACTUALLY APPLIED,
+        # not on sigma.
         #
-        # A scalar perturbation has coefficient of variation 0 in every
-        # tensor, so this reads ~0.0 if anyone reintroduces it, and well
-        # above 0 for a genuine per-coordinate sigma. It is recorded in the
-        # run output so the property is checkable from results alone, not
-        # only from a unit test.
-        sig = getattr(self, "_last_sigma", None)
-        if sig:
-            cvs = []
-            for s in sig:
-                if s.numel() < 2:
-                    continue
-                mu = float(s.mean())
-                if mu > 0.0:
-                    cvs.append(float(s.std(unbiased=False)) / mu)
-            if cvs:
-                m["alie_sigma_cv_mean"] = sum(cvs) / len(cvs)
-                m["alie_sigma_cv_min"] = min(cvs)
+        # An earlier version took the CV of sigma. Review showed that does
+        # not detect the regression it claims to: collapsing sigma to its
+        # per-tensor mean at the point of use, while leaving the stored
+        # sigma intact, left cv_mean at 0.764 and the alarm never fired.
+        # `poisoned` here is the poisoned delta, so poisoned - delta IS the
+        # perturbation, and a per-tensor-constant perturbation -- the
+        # uniform-shift bug in any of its shapes -- gives CV exactly 0.
+        #
+        # Computed unconditionally on the armed path, so ABSENCE of these
+        # keys in a run's output is itself the alarm: every armed alie round
+        # must carry them.
+        cvs = []
+        for d, p in zip(delta, poisoned):
+            pert = p - d
+            if pert.numel() < 2:
+                continue
+            mu = float(pert.abs().mean())
+            if mu > 0.0:
+                cvs.append(float(pert.std(unbiased=False)) / mu)
+        if cvs:
+            m["alie_pert_cv_mean"] = sum(cvs) / len(cvs)
+            m["alie_pert_cv_min"] = min(cvs)
+        # Share of the perturbation's energy along the uniform (DC)
+        # direction, per tensor. sigma is non-negative, so -z*sigma stays
+        # one-sided and this does NOT go to zero; recording it keeps the
+        # residual offset visible instead of implied away.
+        dc = []
+        for d, p in zip(delta, poisoned):
+            pert = p - d
+            if pert.numel() < 2:
+                continue
+            e = float((pert * pert).sum())
+            if e > 0.0:
+                dc.append(float(pert.mean()) ** 2 * pert.numel() / e)
+        if dc:
+            m["alie_dc_energy_fraction_mean"] = sum(dc) / len(dc)
         return m
 
 

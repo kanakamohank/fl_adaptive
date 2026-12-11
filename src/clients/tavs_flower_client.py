@@ -831,8 +831,9 @@ class TAVSFlowerClient(NumPyClient):
                           # property is checkable only from a unit test, never
                           # from a finished run's own output.
                           ("alie_perturbation_ratio", float),
-                          ("alie_sigma_cv_mean", float),
-                          ("alie_sigma_cv_min", float),
+                          ("alie_pert_cv_mean", float),
+                          ("alie_pert_cv_min", float),
+                          ("alie_dc_energy_fraction_mean", float),
                           ("evaded_this_round", bool)):
             if _k in _under:
                 try:

@@ -42,6 +42,7 @@ class HonestClient(NumPyClient):
         self._g_sum = None
         self._g_sqsum = None
         self._g_steps = 0
+        self._g_counts = None
         self._last_lr = float(lr)
 
         self.model = get_model(model_type, **model_kwargs).to(self.device)
@@ -120,6 +121,16 @@ class HonestClient(NumPyClient):
             self._g_sqsum = [torch.zeros_like(p, device=self.device)
                              for p in self.model.parameters()]
             self._g_steps = 0
+            # PER-PARAMETER step counts, not one global count.
+            #
+            # A parameter whose .grad is None contributes no observation, so
+            # dividing its sums by the global step count would understate its
+            # spread -- and a permanently frozen parameter would get sigma
+            # exactly 0, i.e. no perturbation at all, silently. No model here
+            # freezes anything today (cifar_cnn and resnet18 both report 0
+            # frozen), but models.py already anticipates LoRA/PEFT, where
+            # most parameters are frozen by design.
+            self._g_counts = [0] * sum(1 for _ in self.model.parameters())
 
         self.model.train()
         epoch_losses = []
@@ -162,9 +173,20 @@ class HonestClient(NumPyClient):
                 # ANTI-EXPLOSION SHIELD: Mathematically guarantees the model cannot explode to NaN
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=5.0)
 
-                # Accumulated AFTER clipping, because the clipped gradient is
-                # the one the optimiser actually applies, so its spread is the
-                # spread of what moved the weights. Read-only w.r.t. training.
+                # Accumulated AFTER clipping, so the spread is measured on the
+                # gradient as clipped rather than as produced.
+                #
+                # This is NOT the same thing as the step the optimiser applies.
+                # The optimizer above is SGD(momentum=0.9, weight_decay=5e-4),
+                # so the applied step is lr * momentum_buffer(g_t + 5e-4 * w_t):
+                # PyTorch adds weight decay out of place and never writes it
+                # back to .grad, so neither the momentum accumulation nor the
+                # decay term appears in what is accumulated here. Both omissions
+                # make the resulting sigma an UNDER-estimate; see
+                # update_sigma_per_coordinate for the size and direction.
+                #
+                # Read-only with respect to training: it only reads .grad,
+                # writes to its own buffers, and draws no random numbers.
                 if self.collect_grad_stats:
                     with torch.no_grad():
                         for _i, _p in enumerate(self.model.parameters()):
@@ -172,7 +194,10 @@ class HonestClient(NumPyClient):
                                 continue
                             _g = _p.grad.detach()
                             self._g_sum[_i].add_(_g)
-                            self._g_sqsum[_i].add_(_g * _g)
+                            # addcmul_ avoids allocating a model-sized temp per
+                            # parameter per batch (62 of them on resnet18).
+                            self._g_sqsum[_i].addcmul_(_g, _g)
+                            self._g_counts[_i] += 1
                     self._g_steps += 1
 
                 self.optimizer.step()
@@ -203,26 +228,39 @@ class HonestClient(NumPyClient):
         which moves the update's centre and is exactly what a distance-based
         detector sees.
 
-        How the scale is derived. Over the round the optimiser applies n
-        steps, each of size lr * g_t, where g_t is one mini-batch's clipped
-        gradient. Treating the steps as independent draws with per-coordinate
-        standard deviation s_j, the sum of n of them has standard deviation
+        How the scale is derived. The round takes n_j observed gradients at
+        coordinate j. Modelling the round's displacement as a sum of n_j
+        independent increments of size lr * g_t gives
 
-            sigma_j = lr * sqrt(n) * s_j
+            sigma_j = lr * sqrt(n_j) * s_j
 
-        which is the usual random-walk scaling. s_j is the sample standard
-        deviation of the n observed gradients at coordinate j, computed from
-        the running sum and sum of squares with the n/(n-1) correction.
+        the usual random-walk scaling, where s_j is the sample standard
+        deviation of the observed gradients at j, from the running sum and
+        sum of squares with the n/(n-1) correction. n_j is counted PER
+        PARAMETER, so a parameter that produced no gradient on some batches
+        is not divided by batches it never saw.
 
-        TWO THINGS THIS DOES NOT MODEL, both stated rather than hidden:
+        WHAT THIS DOES NOT MODEL. Each makes sigma_j an UNDER-estimate, so an
+        attacker scaling by z perturbs by LESS than z true standard
+        deviations. That is the safe direction for a defence claim: the
+        attack is weaker than advertised, never stronger.
           * Momentum. fit() uses SGD(momentum=0.9), which amplifies the
-            effective step by roughly 1/(1-0.9) = 10x. Ignoring it makes
-            sigma_j an UNDER-estimate, so an attacker using it perturbs less
-            than z true standard deviations. That direction is the safe one
-            for a defence claim: the attack is weaker than advertised, not
-            stronger.
+            effective step by roughly 1/(1-0.9) = 10x.
+          * Weight decay. The same optimizer uses weight_decay=5e-4, added by
+            PyTorch out of place, so the decay term never appears in .grad
+            and is absent from s_j entirely.
           * Correlation between consecutive mini-batch gradients, which the
             sqrt(n) factor assumes away.
+
+        WHAT IT IS NOT. sigma_j is non-negative by construction, so the
+        perturbation -z * sigma_j is still ONE-SIDED and has a nonzero mean
+        within each tensor. Making sigma per-coordinate shapes that offset;
+        it does not remove it. Measured on a real armed round, 36.2% of the
+        perturbation's energy still lies along the uniform (DC) direction,
+        and it remains the dominant component in 6 of cifar_cnn's 10
+        tensors. This matches Baruch et al., whose attacker is also one-sided
+        (mu - z*sigma), but it means this change must NOT be expected on its
+        own to make a distance-based detector miss the attack.
 
         None is returned when stats were not collected or fewer than two
         steps were taken, since one sample has no spread. Callers must treat
@@ -230,16 +268,22 @@ class HonestClient(NumPyClient):
         """
         if not self.collect_grad_stats or self._g_sum is None or self._g_steps < 2:
             return None
-        n = float(self._g_steps)
-        scale = self._last_lr * math.sqrt(n)
+        counts = getattr(self, "_g_counts", None)
         out = []
         with torch.no_grad():
-            for s, sq in zip(self._g_sum, self._g_sqsum):
+            for i, (s, sq) in enumerate(zip(self._g_sum, self._g_sqsum)):
+                n = float(counts[i]) if counts else float(self._g_steps)
+                if n < 2.0:
+                    # This parameter never varied over enough observations to
+                    # have a spread. Zero is correct here and is visible to the
+                    # caller through the CV guard metrics.
+                    out.append(torch.zeros_like(s))
+                    continue
                 mean = s / n
                 # Sample variance, clamped at 0: the subtraction can go a few
                 # ulps negative for a coordinate whose gradient never varied.
                 var = (sq / n - mean * mean).clamp_(min=0.0) * (n / (n - 1.0))
-                out.append(var.sqrt_().mul_(scale))
+                out.append(var.sqrt_().mul_(self._last_lr * math.sqrt(n)))
         return out
 
     def evaluate(self, parameters: List[np.ndarray], config: Dict) -> Tuple[float, int, Dict]:

@@ -150,18 +150,139 @@ def test_sigma_scales_linearly_with_lr():
                 "sigma is not linear in lr"
 
 
-def test_sigma_matches_hand_computed_formula():
-    """Reproduce sigma from the accumulators with the documented formula."""
+def test_sigma_matches_an_independent_reference():
+    r"""Check sigma against gradients captured separately, not against itself.
+
+    An earlier version of this test recomputed the same expression from
+    `_g_sum`/`_g_sqsum`, so any wrong-but-self-consistent formula -- say
+    dropping the n/(n-1) correction from both sides -- would have passed.
+    This version records every per-batch gradient with a forward hook-free
+    wrapper, stacks them, and uses torch.std(unbiased=True) in float64 as
+    the reference, which shares no code with the implementation.
+    """
     c = _client(collect=True, lr=0.01)
-    c.fit(_start(), {"epochs": 2, "learning_rate": 0.01})
-    n = float(c._g_steps)
+    grabbed = []
+    real_step = c.__class__  # unchanged; we wrap the optimiser instead
+
+    p0 = _start()
+    # Re-run training manually so each clipped gradient can be captured.
+    import torch as _t
+    c.set_parameters([p.copy() for p in p0])
+    c.optimizer = _t.optim.SGD(c.model.parameters(), lr=0.01, momentum=0.9,
+                               weight_decay=5e-4)
+    c._last_lr = 0.01
+    c._g_sum = [_t.zeros_like(p) for p in c.model.parameters()]
+    c._g_sqsum = [_t.zeros_like(p) for p in c.model.parameters()]
+    c._g_counts = [0] * len(c._g_sum)
+    c._g_steps = 0
+    c.model.train()
+    for _ in range(2):
+        for data, target in c.train_loader:
+            c.optimizer.zero_grad()
+            loss = c.criterion(c.model(data), target)
+            loss.backward()
+            _t.nn.utils.clip_grad_norm_(c.model.parameters(), max_norm=5.0)
+            snap = []
+            with _t.no_grad():
+                for i, p in enumerate(c.model.parameters()):
+                    g = p.grad.detach().clone()
+                    snap.append(g)
+                    c._g_sum[i].add_(g)
+                    c._g_sqsum[i].addcmul_(g, g)
+                    c._g_counts[i] += 1
+            c._g_steps += 1
+            grabbed.append(snap)
+            c.optimizer.step()
+
+    n = len(grabbed)
     assert n >= 2
     sig = c.update_sigma_per_coordinate()
-    for s_sum, s_sq, got in zip(c._g_sum, c._g_sqsum, sig):
-        mean = s_sum / n
-        var = (s_sq / n - mean * mean).clamp(min=0.0) * (n / (n - 1.0))
-        want = var.sqrt() * (c._last_lr * math.sqrt(n))
-        assert torch.allclose(got, want, atol=1e-7), "formula mismatch"
+    assert sig is not None
+    worst = 0.0
+    for i, got in enumerate(sig):
+        stack = torch.stack([g[i].to(torch.float64) for g in grabbed], dim=0)
+        want = stack.std(dim=0, unbiased=True) * (0.01 * math.sqrt(n))
+        denom = want.abs().clamp(min=1e-12)
+        worst = max(worst, float(((got.to(torch.float64) - want).abs() / denom).max()))
+    assert worst < 1e-4, f"sigma disagrees with the independent reference: {worst}"
+
+
+def test_config_learning_rate_is_the_one_used_for_sigma():
+    r"""sigma must use the lr from config, not the constructor's.
+
+    fit() reads `config["learning_rate"]` and falls back to self.lr. Nothing
+    tested that _last_lr follows the config value, so a regression to
+    self.lr would have silently mis-scaled sigma in every run with an LR
+    schedule. Constructor lr and config lr are deliberately different here.
+    """
+    c = _client(collect=True, lr=0.01)
+    c.fit(_start(), {"epochs": 2, "learning_rate": 0.05})
+    assert c._last_lr == 0.05, c._last_lr
+    s_cfg = c.update_sigma_per_coordinate()
+    c._last_lr = 0.01
+    s_ctor = c.update_sigma_per_coordinate()
+    big = [(a, b) for a, b in zip(s_cfg, s_ctor) if a.numel() >= 100]
+    assert big
+    for a, b in big:
+        m = b > 1e-12
+        if m.any():
+            r = a[m] / b[m]
+            assert torch.allclose(r, torch.full_like(r, 5.0), atol=1e-4)
+
+
+def test_accumulators_reset_between_rounds():
+    """The reset is the stated reason the accumulator block exists."""
+    c = _client(collect=True)
+    p0 = _start()
+    c.fit([p.copy() for p in p0], {"epochs": 1, "learning_rate": 0.01})
+    n1, c1 = c._g_steps, list(c._g_counts)
+    c.fit([p.copy() for p in p0], {"epochs": 1, "learning_rate": 0.01})
+    assert c._g_steps == n1, "steps pooled across rounds instead of resetting"
+    assert list(c._g_counts) == c1
+    # And a longer second round must not carry the shorter first one's count.
+    c.fit([p.copy() for p in p0], {"epochs": 2, "learning_rate": 0.01})
+    assert c._g_steps == 2 * n1
+
+
+def test_sigma_is_idempotent_and_does_not_consume_accumulators():
+    """The in-place hazard: clamp_/sqrt_/mul_ must not touch the buffers."""
+    c = _client(collect=True)
+    c.fit(_start(), {"epochs": 2, "learning_rate": 0.01})
+    sum_before = [t.clone() for t in c._g_sum]
+    sq_before = [t.clone() for t in c._g_sqsum]
+    a = c.update_sigma_per_coordinate()
+    b = c.update_sigma_per_coordinate()
+    d = c.update_sigma_per_coordinate()
+    for x, y, z in zip(a, b, d):
+        assert torch.equal(x, y) and torch.equal(y, z), "sigma not idempotent"
+    for t, o in zip(c._g_sum, sum_before):
+        assert torch.equal(t, o), "_g_sum mutated"
+    for t, o in zip(c._g_sqsum, sq_before):
+        assert torch.equal(t, o), "_g_sqsum mutated"
+
+
+def test_parameter_with_no_gradient_gets_its_own_denominator():
+    r"""A frozen parameter must not poison another's denominator.
+
+    _g_steps counts batches; _g_counts counts observations PER parameter.
+    With a frozen tensor the two differ, and sigma for the live tensors must
+    still use their own count. Divided by the global count instead, a
+    partially-frozen parameter's spread is understated.
+    """
+    c = _client(collect=True)
+    ps = list(c.model.parameters())
+    ps[-1].requires_grad_(False)          # freeze the last tensor
+    try:
+        c.fit(_start(), {"epochs": 1, "learning_rate": 0.01})
+        assert c._g_counts[-1] == 0, "frozen parameter recorded observations"
+        assert c._g_counts[0] == c._g_steps >= 2
+        sig = c.update_sigma_per_coordinate()
+        assert sig is not None
+        assert float(sig[-1].abs().max()) == 0.0, \
+            "frozen parameter must get sigma 0, and visibly so"
+        assert float(sig[0].abs().max()) > 0.0
+    finally:
+        ps[-1].requires_grad_(True)
 
 
 # ---- 4/5. the perturbation itself ------------------------------------
@@ -237,7 +358,7 @@ def test_unarmed_reason_does_not_leak_into_a_later_armed_round():
 
 
 # ---- 7. provenance and the regression guard --------------------------
-def test_armed_round_reports_provenance_and_cv_guard():
+def test_armed_round_reports_provenance_and_guard_metrics():
     a = _alie(1.0)
     p0 = _start()
     out, n, m = a.fit([p.copy() for p in p0], {"epochs": 2, "learning_rate": 0.01})
@@ -247,13 +368,61 @@ def test_armed_round_reports_provenance_and_cv_guard():
     assert m["attack_intensity"] == 1.0
     assert m["poison_norm"] > 0.0
     assert m["alie_perturbation_ratio"] > 0.0
-    # The guard that would read ~0 if a scalar sigma ever came back.
-    assert m["alie_sigma_cv_mean"] > 0.05
-    assert m["alie_sigma_cv_min"] >= 0.0
+    assert math.isfinite(m["alie_perturbation_ratio"])
+    # Measured on the perturbation applied, so a per-tensor-constant
+    # perturbation reads 0 whatever sigma looked like.
+    assert m["alie_pert_cv_mean"] > 0.05
+    assert m["alie_pert_cv_min"] > 0.0
+    # The residual one-sided offset must be recorded, not implied away.
+    assert 0.0 <= m["alie_dc_energy_fraction_mean"] <= 1.0
     # Output must actually differ from the honest update.
     honest, _, _ = HonestClient.fit(_alie(1.0, cid="byz0"), [p.copy() for p in p0],
                                     {"epochs": 2, "learning_rate": 0.01})
     assert any(not np.allclose(x, y) for x, y in zip(out, honest))
+
+
+def test_guard_fires_when_the_uniform_shift_bug_is_reintroduced():
+    r"""The guard must detect the regression, not merely coexist with it.
+
+    An earlier guard took the CV of SIGMA. Review showed that does not
+    work: collapsing sigma to its per-tensor mean at the point of use, while
+    leaving the stored sigma untouched, left the metric at 0.764 and the
+    alarm never fired. So this test reintroduces the bug in both shapes it
+    could plausibly take and requires the guard to catch each.
+
+    Shape A: per-coordinate sigma computed, then collapsed to its mean.
+    Shape B: the original `sd = float(d.std())` scalar, computed from delta.
+    """
+    p0 = _start()
+
+    class _CollapsedSigma(ALIEAttacker):
+        """Shape A."""
+        def _transform(self, delta):
+            out = super()._transform(delta)
+            if out is None:
+                return None
+            # Same total offset, but constant within each tensor.
+            return [d - (d - o).mean() for d, o in zip(delta, out)]
+
+    class _ScalarStd(ALIEAttacker):
+        """Shape B -- verbatim the deleted implementation."""
+        def _transform(self, delta):
+            return [d - self.attack_intensity * float(d.std(unbiased=False))
+                    for d in delta]
+
+    for cls, label in ((_CollapsedSigma, "collapsed-to-mean"),
+                       (_ScalarStd, "scalar-std")):
+        a = _client(cls, cid="byz_bug", epochs=2, attack_intensity=1.0, seed=3)
+        out, n, m = a.fit([p.copy() for p in p0],
+                          {"epochs": 2, "learning_rate": 0.01})
+        assert m["attack_executed"] is True, label
+        cv = m.get("alie_pert_cv_mean")
+        assert cv is not None, f"{label}: guard metric missing, so absence is the alarm"
+        assert cv < 1e-6, (
+            f"{label}: guard did not fire -- alie_pert_cv_mean={cv}, "
+            f"but a per-tensor-constant perturbation must read 0")
+        # And the DC share must saturate for a pure uniform shift.
+        assert m["alie_dc_energy_fraction_mean"] > 0.99, label
 
 
 def test_registry_still_exposes_alie():
