@@ -826,6 +826,14 @@ class TAVSFlowerClient(NumPyClient):
                           ("attack_type", str),
                           ("attack_unarmed_reason", str),
                           ("poison_norm", float),
+                          # alie's per-coordinate guard metrics. Without these
+                          # the "sigma is per-coordinate, not a scalar"
+                          # property is checkable only from a unit test, never
+                          # from a finished run's own output.
+                          ("alie_perturbation_ratio", float),
+                          ("alie_pert_cv_mean", float),
+                          ("alie_pert_cv_min", float),
+                          ("alie_dc_energy_fraction_mean", float),
                           ("evaded_this_round", bool)):
             if _k in _under:
                 try:
