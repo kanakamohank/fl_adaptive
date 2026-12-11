@@ -1690,7 +1690,9 @@ class TavsEspStrategy(Strategy):
                                 "evaded_this_round"):
                         if key in m:
                             entry[key] = bool(m[key])
-                    for key in ("attack_intensity", "poison_norm"):
+                    for key in ("attack_intensity", "poison_norm",
+                                "alie_perturbation_ratio",
+                                "alie_sigma_cv_mean", "alie_sigma_cv_min"):
                         if key in m:
                             try:
                                 entry[key] = float(m[key])

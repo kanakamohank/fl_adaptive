@@ -1,3 +1,5 @@
+import math
+
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -15,11 +17,32 @@ class HonestClient(NumPyClient):
 
     def __init__(self, client_id: str, model_type: str, model_kwargs: Dict,
                  train_loader: DataLoader, test_loader: DataLoader,
-                 device: str = "cpu", local_epochs: int = 5, lr: float = 0.01):
+                 device: str = "cpu", local_epochs: int = 5, lr: float = 0.01,
+                 collect_grad_stats: bool = False):
         self.client_id = client_id
         self.device = torch.device(device)
         self.local_epochs = local_epochs
         self.lr = lr
+
+        # Per-coordinate gradient spread over the local mini-batches.
+        #
+        # OFF BY DEFAULT, and when off nothing below runs, so every result
+        # already on disk is unaffected. When on, it only READS .grad after
+        # the backward pass: it draws no random numbers and writes no tensor
+        # the optimiser reads, so enabling it cannot change the trained
+        # model. test_alie_attack.py pins that with a bit-identical check.
+        #
+        # Exists for ALIEAttacker. Baruch et al. 2019 need the per-coordinate
+        # standard deviation of benign updates ACROSS clients; a non-colluding
+        # client cannot see that, and its own single update has one value per
+        # coordinate and therefore no spread at all. The mini-batch gradients
+        # within its own local training are the one per-coordinate spread it
+        # can actually measure.
+        self.collect_grad_stats = bool(collect_grad_stats)
+        self._g_sum = None
+        self._g_sqsum = None
+        self._g_steps = 0
+        self._last_lr = float(lr)
 
         self.model = get_model(model_type, **model_kwargs).to(self.device)
         self.criterion = nn.CrossEntropyLoss()
@@ -87,6 +110,17 @@ class HonestClient(NumPyClient):
         self.optimizer = torch.optim.SGD(self.model.parameters(), lr=current_lr, momentum=0.9, weight_decay=5e-4)
         initial_params = [param.clone() for param in self.model.parameters()]
 
+        # Reset the gradient-spread accumulators for THIS round. Without the
+        # reset they would pool batches across rounds, and the spread would
+        # then mix gradients taken at different weights.
+        self._last_lr = current_lr
+        if self.collect_grad_stats:
+            self._g_sum = [torch.zeros_like(p, device=self.device)
+                           for p in self.model.parameters()]
+            self._g_sqsum = [torch.zeros_like(p, device=self.device)
+                             for p in self.model.parameters()]
+            self._g_steps = 0
+
         self.model.train()
         epoch_losses = []
         first_batch_grad_norm = None  # oracle diagnostic; captured below.
@@ -128,6 +162,19 @@ class HonestClient(NumPyClient):
                 # ANTI-EXPLOSION SHIELD: Mathematically guarantees the model cannot explode to NaN
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=5.0)
 
+                # Accumulated AFTER clipping, because the clipped gradient is
+                # the one the optimiser actually applies, so its spread is the
+                # spread of what moved the weights. Read-only w.r.t. training.
+                if self.collect_grad_stats:
+                    with torch.no_grad():
+                        for _i, _p in enumerate(self.model.parameters()):
+                            if _p.grad is None:
+                                continue
+                            _g = _p.grad.detach()
+                            self._g_sum[_i].add_(_g)
+                            self._g_sqsum[_i].add_(_g * _g)
+                    self._g_steps += 1
+
                 self.optimizer.step()
 
                 epoch_loss += loss.item()
@@ -146,6 +193,54 @@ class HonestClient(NumPyClient):
         self.training_history.append(training_metrics)
 
         return self.get_parameters({}), len(self.train_loader.dataset), training_metrics
+
+    def update_sigma_per_coordinate(self) -> Optional[List[torch.Tensor]]:
+        r"""Per-coordinate standard deviation of this round's update, or None.
+
+        Returns one tensor per parameter, shaped like that parameter, so the
+        value is DIFFERENT for every coordinate. That is the whole point: a
+        single scalar subtracted from every coordinate is a uniform shift,
+        which moves the update's centre and is exactly what a distance-based
+        detector sees.
+
+        How the scale is derived. Over the round the optimiser applies n
+        steps, each of size lr * g_t, where g_t is one mini-batch's clipped
+        gradient. Treating the steps as independent draws with per-coordinate
+        standard deviation s_j, the sum of n of them has standard deviation
+
+            sigma_j = lr * sqrt(n) * s_j
+
+        which is the usual random-walk scaling. s_j is the sample standard
+        deviation of the n observed gradients at coordinate j, computed from
+        the running sum and sum of squares with the n/(n-1) correction.
+
+        TWO THINGS THIS DOES NOT MODEL, both stated rather than hidden:
+          * Momentum. fit() uses SGD(momentum=0.9), which amplifies the
+            effective step by roughly 1/(1-0.9) = 10x. Ignoring it makes
+            sigma_j an UNDER-estimate, so an attacker using it perturbs less
+            than z true standard deviations. That direction is the safe one
+            for a defence claim: the attack is weaker than advertised, not
+            stronger.
+          * Correlation between consecutive mini-batch gradients, which the
+            sqrt(n) factor assumes away.
+
+        None is returned when stats were not collected or fewer than two
+        steps were taken, since one sample has no spread. Callers must treat
+        None as "cannot arm" rather than substituting a scalar.
+        """
+        if not self.collect_grad_stats or self._g_sum is None or self._g_steps < 2:
+            return None
+        n = float(self._g_steps)
+        scale = self._last_lr * math.sqrt(n)
+        out = []
+        with torch.no_grad():
+            for s, sq in zip(self._g_sum, self._g_sqsum):
+                mean = s / n
+                # Sample variance, clamped at 0: the subtraction can go a few
+                # ulps negative for a coordinate whose gradient never varied.
+                var = (sq / n - mean * mean).clamp_(min=0.0) * (n / (n - 1.0))
+                out.append(var.sqrt_().mul_(scale))
+        return out
 
     def evaluate(self, parameters: List[np.ndarray], config: Dict) -> Tuple[float, int, Dict]:
         self.set_parameters(parameters)

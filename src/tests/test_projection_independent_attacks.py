@@ -56,6 +56,16 @@ def _attacker(cls, intensity, delta):
     a._gen = torch.Generator(device="cpu")
     a._gen.manual_seed(1234)
     a._rounds_attacked = 0
+    # cls.__new__ skips __init__, so set what __init__ would. These must stay
+    # in step with HonestClient.__init__: ALIEAttacker reads them through
+    # update_sigma_per_coordinate(). Collection is off and no gradients were
+    # ever seen here, because this harness stubs training out entirely --
+    # which is exactly why alie cannot arm on this path (see its test below).
+    a.collect_grad_stats = False
+    a._g_sum = None
+    a._g_sqsum = None
+    a._g_steps = 0
+    a._last_lr = 0.01
     # Stub the HonestClient.fit that _UpdateTransformAttacker.fit calls.
     import src.attacks.projection_independent as mod
     a.__class__ = type(cls.__name__ + "_Stubbed", (cls,), {
@@ -222,37 +232,83 @@ def test_gaussian_does_not_disturb_the_global_rng_stream():
     return True
 
 
-def test_alie_stays_inside_the_variance_envelope_and_reports_the_ratio():
+def test_alie_declines_to_arm_when_no_gradient_spread_exists():
+    r"""On this stubbed path alie must refuse to attack, and say so.
+
+    This harness replaces honest training with a canned delta, so no
+    mini-batch gradients are ever observed and there is no per-coordinate
+    spread to hide inside. The correct behaviour is to decline, report
+    attack_executed=False with a named reason, and ship the honest update.
+
+    An earlier version of this test asserted the OPPOSITE -- that alie
+    perturbs by a per-tensor scalar z*sd. That scalar was a uniform shift of
+    the whole tensor, which displaces the update's centre and is more
+    visible to a distance-based detector, not less: measured BVD recall on
+    the alie arm came out HIGHER than on sign_flip (45.7% vs 43.2% under
+    tavs_skip) at less than half the poison magnitude. The scalar path is
+    gone, so the assertion had to go with it. Armed behaviour is covered in
+    src/tests/test_alie_per_coordinate.py, which runs real training.
+    """
     p, d = _params(), _delta()
     out, m = _run(ALIEAttacker, 0.5, p, d)
-    assert "alie_perturbation_ratio" in m, (
-        "the ratio must be reported, or 'a little is enough' is unverifiable")
-    r = m["alie_perturbation_ratio"]
-    assert 0.0 < r < 5.0, r
-    # z=0 must be the identity, and larger z must perturb more.
-    _o0, m0 = _run(ALIEAttacker, 0.0, p, d)
-    _o2, m2 = _run(ALIEAttacker, 2.0, p, d)
-    assert m0["poison_norm"] < 1e-6, m0["poison_norm"]
-    assert m2["poison_norm"] > m["poison_norm"] > 0
-    print(f"✓ alie perturbs by z*sd (ratio {r:.3f} at z=0.5), z=0 is the "
-          f"identity, and the ratio is reported")
+    assert m["is_attacker"] is True
+    assert m["attack_executed"] is False, (
+        "alie must not claim to have attacked without a per-coordinate spread")
+    assert m["attack_unarmed_reason"] == "no_per_coordinate_gradient_spread_available"
+    assert "poison_norm" not in m, "an unarmed round must not report a poison norm"
+    # The returned update must be the honest one, untouched.
+    for o, pp, dd in zip(out, p, d):
+        assert torch.allclose(o, torch.as_tensor(pp) + dd, atol=1e-6)
+    print("✓ alie declines to arm with no gradient spread, and reports why")
     return True
 
 
+#: Attacks that cannot arm on this harness, and why. This stub replaces
+#: honest training with a canned delta, so alie never observes the
+#: mini-batch gradients its per-coordinate sigma is built from. It is listed
+#: here rather than skipped silently: an attack that quietly fails to arm is
+#: the bug class that made results/atk_a10_twagg unreadable.
+CANNOT_ARM_ON_STUB = {"alie": "no_per_coordinate_gradient_spread_available"}
+
+
 def test_every_attack_reports_provenance():
-    """The invariant that makes a silent no-attack impossible."""
+    """The invariant that makes a silent no-attack impossible.
+
+    Split in two, because the keys fall into two kinds:
+      * CONFIG keys (what was asked for) must be present on EVERY round,
+        armed or not, so a run can always be audited for what it intended.
+      * OUTCOME keys (what the attack did) must be present exactly when the
+        round armed, and must be ABSENT when it did not -- an unarmed round
+        reporting a poison norm would be a fabricated measurement.
+    """
     p, d = _params(), _delta()
+    armed = 0
     for name, cls in PROJECTION_INDEPENDENT_ATTACKS.items():
         out, m = _run(cls, 2.0, p, d)
         for key in ("attack_executed", "is_attacker", "attack_type",
-                    "attack_intensity", "poison_norm", "honest_delta_norm",
-                    "poisoned_delta_norm"):
-            assert key in m, f"{name} does not report {key}"
-        assert m["attack_executed"] is True, name
+                    "attack_intensity"):
+            assert key in m, f"{name} does not report config key {key}"
         assert m["attack_type"] == name, (name, m["attack_type"])
+        assert m["is_attacker"] is True, name
+        assert m["attack_intensity"] == 2.0, (name, m["attack_intensity"])
+        if name in CANNOT_ARM_ON_STUB:
+            assert m["attack_executed"] is False, (
+                f"{name} armed unexpectedly on the stubbed path")
+            assert m["attack_unarmed_reason"] == CANNOT_ARM_ON_STUB[name], (
+                name, m.get("attack_unarmed_reason"))
+            for key in ("poison_norm", "honest_delta_norm", "poisoned_delta_norm"):
+                assert key not in m, (
+                    f"{name} reported outcome key {key} without attacking")
+            continue
+        assert m["attack_executed"] is True, name
+        for key in ("poison_norm", "honest_delta_norm", "poisoned_delta_norm"):
+            assert key in m, f"{name} does not report outcome key {key}"
         assert m["honest_delta_norm"] > 0, name
-    print(f"✓ all {len(PROJECTION_INDEPENDENT_ATTACKS)} attacks report full "
-          f"provenance: {sorted(PROJECTION_INDEPENDENT_ATTACKS)}")
+        armed += 1
+    assert armed == len(PROJECTION_INDEPENDENT_ATTACKS) - len(CANNOT_ARM_ON_STUB)
+    print(f"✓ all {len(PROJECTION_INDEPENDENT_ATTACKS)} attacks report config "
+          f"provenance; {armed} armed here, "
+          f"{sorted(CANNOT_ARM_ON_STUB)} declined with a named reason")
     return True
 
 
@@ -315,7 +371,7 @@ def main():
         test_scaling_saturates_under_clipping_but_sign_flip_does_not(),
         test_gaussian_noise_hits_the_requested_fraction_and_is_reproducible(),
         test_gaussian_does_not_disturb_the_global_rng_stream(),
-        test_alie_stays_inside_the_variance_envelope_and_reports_the_ratio(),
+        test_alie_declines_to_arm_when_no_gradient_spread_exists(),
         test_every_attack_reports_provenance(),
         test_a_tensor_count_mismatch_is_reported_not_hidden(),
         test_the_attacks_are_reachable_from_the_cli_and_the_dispatch(),

@@ -52,14 +52,22 @@ THE ATTACKS, AND WHAT EACH ONE PROBES
       variance- or distance-thresholded detector sees nothing. BVD's
       statistic is dist / sigma_sq, so this is the attack it is weakest
       against by construction.
+      sigma_hat is PER COORDINATE, from the variation of the attacker's own
+      mini-batch gradients during local training, scaled to update units by
+      HonestClient.update_sigma_per_coordinate(). An earlier version used a
+      per-tensor SCALAR, which was a uniform shift of the whole tensor and
+      measurably easier to detect, not harder; see ALIEAttacker's docstring
+      for the numbers.
       THE DEVIATION, stated plainly: the paper's attacker knows the benign
       per-coordinate mean and standard deviation across clients. In a Flower
       simulation each client sees only its own update, and Ray runs clients
-      in separate processes so attackers cannot share state. sigma_hat here
-      is estimated from the attacker's OWN per-coordinate spread within each
-      block. That is strictly weaker than the paper's attack. A faithful
-      colluding ALIE needs a server-side hook that hands attackers the
-      cohort statistics; until that exists, read this arm as a lower bound.
+      in separate processes so attackers cannot share state. The spread used
+      here is within-client (across its own mini-batches), not across
+      clients, and the momentum term is not modelled, so sigma_hat
+      under-states the true scale. That makes this strictly weaker than the
+      paper's attack. A faithful colluding ALIE needs a server-side hook that
+      hands attackers the cohort statistics; until that exists, read this arm
+      as a lower bound.
 
 ADAPTIVE EVASION
 These all inherit the `behave_honestly` path, so `adaptive_evasion=True`
@@ -99,13 +107,19 @@ class _UpdateTransformAttacker(HonestClient):
     #: Subclasses set this; it names what `attack_intensity` means.
     attack_name = "update_transform"
     intensity_means = "unitless"
+    #: Subclasses that need HonestClient's per-coordinate gradient spread set
+    #: this True. It is False here so no other attack changes cost.
+    needs_grad_stats = False
 
     def __init__(self, client_id: str, model_type: str, model_kwargs: Dict,
                  train_loader, test_loader, attack_intensity: float = 1.0,
                  device: str = "cpu", local_epochs: int = 5, lr: float = 0.01,
                  seed: int = 0):
+        # needs_grad_stats is a class attribute, so only the attacks that use
+        # the per-coordinate gradient spread pay for collecting it.
         super().__init__(client_id, model_type, model_kwargs, train_loader,
-                         test_loader, device, local_epochs, lr)
+                         test_loader, device, local_epochs, lr,
+                         collect_grad_stats=self.needs_grad_stats)
         self.attack_intensity = float(attack_intensity)
         # Per-client seeded generator, NOT the global torch stream.
         #
@@ -133,6 +147,10 @@ class _UpdateTransformAttacker(HonestClient):
     # ---- shared machinery ----------------------------------------------
     def fit(self, parameters: List[np.ndarray],
             config: Dict) -> Tuple[List[np.ndarray], int, Dict]:
+        # Cleared per round so a later round cannot report a stale reason or
+        # a stale sigma from an earlier one.
+        self._unarmed_reason = None
+        self._last_sigma = None
         honest_params, num_examples, metrics = super().fit(parameters, config)
 
         received = [torch.as_tensor(np.asarray(p), dtype=torch.float32)
@@ -149,11 +167,26 @@ class _UpdateTransformAttacker(HonestClient):
             out = metrics.copy()
             out.update({"attack_type": self.attack_name, "is_attacker": True,
                         "attack_executed": False,
+                        "attack_intensity": self.attack_intensity,
                         "attack_unarmed_reason": "tensor_count_mismatch"})
             return honest_params, num_examples, out
 
         delta = [t - r for t, r in zip(trained, received)]
         poisoned_delta = self._transform(delta)
+        if poisoned_delta is None:
+            # _transform declined to arm. Report it instead of silently
+            # shipping the honest update, which is the failure that made
+            # results/atk_a10_twagg unreadable.
+            reason = getattr(self, "_unarmed_reason", None) or "transform_declined"
+            logger.warning(
+                f"Attacker {self.client_id} is UNARMED ({self.attack_name}): "
+                f"{reason}. Behaving honestly this round.")
+            out = metrics.copy()
+            out.update({"attack_type": self.attack_name, "is_attacker": True,
+                        "attack_executed": False,
+                        "attack_intensity": self.attack_intensity,
+                        "attack_unarmed_reason": str(reason)})
+            return honest_params, num_examples, out
         poisoned = [r + d for r, d in zip(received, poisoned_delta)]
 
         def _norm(xs):
@@ -233,19 +266,52 @@ class ALIEAttacker(_UpdateTransformAttacker):
     itself (Ray isolates the processes), so sigma_hat is self-estimated and
     this is strictly weaker. Read the arm as a lower bound, and see the
     module docstring for what a faithful version would need.
+
+    HISTORY -- what was wrong before, and why it mattered
+    The first version computed `sd = float(d.std())`, a SCALAR per tensor,
+    and subtracted it from every coordinate. That is a uniform DC shift: it
+    moves the whole tensor's centre by the same amount, which is a
+    coordinated displacement of the update, not a perturbation hidden inside
+    the per-coordinate spread. A distance-based detector sees a centre shift
+    very well, and the measured arm showed exactly that -- BVD recall on
+    `alie` came out HIGHER than on `sign_flip` (45.7% vs 43.2% under
+    tavs_skip) despite `alie` carrying less than half the poison magnitude
+    (mean poison_norm 0.719 vs 1.535 over 798 attacker-rounds each). So that
+    arm measured a small coordinated offset and told us nothing about
+    stealth.
+
+    A single client's own update cannot supply a per-coordinate spread: it
+    holds one value per coordinate. The spread used here is therefore the
+    one a non-colluding client really can measure -- the variation of its
+    own mini-batch gradients during local training, scaled to update units
+    by HonestClient.update_sigma_per_coordinate(). Coordinates whose
+    gradient was erratic get a large perturbation, coordinates whose
+    gradient was steady get a small one, which is the shape ALIE needs.
     """
     attack_name = "alie"
-    intensity_means = "z, standard deviations of perturbation"
+    intensity_means = "z, standard deviations of the update's own noise"
+    needs_grad_stats = True
 
     def _transform(self, delta):
+        sigma = self.update_sigma_per_coordinate()
+        if sigma is None:
+            # Fewer than two mini-batches, so there is no spread to hide in.
+            # Declining is the honest outcome; falling back to a scalar would
+            # reintroduce the uniform-shift bug this version exists to remove.
+            self._unarmed_reason = "no_per_coordinate_gradient_spread_available"
+            return None
+        if len(sigma) != len(delta):
+            self._unarmed_reason = (
+                f"gradient_spread_tensor_count_mismatch_{len(sigma)}_vs_{len(delta)}")
+            return None
         out = []
-        for d in delta:
-            if d.numel() < 2:
-                # A single coordinate has no spread to hide in.
-                out.append(d)
-                continue
-            sd = float(d.std(unbiased=False))
-            out.append(d - self.attack_intensity * sd)
+        for d, s in zip(delta, sigma):
+            if s.shape != d.shape:
+                self._unarmed_reason = (
+                    f"gradient_spread_shape_mismatch_{tuple(s.shape)}_vs_{tuple(d.shape)}")
+                return None
+            out.append(d - self.attack_intensity * s.to(d.dtype))
+        self._last_sigma = sigma
         return out
 
     def _extra_metrics(self, delta, poisoned):
@@ -256,7 +322,27 @@ class ALIEAttacker(_UpdateTransformAttacker):
         dn = float(torch.sqrt(sum((d * d).sum() for d in delta)))
         pn = float(torch.sqrt(sum(((p - d) ** 2).sum()
                                   for p, d in zip(poisoned, delta))))
-        return {"alie_perturbation_ratio": (pn / dn) if dn else float("nan")}
+        m = {"alie_perturbation_ratio": (pn / dn) if dn else float("nan")}
+        # Guard metric against a silent return of the uniform-shift bug.
+        #
+        # A scalar perturbation has coefficient of variation 0 in every
+        # tensor, so this reads ~0.0 if anyone reintroduces it, and well
+        # above 0 for a genuine per-coordinate sigma. It is recorded in the
+        # run output so the property is checkable from results alone, not
+        # only from a unit test.
+        sig = getattr(self, "_last_sigma", None)
+        if sig:
+            cvs = []
+            for s in sig:
+                if s.numel() < 2:
+                    continue
+                mu = float(s.mean())
+                if mu > 0.0:
+                    cvs.append(float(s.std(unbiased=False)) / mu)
+            if cvs:
+                m["alie_sigma_cv_mean"] = sum(cvs) / len(cvs)
+                m["alie_sigma_cv_min"] = min(cvs)
+        return m
 
 
 #: client_type -> class. The pipeline's client_type strings come straight
