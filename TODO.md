@@ -38,6 +38,26 @@ probability at `k0=100` from **0.712 to 0.128** (5.6x).
 argument as the safety claim. The claim is now cost `O(T^(1-s))` until the
 floor binds, versus `O(T)` uniform, priced against detection delay.
 
+#### ⚠ `p_min` has NEVER bound in any experiment we have run
+
+Measured over the 10 `tavs_skip` runs of `atk_alie_v2_a10_twagg`, all 500
+client-instances: appearances per client over 40 rounds are **min 1, median
+8, max 17, mean 8.0**, and **0.0% of clients appear 20 or more times**.
+Since `clean_streak ≤ appearances` and `p_min = 0.05` only starts to bind at
+`k ≥ 20`, the floor is **inert in every run on disk**.
+
+Two consequences, both affecting the plan:
+
+* **`s` is the only active parameter in our regime** (at `k ≤ 17` the
+  `k^(-s)` term is what the `max` returns), so the `s` sweep in P2 is
+  meaningful exactly as designed.
+* **The `p_min` arm of P2 is not testable at 40 rounds × 10-of-50.** To
+  observe the floor at all, a client must reach streak 20, which needs a
+  longer horizon, a smaller pool, or higher participation. Either run a
+  dedicated long-horizon configuration or state plainly that the floor's
+  effect is analytical only. Do not report a `p_min` comparison from runs
+  where the parameter cannot fire.
+
 ### D2. Position against VeriFL as complementary, never on detection rate.
 
 *Spot-Checking is All You Need* (Yang et al., SSRN 10.2139/ssrn.7602431,
