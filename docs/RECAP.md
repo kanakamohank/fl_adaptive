@@ -139,7 +139,35 @@ a 40-round run of continuous clean behaviour:
   uniform sampling, and how long an adversary can profit before being caught
   as a function of `s`. This is what the mechanism actually does.
 
-Either is defensible. Asserting both at once is not.
+Asserting both at once is not defensible.
+
+### DECISION: keep `p_min`, re-base on finite horizon
+
+Not a stylistic preference — dropping the floor makes the **real** security
+property worse. Expected rounds until a patient adversary's next check, once
+it has reached clean streak `k0` (s = 1.0):
+
+| `k0` | with `p_min` = 0.05 | no floor |
+|---|---|---|
+| 20 | 20.0 | 176.5 |
+| 50 | 20.0 | 407.9 |
+| 100 | 20.0 | 754.0 |
+| 500 | **20.0** | **2992.5** |
+
+Without the floor, detection delay grows without bound in `k0`. "Caught
+almost surely" is true and practically vacuous: the adversary is caught
+eventually, after an unboundedly long profitable window. The floor pins the
+delay at 20 rounds *whatever* the history.
+
+And it is nearly free. Probability of surviving the next 40 rounds unchecked
+after defecting at `k0 = 100`: **0.128** with the floor, **0.712** without.
+Expected checks over a 40-round run of clean behaviour: **4.60** with the
+floor against **4.28** without — about **7% more verification** to cut the
+escape probability by **5.6×**.
+
+So the thesis claims **finite-horizon cost and detection delay**, which is
+also what our 40-round experiments can actually measure. An asymptotic claim
+is untestable at T = 40 anyway.
 
 Separately: the floor *replaces* the old staleness caps —
 `s_max_appearances` / `s_max_rounds` have **no effect** under backoff, and the
@@ -479,12 +507,55 @@ same choice.
 backoff schedule (Håstad, Leighton & Rogoff). Not a novelty threat — different
 problem — but claim the lineage rather than let a reviewer find it.
 
-**Unresolved and high-risk:** *Spot-Checking is All You Need* (Yang et al.,
-SSRN 10.2139/ssrn.7602431, Oct 2026) cites zkVFL and its title asserts the
-mechanism suffices alone. SSRN refused the full text. **Obtain and read it by
-hand before writing related work.** Whether zkVFL itself has a `p_min` floor
-is also still unverified, and that single fact decides whether the
-"geometric is unsafe" argument survives at all.
+### Resolved: *Spot-Checking is All You Need* does NOT pre-empt us
+
+Read in full (Yang, Ge, Lv, Li, Sui, Qiu, Zhou & Yin; VeriFL; SSRN
+10.2139/ssrn.7602431, 23 pp.). It was the main pre-emption risk. It is not
+one, and it helps us in three ways.
+
+**It samples a different axis.** VeriFL spot-checks `k` **SGD steps inside
+one client's local training** (E = 150 steps), hypergeometrically, and proves
+
+```
+P_detect ≥ 1 − (1 − m/E)^k − d/|F_p| − ε_kzg      (their Eq. 32)
+```
+
+for an adversary corrupting `m` of `E` steps. That is *within-client,
+within-round*. Our `k` is a **clean streak across rounds**, and our axis is
+*which clients* to check. Different granularity, different variable.
+
+**Their rate is static, and they say so.** Table 1 fixes a sampling ratio α
+∈ {5, 10, 20, 50, 100}%. No trust, no history, no decay. Their own Future
+Work section names the gap for us: *"transforming the sampling probability
+from a static hyperparameter into a game-theoretic adaptive variable holds
+promise."* **Cite that sentence** — it is a current, peer-submitted statement
+that adaptive sampling is open.
+
+**Their Table 1 is the template for ours.** It is a cost–detection frontier:
+
+| policy | α | ADR | prover time |
+|---|---|---|---|
+| Full verification | 100% | 100% | 450 s |
+| Moderate | 20% | >99.9% | 90 s |
+| Light | 10% | 99.5% | 45 s |
+| Sparse | 5% | 94.2% | 24 s |
+
+Build the same table with a *decaying* α and it is directly comparable. This
+is further support for the finite-horizon framing chosen in §2.1.
+
+**The division of labour it clarifies — important for the thesis.** VeriFL
+verifies *computational integrity*: did you actually run SGD as claimed. That
+catches free-riding and any post-hoc update tampering, **ALIE included**,
+because a perturbed update no longer matches the committed hash chain. What
+it **cannot** catch is a client that honestly runs SGD on bad data — label
+noise and data poisoning are invisible to it by construction, since the
+computation is correct. That is exactly our noisy-client setting. So the
+honest positioning is *complementary*, not competing: crypto for "did you
+compute it right", statistics for "is the data you computed from honest".
+State that rather than claiming to beat them on ADR, which we would lose.
+
+**Still unverified:** whether zkVFL has a `p_min` floor. Less critical now
+that §2.1 no longer rests on the convergent-versus-divergent distinction.
 
 ---
 
