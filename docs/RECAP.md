@@ -89,16 +89,61 @@ Computed (`k = 1 … 10^6`):
 | **1.0** | **14.4 and growing** | **checked infinitely often — our setting** |
 | 2.0 | 1.64 (→ π²/6) | **only ~1.6 checks ever, then free forever** |
 
-So at `s = 2` a patient liar behaves well a few times, accumulates a streak,
-and is then *never meaningfully checked again* — total expected checks over an
-infinite horizon is under two. At `s ≤ 1` the sum diverges, so the client is
-checked infinitely often and the probability of eventually being caught goes
-to 1. **That is why the code refuses `s > 1`** (`algo1_tavs_scheduler.py:208`).
+So **for the schedule `p = k^(-s)` with no floor**, `s = 2` means a patient
+liar behaves well a few times and is then never meaningfully checked again —
+under two expected checks, ever. At `s ≤ 1` the sum diverges, the client is
+checked infinitely often, and the probability of eventually being caught goes
+to 1. That is the stated reason the code refuses `s > 1`
+(`algo1_tavs_scheduler.py:208`).
 
-`p_min = 0.05` is a second, cruder safety net: it caps the gap at `1/0.05 =
-20` rounds regardless of the formula. Note this *replaces* the old staleness
-caps — `s_max_appearances` / `s_max_rounds` have **no effect** under backoff,
-and the constructor warns if you set them (`:227-242`).
+### ⚠ But the implemented system has a floor, and the floor dissolves that argument
+
+**This is the most important correction in this document.** The code does not
+implement `k^(-s)`; it implements `max(p_min, k^(-s))` with `p_min = 0.05`.
+Once `k^(-s) < p_min`, i.e. `k > p_min^(-1/s)`, the `max` returns `p_min` and
+**the schedule is constant from there on**. A constant positive probability
+summed over infinitely many rounds diverges — *for any `s` whatsoever*.
+Computed:
+
+| `s` | floor binds at | expected checks by T=1000 | lifetime checks |
+|---|---|---|---|
+| 0.5 | k > 400 | 68.6 | infinite |
+| **1.0** | k > 20 | 52.6 | infinite |
+| 2.0 | k > 4.5 | 51.2 | **infinite** |
+| 5.0 | k > 1.8 | 51.0 | **infinite** |
+
+So with `p_min = 0.05`, **`s = 5` is just as "almost surely detecting" as
+`s = 1`**. The asymptotic guarantee comes entirely from the floor; `s`
+contributes nothing to it. The `s ≤ 1` constraint and the `p_min` floor
+**cannot both be load-bearing**, and a reviewer who checks the `max` sees this
+immediately.
+
+What `s` actually controls is the **finite-horizon** cost. Expected checks in
+a 40-round run of continuous clean behaviour:
+
+| `s` | checks in 40 rounds | as a share of rounds |
+|---|---|---|
+| 0.5 | 11.3 | 28% |
+| 1.0 | 4.6 | 11% |
+| 2.0 | 3.2 | 8% |
+
+**Two honest ways out, and they are different papers.**
+
+* **Drop `p_min`.** Then `s ≤ 1` genuinely is the boundary: diverges and
+  catches almost surely, versus converges and a patient adversary escapes
+  with positive probability. The cost is giving up the engineering guarantee
+  that no client is ever fully unwatched.
+* **Keep `p_min` and change the claim.** Stop claiming asymptotic detection —
+  it is trivial. Claim **finite-horizon cost and detection delay**:
+  cumulative checks `O(T^(1-s))` until the floor binds, versus `O(T)` for
+  uniform sampling, and how long an adversary can profit before being caught
+  as a function of `s`. This is what the mechanism actually does.
+
+Either is defensible. Asserting both at once is not.
+
+Separately: the floor *replaces* the old staleness caps —
+`s_max_appearances` / `s_max_rounds` have **no effect** under backoff, and the
+constructor warns if you set them (`:227-242`).
 
 ### 2.2 The part that was not obvious: what resets the streak
 
@@ -256,18 +301,73 @@ it. That is a limitation to state, not to hide.
 
 ## 6. Suggested fixes, strongest first
 
-**1. Add a detector for the one-sided offset — the measurement already says
-this should work.** ALIE's perturbation is `−z·σ` with `σ ≥ 0`, so it is
-one-sided: it shifts each tensor's *mean*. We measured that
-**`alie_dc_energy_fraction_mean` = 0.577–0.601** across every cell of the v2
-arm — i.e. **~58% of the perturbation's energy lies along the uniform (DC)
-direction**. BVD measures distance, which is dominated by the other 42%. A
-statistic as simple as *per-tensor mean of the update, compared across
-clients* targets the 58% directly. It is cheap, server-side, needs no ESP, and
-is independent of the distance statistic. This is the highest-value next
-experiment.
+### Withdrawn: the cohort mean-shift detector
 
-**2. Give the schedule a floor that the detector cannot influence.** Today
+An earlier version of this section ranked "compare each client's per-tensor
+mean against the cohort" first, on the grounds that ~58% of ALIE's
+perturbation energy is in the uniform direction. **That recommendation was
+wrong and has been tested and dropped.** Three reasons, in order of severity:
+
+1. **The stated mechanism was false.** A uniform shift of size `m` over `d`
+   coordinates contributes `m²·d` to the squared distance, so a distance
+   statistic does *not* ignore it. BVD misses z=1 because the perturbation is
+   **small** (0.17 of the update norm), not because it points somewhere
+   distance cannot see. The DC fraction was never evidence for the fix.
+   (For the record, the fraction itself was also misquoted: the real
+   per-round distribution over all 1596 armed rounds is **0.364–0.696**
+   (p5 0.515, median 0.595, mean 0.591). The earlier "0.577–0.601" were the
+   six per-cell *means* presented as if they were bounds.)
+2. **It does not work at z=1, measured.** Using the real client classes on
+   real CIFAR-10 with 12 honest clients on disjoint shards, the attacker's
+   z-score under the honest null:
+
+   | z | distance statistic | cohort mean-shift |
+   |---|---|---|
+   | 1 | +0.15 | **+0.32** |
+   | 5 | +5.72 | +15.61 |
+   | 10 | +25.92 | +36.15 |
+
+   At z=1 — the only point where stealth matters — +0.32 standard deviations
+   is not detection. The control explains why: the attacker's *unpoisoned*
+   delta scores **−1.04** on the same statistic, so **between-client
+   variation is ~3× the attack's effect**. Honest clients do not have
+   independent zero-mean per-coordinate deviations; they all descend the same
+   loss, so each carries a large client-specific mean. The `√d` averaging
+   argument fails on that.
+3. **It is evaded by one line.** `d ± z·σ` with a random sign per coordinate
+   keeps the magnitude and the "inside the variance envelope" property while
+   driving the DC fraction to ~0.
+
+Reproduce:
+`python3 experiments/probe_meanshift.py 1.0` (also 5.0, 10.0).
+
+### 1. A per-client temporal baseline — what the data actually points to
+
+**Today every detector signal is cohort-relative.** BVD measures each client's
+distance to the **leave-one-out median of the other verified clients this
+round** (`algo3_bvd_aggregation.py:82-86`), normalised by `sigma_sq`, the EMA
+of the **cohort's** median distance (`:196-200`). There is no per-client
+history anywhere in the statistic — the EMA is per *block*, across rounds, not
+per client.
+
+The probe above says the signal exists but is buried in *between-client*
+variation: the attack moved the mean statistic by **+1.36 sd relative to that
+client's own unpoisoned baseline** (−1.04 → +0.32), while moving distance by
+**−0.08 sd**. So compare a client against **its own history across rounds**
+rather than against this round's cohort. Two advantages over the withdrawn
+idea:
+
+* it removes the client-specific background that swamped the cohort version;
+* it is **not** defeated by sign randomisation, because a sign-randomised
+  perturbation still inflates that client's own round-to-round variance.
+
+This needs per-client update statistics retained across rounds, which the
+server does not currently keep. It is the highest-value next experiment, and
+unlike the withdrawn one it is a hypothesis with a measurement behind it, not
+a mechanism story.
+
+### 2. Give the schedule a component the detector cannot influence
+
 `p(verify)` is a function of `clean_streak` alone, so a blind detector means a
 blind schedule. Add an unconditional audit probability `q`:
 
@@ -276,29 +376,36 @@ p(verify) = max(q, p_min, k^(-s))
 ```
 
 With `q = 0.1` every client is checked on average every 10 rounds **whatever
-its history**, which bounds exposure by construction rather than by trusting
-the detector. Note the honest trade-off: this *bounds the damage* but still
-does not *identify* the attacker. It is a guarantee, not a detection.
+its history**. This is the only item on the list that holds regardless of what
+the detector can see. Honest trade-off: it **bounds damage, it does not
+identify the attacker** — a guarantee, not a detection. Note also that it is
+mathematically the same object as `p_min`, so §2.1's warning applies: raising
+the floor improves finite-horizon exposure, and says nothing new
+asymptotically.
 
-**3. Re-introduce a hard staleness cap under backoff.** `is_stale()` exists
-and implements exactly this (cap on appearances since last check, and on
-rounds since last check), but **the backoff path never calls it** — the
-constructor warns that `s_max_appearances` / `s_max_rounds` do nothing
-(`:227-242`). Wiring it in gives a deterministic worst case instead of a
-probabilistic one: 20 rounds at `p_min = 0.05` is an *average*, and the tail
-is long. On a 40-round horizon that matters.
+### 3. Re-wire the hard staleness cap
 
-**4. Do not expect clipping to help here, and say so.** `clip_promoted_updates`
-is on (factor 2.0) and bounds a skipped client's deviation. But a stealth
-attack is *small* by construction — at z=1 the perturbation is 0.17 of the
-update norm, far inside the clip radius. **Clipping is structurally useless
-against ALIE.** It earns its place against `sign_flip` and `scaling`, not
-this.
+`is_stale()` already implements a deterministic cap (appearances since last
+check, and rounds since last check), but **the backoff path never calls it**
+(`:227-242`). Wiring it in converts a probabilistic worst case into a
+deterministic one. This matters because 20 rounds at `p_min = 0.05` is an
+*average* and the tail is geometric: on a 40-round horizon a client can go
+unchecked far longer than 20 rounds by chance.
 
-**5. Stop relying on one signal to reset the streak.** The reset is driven by
-`is_outlier` and `behavior_score`. If fix 1 produces a second, independent
-statistic, reset on *either*. Two weak detectors with uncorrelated blind spots
-beat one stronger detector with a blind spot the attacker can aim at.
+### 4. Do not expect clipping to help, and say so in the paper
+
+`clip_promoted_updates` is on (factor 2.0) and bounds a skipped client's
+deviation. But a stealth attack is *small* by construction — at z=1 the
+perturbation is 0.17 of the update norm, far inside the clip radius.
+**Clipping is structurally useless against ALIE.** It earns its place against
+`sign_flip` and `scaling`, not this.
+
+### 5. Reset the streak on either of two independent signals
+
+The reset is driven by `is_outlier` and `behavior_score` alone. If fix 1
+yields a second statistic with a different blind spot, reset on *either*. Two
+weak detectors with uncorrelated blind spots beat one stronger detector whose
+blind spot the attacker can aim at.
 
 ---
 
@@ -319,6 +426,65 @@ beat one stronger detector with a blind spot the attacker can aim at.
 * **No attack-success metric.** `attack_success_rates` is hardcoded empty
   (`end_to_end_pipeline.py:881`), so we measure accuracy damage only, never
   targeted success.
+
+---
+
+## 7a. Prior art: the mechanism is not new, the decay rate is
+
+From the structured novelty search (artifact "TAVS Novelty Search", runs
+2026-12-05/06/07; 863 unique records screened on title and abstract). Read
+that record before writing related work — this is only the conclusion.
+
+**Trust-dependent verification rate is published, in FL, at least six times.**
+It is not an open gap:
+
+* **zkVFL** (Liu et al., *IEEE IoT-J* 13(4):7206–7216, 2026) is the same
+  control loop: a per-client ZKP sampling probability, **lowered when that
+  client's proof verifies**, sustained when it does not, to cut verification
+  cost. Its decay is geometric (`P ← βP`).
+* **Pro-ZkFL** (IEEE EIECC 2025) draws the audit subset by VRF from
+  "historical reputation scores" — accumulated history, stated in the
+  abstract. Arguably the closer comparator.
+* **VFL-TS** (Dib, Zenodo 2026) and **ZKP-DTN** (IEEE VTC 2026-Fall) both
+  adapt per-client verification effort; VFL-TS at a *fixed* 20% budget, so
+  trust decides allocation and total effort never falls.
+* **Pan & Tang** (arXiv 2603.18538) draw the audit set per client from a UCB
+  over EWMA trust — but at `r_A` = 0.8–0.9 coverage, and their exploration
+  term *raises* attention on neglected nodes, the opposite operation.
+* **HiAudit-FL / TrustFed** (arXiv 2312.04597, Dec 2023) learns an audit
+  schedule, and **stops auditing once confident**.
+
+Outside FL the loop is older than the field: inspection games have
+reset-on-failure monitoring since **Landsberger & Meilijson 1982**, and
+spot-checking mechanism design formalises exactly the fixed-rate comparator.
+
+**What the search did not find, measured rather than asserted:** across 863
+abstracts, no paper discusses the *rate* at which checking may be relaxed —
+`harmonic` 2 hits (both junk), `sublinear` 3 (all about communication),
+`backoff` 2 (neither in FL verification). So the defensible claim is **not**
+"trust-adaptive verification is novel". It is narrower:
+
+> Decaying the per-client rate while keeping cumulative cost sublinear —
+> `O(T^(1-s))` against the `O(T)` every fixed-rate scheme pays — and
+> characterising how fast you may back off before detectability is lost.
+
+**This collides directly with §2.1.** The cost–safety framing was built on
+"zkVFL's geometric decay converges, ours diverges". With a floor on either
+side *both* diverge, and that distinction collapses. So the §2.1 decision —
+drop `p_min`, or re-base the claim on finite-horizon cost and detection delay
+— is also the decision about what the paper's contribution is. They are the
+same choice.
+
+**Also required:** `k^(-s)` is the contention-resolution literature's
+backoff schedule (Håstad, Leighton & Rogoff). Not a novelty threat — different
+problem — but claim the lineage rather than let a reviewer find it.
+
+**Unresolved and high-risk:** *Spot-Checking is All You Need* (Yang et al.,
+SSRN 10.2139/ssrn.7602431, Oct 2026) cites zkVFL and its title asserts the
+mechanism suffices alone. SSRN refused the full text. **Obtain and read it by
+hand before writing related work.** Whether zkVFL itself has a `p_min` floor
+is also still unverified, and that single fact decides whether the
+"geometric is unsafe" argument survives at all.
 
 ---
 
