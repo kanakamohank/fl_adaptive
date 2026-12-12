@@ -250,6 +250,18 @@ def _config_tag(args) -> str:
     # before the fix are not orphaned from --skip-completed.
     if bool(getattr(args, "allow_signal_to_override_detector", False)):
         parts.append("sigovr")
+    # A synthetic/oracle detector reads ground truth, so its runs are NOT a
+    # defence result. Tagging is what keeps them physically separate from
+    # real-detector runs on disk: without it --skip-completed would let a
+    # bvd run satisfy a synthetic cell, or a frontier table could silently
+    # mix the two. The recall/fpr go in the tag because they ARE the
+    # experimental condition.
+    _dm = str(getattr(args, "detector_mode", "bvd") or "bvd")
+    if _dm != "bvd":
+        _r = float(getattr(args, "synthetic_detector_recall", 1.0))
+        _f = float(getattr(args, "synthetic_detector_fpr", 0.0))
+        parts.append("det-%s-r%03d-f%03d" % (_dm, int(round(_r * 100)),
+                                             int(round(_f * 100))))
     # Both of these change what the run MEANS, so neither may share a
     # directory with a run that used the other value.
     _ai = str(getattr(args, "attack_intensities", "1.0") or "1.0")
@@ -367,6 +379,11 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
                             or "dense_gaussian"),
         detection_threshold=5.0,
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
+        detector_mode=str(getattr(args, "detector_mode", "bvd") or "bvd"),
+        synthetic_detector_recall=float(
+            getattr(args, "synthetic_detector_recall", 1.0)),
+        synthetic_detector_fpr=float(
+            getattr(args, "synthetic_detector_fpr", 0.0)),
         detector_verdict_is_final=not bool(
             getattr(args, "allow_signal_to_override_detector", False)),
         clip_promoted_updates=True, promoted_clip_factor=2.0,
@@ -1044,6 +1061,22 @@ def main():
                              "0.7083), because attackers hold clean labels and "
                              "so score better on pretrain_loss_var. Use only "
                              "to reproduce runs made before the fix.")
+    parser.add_argument("--detector", default="bvd", dest="detector_mode",
+                        choices=("bvd", "synthetic", "oracle"),
+                        help="Detector used for the outlier verdict. 'bvd' is "
+                             "the real one. 'synthetic' and 'oracle' are "
+                             "EXPERIMENTAL CONTROLS that read ground truth so "
+                             "detector strength can be swept; they are not "
+                             "deployable and their runs are tagged det-*.")
+    parser.add_argument("--detector-recall", type=float, default=1.0,
+                        dest="synthetic_detector_recall",
+                        help="With --detector synthetic: probability an "
+                             "ATTACKING client is flagged (the d in the "
+                             "renewal analysis).")
+    parser.add_argument("--detector-fpr", type=float, default=0.0,
+                        dest="synthetic_detector_fpr",
+                        help="With --detector synthetic: probability a "
+                             "non-attacking client is flagged.")
     parser.add_argument("--alpha-sigma", type=float, default=0.9,
                         dest="alpha_sigma",
                         help="EMA factor for BVD's per-block variance "

@@ -191,7 +191,26 @@ version, which this project has already been bitten by.
   sweep. ~10 seeds x 15 cells = 150 runs at 4.26 min = ~11 h, or far less on a
   GPU-free Mac in parallel.
 
-- [ ] **P3. Make detector quality a controlled variable, not a liability.**
+- [x] **P3. Detector quality is now a controlled variable. DONE.**
+  `detector_mode` on TavsEspConfig: `bvd` (default, unchanged), `synthetic`
+  (flags an attacking client with probability `--detector-recall`, a
+  non-attacking one with `--detector-fpr`), `oracle` (pinned perfect).
+  Draws are CSPRNG-derived from master_key/round/cid, so runs reproduce and
+  the verdict does not depend on client iteration order. Ground truth is
+  "executed an attack THIS round", not "is configured as an attacker", so a
+  client that stood down under evasion counts as a negative.
+  SAFETY: these read ground truth and are NOT deployable. Runs are tagged
+  `det-<mode>-r<NNN>-f<NNN>` so they cannot satisfy `--skip-completed` for a
+  bvd cell or be mixed into a table, and every round logs a warning saying
+  the result is not a defence result.
+  14/14 tests in `src/tests/test_detector_mode.py`. End to end at 20 rounds:
+  oracle 10/10 detected, hazard 1.00, delay 1.0 appearance-round;
+  synthetic recall 0.3 / fpr 0.05 gives 6/10 detected, 40% censored,
+  hazard 0.24.
+  This is what lets P2 validate P0's delay formula against the pipeline at
+  a KNOWN d, instead of only against simulation.
+
+- [ ] ~~P3. Make detector quality a controlled variable, not a liability.~~
   Run P2 at three detector strengths: an **oracle detector** (ground truth,
   perfect), **BVD as-is**, and a **deliberately degraded** detector. This
   decouples the scheduler result from BVD's weakness and directly answers the

@@ -381,6 +381,31 @@ class TavsEspConfig:
     # it visually and syntactically obvious that scheduling code touching it
     # would be a type error.
     oracle_clean_client_config_ids: frozenset = frozenset()
+
+    # DETECTOR STRENGTH AS A CONTROLLED VARIABLE (thesis plan P3).
+    #
+    # The scheduler's cost/delay trade-off is a function of the detector's
+    # per-check detection probability d (docs/ANALYSIS.md P0.1). With only
+    # BVD we observe one value of d and cannot tell a scheduler result from
+    # a detector artefact -- the obvious examiner objection to the
+    # skip-rate-parity finding. These modes make d a dial.
+    #
+    #   "bvd"       the real detector. Default; every result on disk used it
+    #               and nothing below runs.
+    #   "synthetic" flags each verified client by a coin weighted on GROUND
+    #               TRUTH: an attacking client is flagged with probability
+    #               `synthetic_detector_recall`, a non-attacking one with
+    #               `synthetic_detector_fpr`. This is the only way to sweep d
+    #               while holding the schedule fixed.
+    #   "oracle"    synthetic with recall 1.0 and fpr 0.0.
+    #
+    # THESE ARE EXPERIMENTAL CONTROLS AND NOT DEPLOYABLE. They read whether
+    # a client actually attacked, which no real server knows. A run using
+    # them is tagged in its results directory and warns every round, so a
+    # synthetic-detector number can never be mistaken for a defence result.
+    detector_mode: str = "bvd"
+    synthetic_detector_recall: float = 1.0
+    synthetic_detector_fpr: float = 0.0
     # Opt-in diagnostic logging for the oracle noise-detection experiment.
     # When True, clients add per-(round, cid) signals to fit metrics and the
     # strategy dumps them into pipeline_results['oracle_signal_history'].
@@ -1149,7 +1174,30 @@ class TavsEspStrategy(Strategy):
             if cid in all_updates:
                 projected_updates[cid] = self.projector.project_client_update(all_updates[cid], server_round)
         
-        if getattr(self.config, "enable_outlier_detection", True):
+        _det_mode = str(getattr(self.config, "detector_mode", "bvd") or "bvd")
+        if _det_mode not in ("bvd", "synthetic", "oracle"):
+            raise ValueError(
+                f"detector_mode must be 'bvd', 'synthetic' or 'oracle'; "
+                f"got {_det_mode!r}")
+        if _det_mode != "bvd" and getattr(
+                self.config, "enable_outlier_detection", True):
+            # Ground truth for THIS round: who actually executed an attack.
+            # Read from the clients' own fit metrics, which is where
+            # attack_executed already travels.
+            _attacked_now = {
+                str(_p.cid) for _p, _r in results
+                if (_r.metrics or {}).get("attack_executed")
+            }
+            inliers, outliers, behavior_scores = self.synthetic_detect(
+                V_ids, _attacked_now, server_round)
+            logger.warning(
+                f"Round {server_round}: detector_mode={_det_mode!r} -- "
+                f"EXPERIMENTAL CONTROL using ground truth (recall="
+                f"{getattr(self.config, 'synthetic_detector_recall', 1.0)}, "
+                f"fpr={getattr(self.config, 'synthetic_detector_fpr', 0.0)}). "
+                f"BVD did not run. These results measure the SCHEDULER under "
+                f"a chosen detector strength and are NOT a defence result.")
+        elif getattr(self.config, "enable_outlier_detection", True):
             inliers, outliers, behavior_scores = self.detector.detect_outliers(
                 projected_updates, V_ids)
         else:
@@ -1817,6 +1865,60 @@ class TavsEspStrategy(Strategy):
             "metrics": metrics,
         })
         return result
+
+    def synthetic_detect(self, v_ids, attacked_now, server_round):
+        r"""Flag verified clients by a coin weighted on ground truth.
+
+        Returns (inliers, outliers, behavior_scores), the same contract as
+        BVD's detect_outliers, so the caller is unchanged.
+
+        `attacked_now` is the set of client ids that EXECUTED an attack this
+        round. Membership, not "is configured as an attacker": a client that
+        stood down under adaptive evasion submitted an honest update, and a
+        detector that flagged it would be scoring a hit on an attack that
+        never happened.
+
+        Draws are CSPRNG-derived from (master_key, round, cid), the same
+        construction the scheduler's roll uses, so a run is reproducible and
+        two clients in the same round are independent. A plain RNG would make
+        the result depend on client iteration order.
+
+        behavior_scores are 0.0 for flagged and 1.0 otherwise, which is the
+        clean two-valued analogue of BVD's continuous score. It matters
+        because the streak also resets on `behavior_score <= cutoff`
+        (algo1_tavs_scheduler:489): with these values the two reset paths
+        coincide, so the synthetic detector drives the schedule through
+        exactly one mechanism and d means what the analysis says it means.
+        """
+        import hashlib
+        if str(getattr(self.config, "detector_mode", "bvd")) == "oracle":
+            # Oracle is synthetic pinned at perfect, whatever the knobs say,
+            # so "--detector oracle --detector-recall 0.3" cannot quietly
+            # produce something that is not an oracle.
+            recall, fpr = 1.0, 0.0
+        else:
+            recall = float(getattr(self.config, "synthetic_detector_recall", 1.0))
+            fpr = float(getattr(self.config, "synthetic_detector_fpr", 0.0))
+        if not (0.0 <= recall <= 1.0 and 0.0 <= fpr <= 1.0):
+            raise ValueError(
+                f"synthetic detector recall/fpr must be in [0,1]; got "
+                f"recall={recall}, fpr={fpr}")
+        key = getattr(self.config, "master_key", b"default_key")
+        if isinstance(key, str):
+            key = key.encode()
+        outliers = set()
+        for cid in sorted(v_ids):          # sorted: order-independent draws
+            seed = hashlib.sha256(
+                b"syndet|" + key + b"|" + str(server_round).encode()
+                + b"|" + str(cid).encode()).digest()
+            # 8 bytes -> uniform in [0,1)
+            u = int.from_bytes(seed[:8], "big") / float(1 << 64)
+            p = recall if cid in attacked_now else fpr
+            if u < p:
+                outliers.add(cid)
+        inliers = set(v_ids) - outliers
+        return inliers, outliers, {cid: (0.0 if cid in outliers else 1.0)
+                                   for cid in v_ids}
 
     def detection_delay_summary(self):
         r"""Aggregate the per-client delay clocks, censoring made explicit.
