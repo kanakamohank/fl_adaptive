@@ -8,6 +8,131 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked.
 
 ---
 
+## DECISIONS TAKEN (2026-12-12) — read before planning any run
+
+Full reasoning in `docs/RECAP.md` §2.1 and §7a.
+
+### D1. Keep `p_min`. Claim finite-horizon cost and detection delay, not asymptotic detection.
+
+The code implements `p(verify) = max(p_min, k^(-s))`. Once
+`k > p_min^(-1/s)` the schedule is **constant**, so `Σ p(verify)` diverges
+**for any `s`** — expected lifetime checks are infinite at `s=1` *and* at
+`s=5`. The `s ≤ 1` condition and the floor cannot both be load-bearing, and
+a reviewer who checks the `max` sees it in one paragraph.
+
+**We keep the floor**, because dropping it makes the real property worse.
+Expected rounds to the next check once at clean streak `k0`, s=1.0:
+
+| `k0` | with `p_min`=0.05 | no floor |
+|---|---|---|
+| 20 | 20.0 | 176.5 |
+| 100 | 20.0 | 754.0 |
+| 500 | **20.0** | **2992.5** |
+
+Without the floor, detection delay grows without bound in `k0`: "caught
+almost surely" is true and practically vacuous. Cost of the floor: **4.60 vs
+4.28** expected checks per 40-round run (~7% more) to cut the 40-round escape
+probability at `k0=100` from **0.712 to 0.128** (5.6x).
+
+**Consequence:** stop writing the Borel–Cantelli / p-series divergence
+argument as the safety claim. The claim is now cost `O(T^(1-s))` until the
+floor binds, versus `O(T)` uniform, priced against detection delay.
+
+### D2. Position against VeriFL as complementary, never on detection rate.
+
+*Spot-Checking is All You Need* (Yang et al., SSRN 10.2139/ssrn.7602431,
+read in full) does **not** pre-empt us:
+
+- It samples `k` **SGD steps inside one client's round** (E=150),
+  hypergeometric, `P_detect ≥ 1 − (1−m/E)^k − d/|F_p| − ε` (Eq. 32). Ours is
+  a clean streak **across rounds** over *which clients* to check.
+- Its ratio α is a **static hyperparameter**. Its Future Work says
+  *"transforming the sampling probability from a static hyperparameter into a
+  game-theoretic adaptive variable holds promise."* **Cite that sentence.**
+- Its Table 1 (α / ADR / prover time: 100%/100%/450s · 20%/>99.9%/90s ·
+  10%/99.5%/45s · 5%/94.2%/24s) is a cost–detection frontier and is the
+  template for ours with a *decaying* α.
+
+**The division of labour, which must be stated explicitly in the thesis:**
+VeriFL verifies *computational integrity*, so it catches free-riding and any
+post-hoc update tampering — **ALIE included**, since a perturbed update
+breaks the committed hash chain. It **cannot** catch a client honestly
+running SGD on bad data: label noise and data poisoning are invisible to it
+by construction. That is our setting. Do **not** compete on ADR — 99.5% at
+10% sampling beats our 14.2% recall at full verification and we would lose
+that comparison.
+
+### D3. Prior art: "trust-adaptive verification" is not the claim.
+
+Six FL papers already do trust-dependent verification rate (zkVFL, Pro-ZkFL,
+VFL-TS, ZKP-DTN, Pan & Tang, HiAudit-FL), and the mechanism exists outside FL
+back to 1982. Across 863 screened abstracts, **no paper analyses the decay
+rate**. The claim is the rate, not the adaptivity.
+
+---
+
+## PATH FORWARD — ordered, with the reasoning
+
+The thesis is about the **scheduler**, not the detector. Every detector result
+so far is a characterisation or a negative result (ESP cannot recover fine
+signal; BVD gets 14.2% recall on stealth ALIE at full verification). Those are
+worth reporting, but they are not a contribution. The scheduler finding **is**,
+and it generalises: *a rule that earns trust from observed behaviour inherits
+its observer's blind spots* holds for any detector, which is why it survives
+BVD being weak.
+
+- [ ] **P1. Build the detection-delay instrument. Nothing measures it today.**
+  `grep` over `src/` and `experiments/` finds no `detection_delay`,
+  `rounds_to_detect` or equivalent. D1 commits us to claiming cost against
+  detection delay, and we currently cannot measure the second axis. Define it
+  as **rounds from a client's first executed attack to its first
+  `is_outlier`**, logged per attacker, censored if never detected (report the
+  censoring rate — a mean over detected-only is a biased number). Small code
+  change, tests, then it is available to every arm already on disk via re-run.
+  **Blocking for P2.**
+
+- [ ] **P2. The frontier sweep — this is the thesis's central experiment.**
+  Sweep `s ∈ {0.0, 0.25, 0.5, 0.75, 1.0}` and `p_min ∈ {0.0, 0.05, 0.2}` and
+  plot **verification cost against detection delay**, the same shape as
+  VeriFL's Table 1 but with a decaying rate. `s=0` is the fixed-rate
+  comparator every prior FL paper uses, so it is the baseline *inside* our own
+  sweep. ~10 seeds x 15 cells = 150 runs at 4.26 min = ~11 h, or far less on a
+  GPU-free Mac in parallel.
+
+- [ ] **P3. Make detector quality a controlled variable, not a liability.**
+  Run P2 at three detector strengths: an **oracle detector** (ground truth,
+  perfect), **BVD as-is**, and a **deliberately degraded** detector. This
+  decouples the scheduler result from BVD's weakness and directly answers the
+  reviewer question "your conclusions just reflect a bad detector". It also
+  quantifies the §5 coupling: how much does the frontier move as detector
+  recall moves? Needs a `--detector oracle|bvd|degraded` option in the real
+  code (never a hand-made copy).
+
+- [ ] **P4. Fix the skip-parity vulnerability and show the frontier shift.**
+  Add the detector-independent floor `p(verify) = max(q, p_min, k^(-s))` and
+  re-run P2's best cell. Success criterion stated in advance: attacker skip
+  rate at z=1 must fall materially below the honest rate (currently 47.5% vs
+  47.4%), and the cost increase must be priced on the P2 frontier.
+
+- [ ] **P5. External baselines, matched on cost.** Krum and trimmed-mean are
+  the comparators VeriFL itself used, so using them makes us directly
+  comparable to a current paper. Add **fixed-rate sampling at matched
+  verification budget** as the comparator the novelty survey says every prior
+  FL scheme is (OPFL p∈{0.01,0.05,0.10}, Nautilus 5%, VFL-TS 20%). Without
+  this the cost axis has nothing to beat.
+
+- [ ] **P6. Generalisation, last.** CIFAR-100 as a second dataset, then scale
+  (100 clients / ResNet-18 / 100+ rounds). Do these only once P2–P5 have
+  settled what the claim is — scaling an unsettled claim wastes the compute.
+
+**Deliberately NOT doing:** chasing a better detector. The cohort mean-shift
+idea was tested and withdrawn (§6 of RECAP); a per-client temporal baseline is
+promising but it is a *second* paper, not this one. If detector work happens
+at all it should be P3's degraded/oracle knob, which serves the scheduler
+claim.
+
+---
+
 ## Publication-ready (thesis cannot be submitted without these)
 
 - [x] **Attacker arm run** (`results/atk_a10_twagg`, 10 seeds x
