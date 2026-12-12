@@ -21,18 +21,26 @@ The code implements `p(verify) = max(p_min, k^(-s))`. Once
 a reviewer who checks the `max` sees it in one paragraph.
 
 **We keep the floor**, because dropping it makes the real property worse.
-Expected rounds to the next check once at clean streak `k0`, s=1.0:
 
-| `k0` | with `p_min`=0.05 | no floor |
-|---|---|---|
-| 20 | 20.0 | 176.5 |
-| 100 | 20.0 | 754.0 |
-| 500 | **20.0** | **2992.5** |
+**Numbers corrected 2026-12-12.** The first version of this table (176.5 /
+754.0 / 2992.5) assumed `k` increases every round and truncated the sum at
+T = 200,000. The code freezes the streak between checks — `clean_streaks` is
+updated only inside `if was_verified:` (`algo1_tavs_scheduler.py:489-492`) —
+so `p` is constant between checks and the delay is Geometric(`p`):
 
-Without the floor, detection delay grows without bound in `k0`: "caught
-almost surely" is true and practically vacuous. Cost of the floor: **4.60 vs
-4.28** expected checks per 40-round run (~7% more) to cut the 40-round escape
-probability at `k0=100` from **0.712 to 0.128** (5.6x).
+| `k0` | mean delay, no floor | median, no floor | with `p_min`=0.05 (mean / median) |
+|---|---|---|---|
+| 20 | 20 | 14 | 20 / 14 |
+| 100 | 100 | 69 | 20 / 14 |
+| 500 | 500 | 347 | **20 / 14** |
+
+The conclusion survives: without the floor the delay grows without bound in
+`k0` (linearly); with it, 20 rounds mean / 14 median whatever the history.
+**But the floor costs nothing on our horizon, not 7%** — simulated under the
+code's own dynamics (200k trials, honest client, 40 appearance-rounds):
+**8.31** expected checks at `p_min = 0.05` and **8.31** at `p_min = 0.0`,
+identical, because the floor is never reached. Prefer the **median**, which
+is horizon-free.
 
 **Consequence:** stop writing the Borel–Cantelli / p-series divergence
 argument as the safety claim. The claim is now cost `O(T^(1-s))` until the
@@ -111,8 +119,42 @@ BVD being weak.
   change, tests, then it is available to every arm already on disk via re-run.
   **Blocking for P2.**
 
+- [ ] **P0. ANALYSIS BEFORE COMPUTE — the missing substance.** A renewal /
+  Markov analysis of the real schedule: the streak is a Markov chain on `k`
+  with check probability `p(k) = max(p_min, k^(-s))`, advancing on a clean
+  check and resetting with the detector's per-check detection probability
+  `d`. Derive expected cumulative checks and expected/median detection delay
+  as functions of `s`, `p_min`, `d`. One page, no compute. **An MSc by
+  research needs something derived, not only swept; P1–P6 as first written
+  was six experiments and zero analysis.** It also validates P1's instrument
+  before 11 h of runs — had this existed it would have caught the wrong
+  delay table above.
+
+- [ ] **P0b. Detectability floor (converts the weakness into a result).**
+  ALIE perturbs by `z·σ` with `σ` the honest per-coordinate spread, so the
+  attack is *defined* as a controlled statistical distance from the honest
+  distribution. A two-point (Le Cam / Neyman–Pearson) bound then caps the
+  power of **any** test at `α + TV(honest, attacked)`, giving a
+  **detector-independent** detectability ceiling as a function of `z`. Our
+  measured recalls (14.2% / 68.4% / 100% at z = 1/5/10) become an empirical
+  power curve under it, and skip-rate parity follows as a corollary. No new
+  runs. **Two honesty requirements:** the bound assumes a per-coordinate
+  honest-deviation model that our own probe shows is violated (the
+  attacker's unpoisoned delta scores −1.04 sd; between-client variation ≈3×
+  the attack effect) — state assumption and violation side by side; and
+  whether TV is estimable at d ≈ 1.1M is open, so the safe version is a
+  Gaussian two-point bound with the measured `σ`.
+
 - [ ] **P2. The frontier sweep — this is the thesis's central experiment.**
-  Sweep `s ∈ {0.0, 0.25, 0.5, 0.75, 1.0}` and `p_min ∈ {0.0, 0.05, 0.2}` and
+  **Fix two things before running.** (a) `s = 0.0` is REJECTED by the
+  constructor (`algo1_tavs_scheduler.py:208-214`), so the in-sweep
+  fixed-rate baseline cannot run as specified — get it from `p_min = 1.0`
+  style constant-rate configs or add an explicit uniform policy. (b) The
+  `p_min` axis is inert at 40 rounds × 10-of-50 (see above), so either
+  lengthen the horizon / raise participation until `k` reaches ~40, or drop
+  `p_min` from the sweep and claim `s` alone. Also delete the convergence
+  justification in that error message — D1 retired it.
+  Sweep `s ∈ {0.25, 0.5, 0.75, 1.0}` and `p_min ∈ {0.0, 0.05, 0.2}` and
   plot **verification cost against detection delay**, the same shape as
   VeriFL's Table 1 but with a decaying rate. `s=0` is the fixed-rate
   comparator every prior FL paper uses, so it is the baseline *inside* our own

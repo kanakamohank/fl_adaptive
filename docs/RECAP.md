@@ -143,31 +143,38 @@ Asserting both at once is not defensible.
 
 ### DECISION: keep `p_min`, re-base on finite horizon
 
-Not a stylistic preference — dropping the floor makes the **real** security
-property worse. Expected rounds until a patient adversary's next check, once
-it has reached clean streak `k0` (s = 1.0):
+**Corrected 2026-12-12.** An earlier version of this section gave delays of
+176.5 / 407.9 / 754.0 / 2992.5 rounds. Those were computed under a model in
+which `k` increases every round, and truncated at T = 200,000. **The code
+does not work that way.** `clean_streaks` is updated only inside
+`if was_verified:` (`algo1_tavs_scheduler.py:489-492`), so between checks the
+streak is **frozen**, `p` is constant, and the time to the next check is
+Geometric(`p`). The corrected figures, at s = 1.0:
 
-| `k0` | with `p_min` = 0.05 | no floor |
-|---|---|---|
-| 20 | 20.0 | 176.5 |
-| 50 | 20.0 | 407.9 |
-| 100 | 20.0 | 754.0 |
-| 500 | **20.0** | **2992.5** |
+| `k0` | `p` | mean delay (no floor) | median delay (no floor) | with `p_min`=0.05 (mean / median) |
+|---|---|---|---|---|
+| 20 | 0.0500 | 20 | 14 | 20 / 14 |
+| 50 | 0.0200 | 50 | 35 | 20 / 14 |
+| 100 | 0.0100 | 100 | 69 | 20 / 14 |
+| 500 | 0.0020 | 500 | 347 | **20 / 14** |
 
-Without the floor, detection delay grows without bound in `k0`. "Caught
-almost surely" is true and practically vacuous: the adversary is caught
-eventually, after an unboundedly long profitable window. The floor pins the
-delay at 20 rounds *whatever* the history.
+Prefer the **median**, which is horizon-free; the mean of a geometric is fine
+here but the earlier truncated-sum mean was not.
 
-And it is nearly free. Probability of surviving the next 40 rounds unchecked
-after defecting at `k0 = 100`: **0.128** with the floor, **0.712** without.
-Expected checks over a 40-round run of clean behaviour: **4.60** with the
-floor against **4.28** without — about **7% more verification** to cut the
-escape probability by **5.6×**.
+**The conclusion survives, the numbers did not.** Without the floor the delay
+grows without bound in `k0` (linearly, not faster); with the floor it is
+pinned at 20 rounds mean / 14 median whatever the history. "Caught almost
+surely" remains true and practically vacuous.
+
+**Cost of the floor is zero on our horizon, not 7%.** Simulated under the
+code's own dynamics (200,000 trials, honest client, 40 appearance-rounds):
+**8.31** expected checks at `p_min = 0.05` and **8.31** at `p_min = 0.0` —
+identical, because the floor is never reached. The earlier "4.60 vs 4.28"
+came from the same wrong every-round model.
 
 So the thesis claims **finite-horizon cost and detection delay**, which is
-also what our 40-round experiments can actually measure. An asymptotic claim
-is untestable at T = 40 anyway.
+also what our experiments can measure. An asymptotic claim is untestable at
+T = 40 anyway.
 
 Separately: the floor *replaces* the old staleness caps —
 `s_max_appearances` / `s_max_rounds` have **no effect** under backoff, and the
