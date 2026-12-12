@@ -245,6 +245,10 @@ class PipelineResults:
     # Without it, results/atk_a10_twagg looked like a defended run when in
     # fact no attack was ever attempted.
     attack_execution: Dict[str, Any] = field(default_factory=dict)
+    # Rounds from a client's first executed attack to its first flag.
+    # Carries its own censoring rate; see
+    # TavsEspStrategy.detection_delay_summary.
+    detection_delay: Dict[str, Any] = field(default_factory=dict)
     # Ground-truth per-round V/P/D split, keyed by round number, keyed by
     # role ("verified" | "promoted" | "decoy"), value = sorted client-cid
     # list. Necessary for forensics: tier_evolution defaults absent clients
@@ -900,6 +904,9 @@ class TAVSESPPipeline:
             byzantine_attack_types=byz_attacks,
             attack_execution=dict(
                 getattr(strategy, "_attack_execution", {}) or {}),
+            detection_delay=(
+                strategy.detection_delay_summary()
+                if hasattr(strategy, "detection_delay_summary") else {}),
             cid_to_client_config_id=dict(cid_map),
             round_assignments=round_assignments,
         )

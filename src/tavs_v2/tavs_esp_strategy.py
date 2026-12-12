@@ -564,6 +564,31 @@ class TavsEspStrategy(Strategy):
             "evaded": 0,
         }
 
+        # DETECTION DELAY: rounds from a client's first EXECUTED attack to the
+        # first round the detector flags it.
+        #
+        # The schedule's whole trade-off is cost against this quantity
+        # (docs/ANALYSIS.md P0.1), and nothing measured it, so the delay axis
+        # of every claim was analytical only.
+        #
+        # Two clocks, because they answer different questions and conflating
+        # them overstates the defence badly:
+        #   communication rounds -- wall-clock exposure, what a deployment
+        #       cares about;
+        #   appearance-rounds -- rounds in which the client was sampled, the
+        #       unit the renewal analysis is written in. At 10-of-50
+        #       participation one appearance-round is about 5 communication
+        #       rounds, so quoting the analysis's number as if it were
+        #       wall-clock understates exposure roughly five-fold.
+        #
+        # CENSORING IS THE POINT, not an afterthought. An attacker never
+        # flagged has no delay, and averaging over only the detected ones is
+        # the classic survivorship bias: it would make a detector that
+        # catches 14% of attackers look better than one that catches all of
+        # them slowly. The censored count is reported alongside, and any
+        # consumer that ignores it is reading a biased mean.
+        self._detection_delay = {}
+
         # Centralised evaluation results, recorded per round by evaluate().
         #
         # flwr.simulation.run_simulation() returns None (its signature is
@@ -1317,6 +1342,32 @@ class TavsEspStrategy(Strategy):
                 ae["unarmed_reasons"][_r] = ae["unarmed_reasons"].get(_r, 0) + 1
             _t = str(_m.get("attack_type", "unknown"))
             ae["attack_types"][_t] = ae["attack_types"].get(_t, 0) + 1
+
+            # Detection-delay clocks for this client.
+            #
+            # Keyed on the SUBMITTING client id so it can be joined to the
+            # detector's own verdict below; _res.metrics is the only place
+            # attack_executed is visible, so the first-attack round has to be
+            # recorded here rather than from the outlier set.
+            _cid = str(_proxy.cid)
+            _d = self._detection_delay.get(_cid)
+            if _d is None:
+                _d = self._detection_delay[_cid] = {
+                    "first_attack_round": None,
+                    "first_flag_round": None,
+                    "appearances_since_first_attack": 0,
+                    "attacked_rounds": 0,
+                    "flagged": False,
+                }
+            if _m.get("attack_executed"):
+                _d["attacked_rounds"] += 1
+                if _d["first_attack_round"] is None:
+                    _d["first_attack_round"] = server_round
+            # Counts THIS round too, so a client flagged on the same round it
+            # first attacks has a delay of 1 appearance-round, not 0: it did
+            # get one unverified-or-verified shot at the model.
+            if _d["first_attack_round"] is not None and not _d["flagged"]:
+                _d["appearances_since_first_attack"] += 1
         _ae = self._attack_execution
         if _ae["attacker_client_rounds"] and not _ae["executed"]:
             logger.warning(
@@ -1325,6 +1376,16 @@ class TavsEspStrategy(Strategy):
                 f"(reasons: {_ae['unarmed_reasons']}). This run is "
                 f"behaviourally a NO-ATTACK run; do not read its results as "
                 f"evidence that a defence worked.")
+
+        # Stop the delay clocks for anyone the detector flagged this round.
+        # Placed before update_trust so the flag that resets the streak and
+        # the flag that stops the clock are provably the same event.
+        for _cid in outliers:
+            _d = self._detection_delay.get(str(_cid))
+            if _d is not None and _d["first_attack_round"] is not None \
+                    and not _d["flagged"]:
+                _d["flagged"] = True
+                _d["first_flag_round"] = server_round
 
         for cid in V_ids:
             self.scheduler.update_trust(cid, behavior_score=behavior_scores.get(cid, 0.0),
@@ -1754,6 +1815,67 @@ class TavsEspStrategy(Strategy):
             "metrics": metrics,
         })
         return result
+
+    def detection_delay_summary(self):
+        r"""Aggregate the per-client delay clocks, censoring made explicit.
+
+        Returns per-client rows plus summary statistics over the clients that
+        executed at least one attack. Two delay axes per client:
+
+          delay_comm_rounds  -- first_flag_round - first_attack_round, the
+              wall-clock exposure;
+          delay_appearances  -- rounds in which the client was sampled over
+              the same span, the unit docs/ANALYSIS.md's renewal formula is
+              written in.
+
+        A client that attacked and was never flagged is CENSORED: it has no
+        delay and is excluded from the means, but counted in `censored` and
+        `censoring_rate`. Means over detected-only are survivorship-biased --
+        a detector that catches 14% of attackers quickly would otherwise
+        score better than one that catches 100% slowly -- so
+        `mean_*_detected_only` is named to make that impossible to misread,
+        and consumers are expected to quote the censoring rate beside it.
+        """
+        rows, d_comm, d_app = {}, [], []
+        attacked = censored = 0
+        for cid, s in self._detection_delay.items():
+            if s["first_attack_round"] is None:
+                continue                      # never attacked: not at risk
+            attacked += 1
+            row = {
+                "first_attack_round": s["first_attack_round"],
+                "first_flag_round": s["first_flag_round"],
+                "attacked_rounds": s["attacked_rounds"],
+                "flagged": bool(s["flagged"]),
+                "delay_comm_rounds": None,
+                "delay_appearances": None,
+            }
+            if s["flagged"]:
+                row["delay_comm_rounds"] = (
+                    s["first_flag_round"] - s["first_attack_round"])
+                row["delay_appearances"] = s["appearances_since_first_attack"]
+                d_comm.append(row["delay_comm_rounds"])
+                d_app.append(row["delay_appearances"])
+            else:
+                censored += 1
+            rows[cid] = row
+
+        def _mean(xs):
+            return (sum(xs) / len(xs)) if xs else None
+
+        return {
+            "per_client": rows,
+            "attackers_at_risk": attacked,
+            "detected": attacked - censored,
+            "censored": censored,
+            "censoring_rate": (censored / attacked) if attacked else None,
+            "mean_delay_comm_rounds_detected_only": _mean(d_comm),
+            "mean_delay_appearances_detected_only": _mean(d_app),
+            # Horizon-free and robust to the censoring above in the usual
+            # case where fewer than half are censored.
+            "median_delay_appearances_detected_only": (
+                sorted(d_app)[(len(d_app) - 1) // 2] if d_app else None),
+        }
 
     def export_complete_state(self):
         # `cid_to_client_config_id` bridges Flower's opaque proxy.cid (used as

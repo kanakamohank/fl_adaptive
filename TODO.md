@@ -109,7 +109,37 @@ and it generalises: *a rule that earns trust from observed behaviour inherits
 its observer's blind spots* holds for any detector, which is why it survives
 BVD being weak.
 
-- [ ] **P1. Build the detection-delay instrument. Nothing measures it today.**
+### Sequencing: group the CODE, then run ONE compute campaign
+
+Not one item at a time. P1, P3, P4 and P5 are all **code** that must land
+*before* the big sweep, because P2 is ~11 h and re-running it after each
+code change multiplies that. P2 and P6 are **compute**. So:
+
+```
+code wave   P1 (done) -> P3 detector knob -> P4 q-floor -> P5 baselines
+analysis    P0 (done), P0b (done), and the conditional theorem from
+            RECAP/one-pager Result 2 -- no compute, do while code lands
+compute     P2 ONE campaign with every factor in it, then P6
+```
+
+One combined sweep (s × detector strength × policy × baseline) costs far
+less than four sequential ones and keeps every cell on the same code
+version, which this project has already been bitten by.
+
+- [x] **P1. Detection-delay instrument. DONE.**
+  `TavsEspStrategy._detection_delay` + `detection_delay_summary()`,
+  surfaced as `PipelineResults.detection_delay`. Measures BOTH clocks per
+  attacker — communication rounds and appearance-rounds — because
+  conflating them understates exposure ~5x at 10-of-50. Censoring is
+  explicit: a client that attacked and was never flagged has no delay, is
+  counted in `censored`/`censoring_rate`, and the means are named
+  `*_detected_only` so they cannot be read as population means.
+  13/13 tests in `src/tests/test_detection_delay.py`. Verified end to end
+  on a 10-round run: 9 attackers at risk, 2 detected, **7 censored
+  (77.8%)** — which is exactly why the censoring rate must travel with
+  the mean.
+
+- [ ] ~~P1. Build the detection-delay instrument. Nothing measures it today.~~
   `grep` over `src/` and `experiments/` finds no `detection_delay`,
   `rounds_to_detect` or equivalent. D1 commits us to claiming cost against
   detection delay, and we currently cannot measure the second axis. Define it
