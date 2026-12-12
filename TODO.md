@@ -219,7 +219,24 @@ version, which this project has already been bitten by.
   recall moves? Needs a `--detector oracle|bvd|degraded` option in the real
   code (never a hand-made copy).
 
-- [ ] **P4. Fix the skip-parity vulnerability and show the frontier shift.**
+- [x] **P4. Detector-independent audit floor `q`. IMPLEMENTED (not yet swept).**
+  `p(verify) = max(q, p_min, k^(-s))`, `--audit-floor-q`, default 0.0 so
+  every existing run is byte-identical. Applies under `backoff_key="trust"`
+  too. Runs tagged `qNNN`.
+  What it does: bounds expected exposure at `1/q` for ANY history —
+  measured in test, 1000 appearance-rounds at streak 999 without it, 10
+  with `q=0.1`.
+  What it does NOT do, and is tested so the thesis cannot overclaim: it
+  does not separate attackers from honest clients. Two clients on the same
+  streak get the same probability whatever their true nature, so skip
+  parity is **bounded, not removed**.
+  11/11 tests in `src/tests/test_audit_floor.py`. End to end at q=0.3 the
+  run is tagged `q030` and the value is stored in the saved config.
+  STILL OPEN: the sweep that prices q on the P2 frontier, and the
+  pre-registered success criterion (attacker skip at z=1 must fall
+  materially below the honest rate).
+
+- [ ] ~~P4. Fix the skip-parity vulnerability and show the frontier shift.~~
   Add the detector-independent floor `p(verify) = max(q, p_min, k^(-s))` and
   re-run P2's best cell. Success criterion stated in advance: attacker skip
   rate at z=1 must fall materially below the honest rate (currently 47.5% vs

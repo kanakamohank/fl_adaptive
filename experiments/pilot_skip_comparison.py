@@ -256,10 +256,20 @@ def _config_tag(args) -> str:
     # bvd run satisfy a synthetic cell, or a frontier table could silently
     # mix the two. The recall/fpr go in the tag because they ARE the
     # experimental condition.
+    _q = float(getattr(args, "audit_floor_q", 0.0))
+    if _q > 0.0:
+        parts.append("q%03d" % int(round(_q * 100)))
     _dm = str(getattr(args, "detector_mode", "bvd") or "bvd")
     if _dm != "bvd":
-        _r = float(getattr(args, "synthetic_detector_recall", 1.0))
-        _f = float(getattr(args, "synthetic_detector_fpr", 0.0))
+        # Oracle pins recall/fpr regardless of the knobs, so the tag must
+        # report what RAN, not what was asked for. Otherwise
+        # `--detector oracle --detector-recall 0.3` writes a directory
+        # named det-oracle-r030 describing a run that never happened.
+        if _dm == "oracle":
+            _r, _f = 1.0, 0.0
+        else:
+            _r = float(getattr(args, "synthetic_detector_recall", 1.0))
+            _f = float(getattr(args, "synthetic_detector_fpr", 0.0))
         parts.append("det-%s-r%03d-f%03d" % (_dm, int(round(_r * 100)),
                                              int(round(_f * 100))))
     # Both of these change what the run MEANS, so neither may share a
@@ -380,10 +390,15 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         detection_threshold=5.0,
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
         detector_mode=str(getattr(args, "detector_mode", "bvd") or "bvd"),
-        synthetic_detector_recall=float(
-            getattr(args, "synthetic_detector_recall", 1.0)),
-        synthetic_detector_fpr=float(
-            getattr(args, "synthetic_detector_fpr", 0.0)),
+        audit_floor_q=float(getattr(args, "audit_floor_q", 0.0)),
+        # Same reason as the tag: store what will run, so the saved config
+        # and the directory name agree with the behaviour.
+        synthetic_detector_recall=(
+            1.0 if str(getattr(args, "detector_mode", "bvd")) == "oracle"
+            else float(getattr(args, "synthetic_detector_recall", 1.0))),
+        synthetic_detector_fpr=(
+            0.0 if str(getattr(args, "detector_mode", "bvd")) == "oracle"
+            else float(getattr(args, "synthetic_detector_fpr", 0.0))),
         detector_verdict_is_final=not bool(
             getattr(args, "allow_signal_to_override_detector", False)),
         clip_promoted_updates=True, promoted_clip_factor=2.0,
@@ -1061,6 +1076,13 @@ def main():
                              "0.7083), because attackers hold clean labels and "
                              "so score better on pretrain_loss_var. Use only "
                              "to reproduce runs made before the fix.")
+    parser.add_argument("--audit-floor-q", type=float, default=0.0,
+                        dest="audit_floor_q",
+                        help="Detector-independent audit floor: every client "
+                             "is verified with probability at least q, "
+                             "whatever its clean streak. Bounds exposure; "
+                             "does not identify anyone. 0.0 (default) is the "
+                             "current behaviour.")
     parser.add_argument("--detector", default="bvd", dest="detector_mode",
                         choices=("bvd", "synthetic", "oracle"),
                         help="Detector used for the outlier verdict. 'bvd' is "

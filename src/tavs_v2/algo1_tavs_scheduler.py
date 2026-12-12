@@ -151,6 +151,25 @@ class TavsScheduler:
         #           past check rather than the current run of them.
         backoff_key: str = "streak",
         backoff_k_scale: float = 20.0,
+        # DETECTOR-INDEPENDENT AUDIT FLOOR (thesis plan P4).
+        #
+        # p_min and k^-s are both functions of the clean streak, and the
+        # streak moves only when the detector fires. So a client the
+        # detector cannot see earns the same verification holiday as an
+        # honest one -- measured at z=1, attacker skip 47.5% against honest
+        # 47.4% over 316 and 3202 client-rounds. No value of s or p_min
+        # removes that, because both act through the same streak.
+        #
+        # q is a floor the detector cannot influence: every client is
+        # checked with probability at least q whatever its history. At
+        # q=0.1 that bounds exposure at ~10 appearance-rounds by
+        # construction.
+        #
+        # WHAT IT DOES NOT DO: it bounds exposure, it does not identify
+        # anyone. A stealthy attacker is still not distinguishable from an
+        # honest client; it simply cannot buy an unbounded holiday. Default
+        # 0.0 keeps every existing run byte-identical.
+        audit_floor_q: float = 0.0,
     ):
         # 1-to-1 Notation Mapping with Paper
         self.gamma_budget = gamma_budget  # \gamma_{budget}: Max unverified influence
@@ -224,6 +243,10 @@ class TavsScheduler:
             )
         self.backoff_key = backoff_key
         self.backoff_k_scale = float(backoff_k_scale)
+        if not 0.0 <= audit_floor_q <= 1.0:
+            raise ValueError(
+                f"audit_floor_q must be in [0.0, 1.0], got {audit_floor_q}")
+        self.audit_floor_q = float(audit_floor_q)
         if (verification_policy == "backoff"
                 and (s_max_appearances != 4 or s_max_rounds != 10)):
             # The backoff path never calls is_stale, so these do nothing.
@@ -419,7 +442,8 @@ class TavsScheduler:
             k = 1.0 + self.backoff_k_scale * max(0.0, t - self.theta_low) / span
         else:
             k = self.clean_streaks.get(client_id, 0) + 1
-        return max(self.backoff_p_min, float(k) ** (-self.backoff_s))
+        return max(self.audit_floor_q, self.backoff_p_min,
+                   float(k) ** (-self.backoff_s))
 
     def _schedule_backoff(self, available_clients, round_num):
         """One rule instead of three tiers, a decoy roll and a weight budget.

@@ -372,6 +372,10 @@ class TavsEspConfig:
     backoff_p_min: float = 0.05
     backoff_key: str = "streak"
     backoff_k_scale: float = 20.0
+    # Detector-independent audit floor (P4): p(verify) >= q for every
+    # client whatever its streak. Bounds exposure; does not identify
+    # anyone. Default 0.0 leaves every existing run unchanged.
+    audit_floor_q: float = 0.0
     # Oracle-only: config-ids ("honest_XX") of clients the pipeline KNOWS to
     # be clean (did not inject label noise). Pushed by the pipeline before
     # the simulation starts; empty means no oracle info is available and the
@@ -538,6 +542,7 @@ class TavsEspStrategy(Strategy):
             backoff_p_min=getattr(self.config, 'backoff_p_min', 0.05),
             backoff_key=getattr(self.config, 'backoff_key', 'streak'),
             backoff_k_scale=getattr(self.config, 'backoff_k_scale', 20.0),
+            audit_floor_q=getattr(self.config, 'audit_floor_q', 0.0),
         )
         
         self.projector = EphemeralStructuredProjection(
@@ -1190,6 +1195,25 @@ class TavsEspStrategy(Strategy):
             }
             inliers, outliers, behavior_scores = self.synthetic_detect(
                 V_ids, _attacked_now, server_round)
+            # RECALL CAN BE INERT, and silently so.
+            #
+            # Ground truth is "executed an attack this round". Under
+            # adaptive_evasion (default True) a verified non-decoy attacker
+            # stands down, so it is drawn against fpr, not recall -- and in
+            # the full_verify arm, which uses no decoys, recall is reached by
+            # NOBODY. The sweep would then compare arms at different
+            # effective d, which is the confound P3 exists to remove.
+            _attackers_here = {str(_p.cid) for _p, _r in results
+                               if (_r.metrics or {}).get("is_attacker")}
+            if _attackers_here and not (_attacked_now & set(map(str, V_ids))):
+                logger.warning(
+                    f"Round {server_round}: detector_mode={_det_mode!r} but "
+                    f"NO verified client executed an attack, so "
+                    f"--detector-recall did nothing this round and every "
+                    f"draw used the false-positive rate. If this persists, "
+                    f"run with --no-adaptive-evasion and "
+                    f"--byzantine-fraction > 0, or the swept d is not the d "
+                    f"the analysis means.")
             logger.warning(
                 f"Round {server_round}: detector_mode={_det_mode!r} -- "
                 f"EXPERIMENTAL CONTROL using ground truth (recall="
@@ -1216,6 +1240,24 @@ class TavsEspStrategy(Strategy):
         # report one. Clients that reported a score but weren't verified in
         # this round are ignored -- trust only updates on verification.
         trust_signal = getattr(self.config, "trust_signal", "bvd")
+        # A synthetic/oracle detector IS the signal; nothing may overwrite it.
+        #
+        # Without this the branches below replace the synthetic 1.0 for every
+        # non-flagged verified client with a client-reported statistic, and
+        # the streak then also resets through `behavior_score <= cutoff`
+        # (algo1_tavs_scheduler:489) at a rate that has nothing to do with
+        # the detection probability we set. d would stop meaning what
+        # docs/ANALYSIS.md says it means, which is the whole point of P3 --
+        # and with trust_signal=pretrain_loss_var, the value the thesis runs
+        # use, that second path is live for every clean client.
+        if str(getattr(self.config, "detector_mode", "bvd") or "bvd") != "bvd":
+            if trust_signal not in ("bvd", None, ""):
+                logger.warning(
+                    f"Round {server_round}: trust_signal={trust_signal!r} is "
+                    f"IGNORED because detector_mode is not 'bvd'. The "
+                    f"synthetic detector's own verdict drives trust, so the "
+                    f"schedule is driven by exactly one mechanism.")
+            trust_signal = "bvd"
         # Snapshot BVD's own output BEFORE any trust_signal branch overwrites
         # `behavior_scores`. Oracle logging later needs the pristine BVD score
         # per client -- without this snapshot the "compare both signals on one
