@@ -319,7 +319,10 @@ def test_the_pilot_exposes_backoff_on_the_cli():
                     kw[k.arg] = None
             found[flag] = kw
     for flag, default, choices in (
-        ("--verification-policy", "tiered", ["tiered", "backoff"]),
+        # "uniform" added for P5: the fixed-rate comparator every prior FL
+        # scheme uses. It cannot be expressed as backoff_s=0, which the
+        # scheduler rejects, so it is its own policy.
+        ("--verification-policy", "tiered", ["tiered", "backoff", "uniform"]),
         ("--backoff-s", 1.0, None),
         ("--backoff-p-min", 0.05, None),
         ("--backoff-key", "streak", ["streak", "trust"]),

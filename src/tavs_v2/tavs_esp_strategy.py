@@ -376,6 +376,14 @@ class TavsEspConfig:
     # client whatever its streak. Bounds exposure; does not identify
     # anyone. Default 0.0 leaves every existing run unchanged.
     audit_floor_q: float = 0.0
+    # P5 baselines. "" keeps the trust-weighted path (default, unchanged).
+    robust_aggregator: str = ""
+    trimmed_mean_ratio: float = 0.2
+    # Krum's assumed attacker count f, as a fraction. The simulation knows
+    # the truth, so passing it makes Krum a GENEROUS baseline -- stronger
+    # than a real defender who must guess. Report it as such.
+    byzantine_fraction_hint: float = 0.0
+    uniform_verify_p: float = 0.1
     # Oracle-only: config-ids ("honest_XX") of clients the pipeline KNOWS to
     # be clean (did not inject label noise). Pushed by the pipeline before
     # the simulation starts; empty means no oracle info is available and the
@@ -543,6 +551,7 @@ class TavsEspStrategy(Strategy):
             backoff_key=getattr(self.config, 'backoff_key', 'streak'),
             backoff_k_scale=getattr(self.config, 'backoff_k_scale', 20.0),
             audit_floor_q=getattr(self.config, 'audit_floor_q', 0.0),
+            uniform_verify_p=getattr(self.config, 'uniform_verify_p', 0.1),
         )
         
         self.projector = EphemeralStructuredProjection(
@@ -1637,17 +1646,52 @@ class TavsEspStrategy(Strategy):
             }
         clip_stats: Dict[str, object] = {}
         cosine_stats: Dict[str, object] = {}
-        aggregated_blocks = UnifiedBayesianAggregator.aggregate(
-            verified_updates, verified_weights,
-            promoted_updates, promoted_weights,
-            clip_promoted=getattr(self.config, "clip_promoted_updates", True),
-            clip_factor=getattr(self.config, "promoted_clip_factor", 1.0),
-            clip_stats_out=clip_stats,
-            cosine_filter=getattr(self.config, "cosine_filter_promoted", True),
-            cosine_min=getattr(self.config, "promoted_cosine_min", 0.0),
-            previous_global=self._previous_global,
-            cosine_stats_out=cosine_stats,
-        )
+        # ROBUST-AGGREGATOR BASELINES (P5). When selected, Krum or
+        # trimmed-mean replaces the whole trust-weighted path and sees
+        # EVERY client's update -- verified and promoted alike -- because
+        # that is what those algorithms are: they defend without knowing
+        # who was checked. Scheduling still runs, so the verification cost
+        # is still measured and the arms stay comparable on the cost axis.
+        _agg_name = str(getattr(self.config, "robust_aggregator", "") or "")
+        if _agg_name:
+            from .robust_baselines import ROBUST_AGGREGATORS
+            if _agg_name not in ROBUST_AGGREGATORS:
+                raise ValueError(
+                    f"robust_aggregator must be one of "
+                    f"{sorted(ROBUST_AGGREGATORS)} or empty; got {_agg_name!r}")
+            _all = dict(verified_updates)
+            _all.update(promoted_updates)
+            if _agg_name == "krum":
+                _f = int(round(float(getattr(self.config,
+                                             "byzantine_fraction_hint", 0.0))
+                               * max(1, len(_all))))
+                _res = ROBUST_AGGREGATORS[_agg_name](_all, num_byzantine=_f)
+            else:
+                _res = ROBUST_AGGREGATORS[_agg_name](
+                    _all, trim_ratio=float(getattr(
+                        self.config, "trimmed_mean_ratio", 0.2)))
+            if _res is None:
+                logger.warning(
+                    f"Round {server_round}: {_agg_name} could not run on "
+                    f"{len(_all)} updates and returned nothing; this round "
+                    f"is SKIPPED rather than silently averaged.")
+                return None, {}
+            logger.info(f"Round {server_round}: aggregated with {_agg_name} "
+                        f"over {len(_all)} updates (trust weighting bypassed)")
+            aggregated_blocks = _res
+            clip_stats, cosine_stats = {}, {}
+        else:
+            aggregated_blocks = UnifiedBayesianAggregator.aggregate(
+                verified_updates, verified_weights,
+                promoted_updates, promoted_weights,
+                clip_promoted=getattr(self.config, "clip_promoted_updates", True),
+                clip_factor=getattr(self.config, "promoted_clip_factor", 1.0),
+                clip_stats_out=clip_stats,
+                cosine_filter=getattr(self.config, "cosine_filter_promoted", True),
+                cosine_min=getattr(self.config, "promoted_cosine_min", 0.0),
+                previous_global=self._previous_global,
+                cosine_stats_out=cosine_stats,
+            )
         if cosine_stats.get("num_rejected"):
             logger.info(
                 f"Round {server_round} Cosine gate: rejected "

@@ -242,7 +242,30 @@ version, which this project has already been bitten by.
   rate at z=1 must fall materially below the honest rate (currently 47.5% vs
   47.4%), and the cost increase must be priced on the P2 frontier.
 
-- [ ] **P5. External baselines, matched on cost.** Krum and trimmed-mean are
+- [x] **P5. Baselines implemented. DONE (not yet swept).**
+  Three comparators, all tagged so they cannot share a directory:
+  * **Fixed-rate verification**, `--verification-policy uniform
+    --uniform-verify-p P`, tagged `unifNNN`. This is the comparator every
+    prior FL scheme is (OPFL 1-10%, Nautilus 5%, VFL-TS 20%, Yang et al.'s
+    static alpha). It exists as its own policy because `backoff_s=0` is
+    rejected by the constructor, so until now the baseline the thesis
+    prices against could not be run in its own code. It keeps the
+    bootstrap gate and marks verified clients as decoys exactly as backoff
+    does, so the two arms differ ONLY in the rate.
+  * **Krum** (Blanchard et al. 2017) and **trimmed-mean** (Yin et al.
+    2018), `--robust-aggregator krum|trimmed_mean`, tagged `agg-*`. Both
+    see every update, verified or not, because that is what those
+    algorithms are. Both return None rather than silently degrading to a
+    mean when their preconditions fail (Krum needs n >= f+3), so a broken
+    baseline cannot masquerade as a weak one.
+  Krum is given the TRUE attacker count, which makes it a **generous**
+  baseline, stronger than a real defender who must guess f. Say so when
+  reporting: losing to it is a real loss, beating it is a stronger result.
+  17/17 tests in `src/tests/test_p5_baselines.py`. End to end at 10
+  rounds all three run and tag correctly.
+  STILL OPEN: the matched-cost comparison itself, which is P2's job.
+
+- [ ] ~~P5. External baselines, matched on cost.~~ Krum and trimmed-mean are
   the comparators VeriFL itself used, so using them makes us directly
   comparable to a current paper. Add **fixed-rate sampling at matched
   verification budget** as the comparator the novelty survey says every prior

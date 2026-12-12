@@ -256,6 +256,12 @@ def _config_tag(args) -> str:
     # bvd run satisfy a synthetic cell, or a frontier table could silently
     # mix the two. The recall/fpr go in the tag because they ARE the
     # experimental condition.
+    _ra = str(getattr(args, "robust_aggregator", "") or "")
+    if _ra:
+        parts.append("agg-" + _ra.replace("_", "-"))
+    if str(getattr(args, "verification_policy", "")) == "uniform":
+        parts.append("unif%03d" % int(round(
+            float(getattr(args, "uniform_verify_p", 0.1)) * 100)))
     _q = float(getattr(args, "audit_floor_q", 0.0))
     if _q > 0.0:
         parts.append("q%03d" % int(round(_q * 100)))
@@ -391,6 +397,10 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
         detector_mode=str(getattr(args, "detector_mode", "bvd") or "bvd"),
         audit_floor_q=float(getattr(args, "audit_floor_q", 0.0)),
+        robust_aggregator=str(getattr(args, "robust_aggregator", "") or ""),
+        trimmed_mean_ratio=float(getattr(args, "trimmed_mean_ratio", 0.2)),
+        byzantine_fraction_hint=float(getattr(args, "byzantine_fraction", 0.0)),
+        uniform_verify_p=float(getattr(args, "uniform_verify_p", 0.1)),
         # Same reason as the tag: store what will run, so the saved config
         # and the directory name agree with the behaviour.
         synthetic_detector_recall=(
@@ -947,7 +957,7 @@ def main():
                              "all. Doing so does NOT lift the skip rate -- see "
                              "--s-max-appearances.")
     parser.add_argument("--verification-policy", default="tiered",
-                        choices=["tiered", "backoff"],
+                        choices=["tiered", "backoff", "uniform"],
                         dest="verification_policy",
                         help="How the scheduler decides who is verified. "
                              "'tiered' (default) is the three-tier scheme "
@@ -1076,6 +1086,22 @@ def main():
                              "0.7083), because attackers hold clean labels and "
                              "so score better on pretrain_loss_var. Use only "
                              "to reproduce runs made before the fix.")
+    parser.add_argument("--robust-aggregator", default="",
+                        dest="robust_aggregator",
+                        choices=("", "krum", "trimmed_mean"),
+                        help="P5 baseline aggregator replacing the "
+                             "trust-weighted path. Sees every update, "
+                             "verified or not, which is what these "
+                             "algorithms are. Empty (default) keeps TAVS.")
+    parser.add_argument("--trimmed-mean-ratio", type=float, default=0.2,
+                        dest="trimmed_mean_ratio",
+                        help="Fraction trimmed from EACH tail per coordinate.")
+    parser.add_argument("--uniform-verify-p", type=float, default=0.1,
+                        dest="uniform_verify_p",
+                        help="With --verification-policy uniform: the fixed "
+                             "verification probability. This is the "
+                             "matched-budget comparator every prior FL "
+                             "scheme uses.")
     parser.add_argument("--audit-floor-q", type=float, default=0.0,
                         dest="audit_floor_q",
                         help="Detector-independent audit floor: every client "
