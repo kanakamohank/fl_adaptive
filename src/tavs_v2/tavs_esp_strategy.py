@@ -1358,7 +1358,9 @@ class TavsEspStrategy(Strategy):
                     "appearances_since_first_attack": 0,
                     "attacked_rounds": 0,
                     "flagged": False,
+                    "last_round_observed": None,
                 }
+            _d["last_round_observed"] = server_round
             if _m.get("attack_executed"):
                 _d["attacked_rounds"] += 1
                 if _d["first_attack_round"] is None:
@@ -1835,9 +1837,33 @@ class TavsEspStrategy(Strategy):
         score better than one that catches 100% slowly -- so
         `mean_*_detected_only` is named to make that impossible to misread,
         and consumers are expected to quote the censoring rate beside it.
+
+        CENSORED EXPOSURE IS KEPT, not discarded. Every row carries
+        `exposure_appearances` and `last_round_observed` whether or not it
+        was flagged, so "first attacked in the final round" is
+        distinguishable from "attacked unflagged for seven rounds". Without
+        that the censoring rate is uninterpretable, and the only unbiased
+        estimators at high censoring -- Kaplan-Meier, or an
+        exposure-weighted hazard `detected / total_exposure` -- cannot be
+        computed at all. Measured censoring on a real 10-round run was 78%,
+        so this is the normal case, not an edge case.
+
+        `median_*` is the LOWER median (delays {1, 9} give 1), matching the
+        convention in algo3_bvd_aggregation.
+
+        WHAT THE CLOCK IS NOT. It starts at the first EXECUTED attack, while
+        the renewal analysis in docs/ANALYSIS.md starts at a streak level.
+        With `adaptive_evasion=True` an attacker stands down whenever it is
+        told "verified", so its verified appearances BEFORE its first
+        poisoning -- exactly the ones where the detector had a chance -- sit
+        outside this window. The measured delay is therefore systematically
+        <= the analytical E_j, and the two must not be compared as if they
+        were the same quantity.
         """
         rows, d_comm, d_app = {}, [], []
         attacked = censored = 0
+        censored_exposure = 0
+        total_exposure = 0
         for cid, s in self._detection_delay.items():
             if s["first_attack_round"] is None:
                 continue                      # never attacked: not at risk
@@ -1849,7 +1875,13 @@ class TavsEspStrategy(Strategy):
                 "flagged": bool(s["flagged"]),
                 "delay_comm_rounds": None,
                 "delay_appearances": None,
+                # Always present, flagged or not: appearances observed since
+                # the first attack, and the last round this client was seen.
+                # These are what make a censored row usable.
+                "exposure_appearances": s["appearances_since_first_attack"],
+                "last_round_observed": s["last_round_observed"],
             }
+            total_exposure += s["appearances_since_first_attack"]
             if s["flagged"]:
                 row["delay_comm_rounds"] = (
                     s["first_flag_round"] - s["first_attack_round"])
@@ -1858,6 +1890,7 @@ class TavsEspStrategy(Strategy):
                 d_app.append(row["delay_appearances"])
             else:
                 censored += 1
+                censored_exposure += s["appearances_since_first_attack"]
             rows[cid] = row
 
         def _mean(xs):
@@ -1869,6 +1902,15 @@ class TavsEspStrategy(Strategy):
             "detected": attacked - censored,
             "censored": censored,
             "censoring_rate": (censored / attacked) if attacked else None,
+            # Exposure kept so censored rows are usable: total appearance-
+            # rounds at risk, and the share of them spent undetected. The
+            # exposure-weighted hazard below is the unbiased alternative to
+            # the survivorship-biased detected-only means.
+            "total_exposure_appearances": total_exposure,
+            "censored_exposure_appearances": censored_exposure,
+            "hazard_per_appearance": (
+                (attacked - censored) / total_exposure
+                if total_exposure else None),
             "mean_delay_comm_rounds_detected_only": _mean(d_comm),
             "mean_delay_appearances_detected_only": _mean(d_app),
             # Horizon-free and robust to the censoring above in the usual

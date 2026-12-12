@@ -47,7 +47,9 @@ class _Strategy:
                     "appearances_since_first_attack": 0,
                     "attacked_rounds": 0,
                     "flagged": False,
+                    "last_round_observed": None,
                 }
+            d["last_round_observed"] = server_round
             if executed:
                 d["attacked_rounds"] += 1
                 if d["first_attack_round"] is None:
@@ -121,9 +123,14 @@ def test_mean_excludes_censored_and_the_rate_is_reported():
     assert s["detected"] == 1 and s["censored"] == 1
     assert s["censoring_rate"] == 0.5
     assert s["mean_delay_comm_rounds_detected_only"] == 1.0
-    assert "detected_only" in \
-        [k for k in s if k.startswith("mean_delay_comm")][0], \
-        "the mean must be named so it cannot be read as a population mean"
+    # Censored exposure must survive, or the censoring rate is
+    # uninterpretable and no unbiased estimator can be computed.
+    assert s["censored_exposure_appearances"] == 5, \
+        "a1's five at-risk appearances were discarded"
+    assert s["total_exposure_appearances"] == 7
+    assert abs(s["hazard_per_appearance"] - 1 / 7) < 1e-9
+    assert s["per_client"]["a1"]["exposure_appearances"] == 5
+    assert s["per_client"]["a1"]["last_round_observed"] == 5
 
 
 # ---- 4. two clocks ----------------------------------------------------
@@ -231,6 +238,66 @@ def test_summary_is_json_serialisable():
 def test_pipeline_results_carries_the_field():
     from src.tavs_v2.end_to_end_pipeline import PipelineResults
     assert "detection_delay" in PipelineResults.__dataclass_fields__
+
+
+def test_pipeline_actually_populates_the_field():
+    """The dataclass field existing is not enough; the kwarg must be passed.
+
+    Dropping `detection_delay=...` at the construction site would leave the
+    field defaulting to {} forever and the earlier test would still pass.
+    """
+    import inspect
+    from src.tavs_v2 import end_to_end_pipeline as eep
+    src = inspect.getsource(eep)
+    assert "detection_delay=(" in src, \
+        "PipelineResults is never given a detection_delay value"
+    assert "detection_delay_summary()" in src, \
+        "the summary method is never called by the pipeline"
+
+
+# ---- the stand-in must not drift from the real call sites -------------
+def test_standin_matches_the_production_call_sites():
+    r"""Pin the stand-in against aggregate_fit's own source.
+
+    The tests above drive a local mirror of the two call sites, so a
+    regression in `aggregate_fit` itself -- deleting the blocks, changing
+    the key space, moving the stop loop -- would not fail them. This test
+    closes the worst of that gap by asserting the production source still
+    contains the exact operations the mirror imitates. It is a source
+    check, not a behaviour check, and it is here because the alternative
+    (standing up Flower proxies and a full aggregate_fit) costs more than
+    it returns for this instrument.
+    """
+    import inspect
+    from src.tavs_v2.tavs_esp_strategy import TavsEspStrategy
+    src = inspect.getsource(TavsEspStrategy.aggregate_fit)
+
+    # clocks are keyed on str(proxy.cid) and stopped on str(cid) from the
+    # outlier set -- str() on BOTH sides, which is what makes the join work
+    assert "_cid = str(_proxy.cid)" in src, "clock key changed"
+    assert "self._detection_delay.get(str(_cid))" in src, \
+        "stop-loop lookup changed; a key-space mismatch would censor everyone"
+
+    # the clock only starts on an EXECUTED attack
+    assert 'if _m.get("attack_executed"):' in src
+    assert '_d["first_attack_round"] = server_round' in src
+
+    # the stop loop must iterate the final outlier set, and must run BEFORE
+    # update_trust so the flag that stops the clock is the same event that
+    # resets the streak
+    assert "for _cid in outliers:" in src
+    stop = src.index("for _cid in outliers:")
+    trust = src.index("self.scheduler.update_trust(")
+    assert stop < trust, \
+        "clock stop moved after update_trust; it is no longer the same event"
+
+    # and the mirror's field set must match the production one
+    for field in ("first_attack_round", "first_flag_round",
+                  "appearances_since_first_attack", "attacked_rounds",
+                  "flagged", "last_round_observed"):
+        assert field in src, f"production no longer tracks {field}"
+        assert field in inspect.getsource(_Strategy.observe), \
+            f"stand-in has drifted: missing {field}"
 
 
 if __name__ == "__main__":
