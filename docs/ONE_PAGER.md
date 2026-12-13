@@ -1,96 +1,89 @@
-# How fast may verification back off?
-### Trust-adaptive verification scheduling in federated learning — thesis summary
+# Does trust-adaptive verification beat a fixed rate?
+### A negative result, and the conditions under which it reverses
 
-**Terms.** *Appearance-round*: a round in which a client is sampled. At our
-10-of-50 participation one appearance-round ≈ 5 communication rounds.
-*z*: an attack's perturbation measured in units of the client's own
-per-coordinate update spread.
+**Terms.** *Appearance-round*: a round in which a client is sampled. *d*:
+probability a faulty client is caught, given it is checked this round.
+*on-off adversary*: behaves honestly for a while, then defects.
 
-**The problem.** A federated server aggregates updates from many clients,
-some faulty or malicious. It can *verify* a client — re-check its work — but
-verification is the expensive part, and dominantly so when it is
-cryptographic: generating a proof of correct local training is reported at
-~54.7 min per ResNet-50 client-round (zkFL, arXiv 2310.02554, Halo2), and
-Yang et al. 2026 price full verification at 450 s against 24 s when only 5%
-of SGD steps are checked. Deployed schemes therefore verify a **fixed**
-fraction (OPFL 1–10%, Nautilus 5%, VFL-TS 20%, Yang et al.'s static α; see
-the novelty-search record).
+**The setting (full model: `docs/THREAT_MODEL.md`).** A server samples a
+cohort each round and may *verify* a client's update. Verification is the
+expensive operation. It is treated abstractly as a cost `c` per check and a
+detection probability `d`, with two instantiations: **partial
+proof-of-training**, where `d = 1 − (1 − m/E)^k` follows from the fraction
+of SGD steps proved and `c` is the **client's** prover time (~450 s full vs
+24 s at 5%; ~54.7 min per ResNet-50 proof in zkFL); and **server-side
+statistical detection**, where `c` is negligible. The adversary is
+**Byzantine**; label-noise clients are present as honest background
+heterogeneity, not as the detection target. Rationing verification saves
+*participants'* compute, not the aggregator's.
 
-**The gap.** Making that fraction depend on a client's history is not new:
-at least six FL papers do it (zkVFL, Pro-ZkFL, VFL-TS, ZKP-DTN, Pan & Tang,
-HiAudit-FL), and the mechanism exists outside FL since 1982. But **no
-abstract among 863 screened discusses the rate of decay**, and of the six
-closest papers read in full, none prices decay against detection.
+**The mechanism under test.** `p(verify) = max(p_min, (j+1)^(−s))`, `j` =
+consecutive clean checks — "behave well, get checked less". At least six FL
+papers use this control loop (zkVFL, Pro-ZkFL, VFL-TS, ZKP-DTN, Pan & Tang,
+HiAudit-FL); the mechanism predates FL, appearing in Dodge's CSP-1 (1943)
+continuous sampling plans, which already price relaxation against outgoing
+defect rate. **None of them tests whether it beats checking at a fixed
+rate.** That is the question here.
 
-**The claim.** We study
-
-&nbsp;&nbsp;&nbsp;&nbsp;`p(verify) = max(p_min, (j+1)^(-s))`,&nbsp;&nbsp;`j` = consecutive clean checks,
-
-and characterise the trade-off `s` controls. *Caveat:* the deployed policy
-also force-verifies clients never seen before and clients below a trust
-floor, so only **81.5%** of client-rounds in our main arm are governed by
-this formula (12.5% bootstrap, ~6.0% trust floor).
-
-**Result 1 — the cost/delay law (derived, validated against simulation).**
-Because the streak advances only on a verification, the wait between checks
-is geometric, and the chain solves exactly:
+**Result 1 — an exact cost/delay analysis (derived, validated).** Because
+the streak advances only on a check, the chain solves in closed form:
 
 &nbsp;&nbsp;&nbsp;&nbsp;`E[appearance-rounds to detection] = Σᵢ (1−d)ⁱ · min(1/p_min, (j+i+1)^s)`
 
-for a detector with per-check detection probability `d`. Verification cost is
-bracketed between an exact renewal inversion and the continuum **asymptote**
-`T^(1/(1+s))` — `O(T)` at `s=0`, `O(√T)` at `s=1` — verified at T=40 and
-T=200 for `s ∈ {0.25, 0.5, 1}`. The delay formula matches a Monte Carlo of
-the same chain to 49.59 vs 49.60; **end-to-end delay has not yet been
-measured on the pipeline**, which is the next instrument to build.
+while honest cost grows as `T^(1/(1+s))` — `O(T)` at `s=0`, `O(√T)` at
+`s=1`. Validated against Monte Carlo of the same chain (49.59 vs 49.60).
 
-Applied to our own detector's recall under backoff (`d` = 0.211): expected
-detection takes **22.3 appearance-rounds ≈ 111 communication rounds**, far
-beyond our 40-round experiments. The attacker is not caught within them.
+**Result 2 — the mechanism does not work, and this is the thesis.** Against
+an **on-off adversary**, compared with a fixed rate **matched on cost**,
+backoff **loses in all 48 cells tested** (`s ∈ {0.25…1.0}` × `T ∈ {100, 500,
+2000}` × `d ∈ {0.142…0.9}`). At `d = 0.211`, `T = 500`:
 
-**Result 2 — the scheduler inherits the detector's blind spot (measured).**
-`p(verify)` depends on the clean streak, which resets when the detector
-fires *or* when the behaviour score falls below a cutoff; the analysis holds
-the second path fixed. Against a correctly implemented ALIE attack at z=1
-our detector achieves **14.2% recall (45/316 attacker-verifications) under
-full verification**, against a **10.7% false-positive rate on honest
-clients (344/3202)**. A detector operating at roughly its own false-positive
-rate cannot move one group's streaks relative to the other's, and the skip
-rates duly coincide: **47.5% (150/316) for attackers against 47.4%
-(1519/3202) for honest clients — statistically indistinguishable, ±2.8 pp at
-n=316**. Stealth converts into verification holidays.
+| s | backoff cost | backoff delay | matched p | fixed delay | ratio |
+|---|---|---|---|---|---|
+| 0.25 | 172.05 | 17.28 | 0.3441 | 13.77 | **1.25** |
+| 1.00 | 31.12 | 169.38 | 0.0622 | 76.13 | **2.22** |
 
-A conditional generalisation is available and worth proving: *if*
-P(flag | attacker) ≈ P(flag | honest), *then* skip rates coincide for any
-streak-based rule. That follows in two lines from Result 1's chain. Until it
-is written, the finding is one detector, one attack family, one dataset.
+The penalty **grows monotonically with `s`** and **grows as `d` falls**,
+reaching **2.87×** at `d = 0.142`. A detector-independent audit floor does
+not rescue it: for the same worst-case delay cap it costs strictly more than
+a fixed rate (at `q=0.05`, 34.50 vs 25.00 checks). The cause is in our own
+exact formula — the streak keeps growing while checks miss — so the analysis
+that was meant to justify the mechanism is what refutes it.
 
-**Result 3 — that blind spot is a design limit, not clearly a fundamental
-one.** Under a Gaussian independent-coordinate model the best possible test
-has power `Φ(Δ − z₁₋α)` with `Δ = z·‖σ/τ‖`. Our estimate gives `Δ ≫ 1.23` for
-z ≥ 1, so the ceiling is not binding there and the signal is present in the
-update — the detector discards it by compressing each client to one scalar.
-**But the estimate is weak:** ‖σ/τ‖ is not estimable at d = 1.1M from 12
-clients (many `τ` exactly zero, raw norm `inf`, trimmed at p99), and the
-independence assumption is violated (9.0% of between-client variance is a
-shared per-tensor mean). The conclusion survives only because the effective
-dimension would have to fall from 1.1M to ~100 for the ceiling to bind. Read
-it as "no impossibility result is available here", not as a theorem.
+**Result 3 — where it reverses, precisely.** Backoff is **3.3× better**
+against an adversary that defects immediately, with crossover at **~50
+appearance-rounds** (ratio 0.30 at t=0, 0.92 at t=50, 2.22 at t=500). So the
+mechanism is defensible only under a **prior over attack-start time** with
+most mass in the first ~10% of the horizon. That prior is a required part of
+any claim, not an afterthought.
 
-**Supporting finding.** Ephemeral structured projection cannot carry
-fine-grained detection: its injected noise is ~455× the label-noise signal,
-so recovery would need k ≈ 2.6M dimensions per block — larger than most
-blocks, i.e. impossible rather than merely costly.
+**Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
+on the clean streak, which resets only when the detector fires. Our detector
+achieves 14.2% recall (45/316) against a 10.7% false-positive rate
+(344/3202) — a 3.5 pp gap, **not significant** (z ≈ 1.7, p ≈ 0.09), and the
+316 checks cluster within ~10 attackers × 10 seeds, so the effective n is far
+smaller. A detector near its own false-positive rate cannot separate
+streaks, so attacker and honest skip rates coincide (47.5% vs 47.4%). This
+follows from Result 1 and is reported as a corollary, not a finding.
 
-**Limits.** CIFAR-10N, 50 clients, 40 rounds, a 1.1M-parameter CNN.
-`p_min` is inert for *cost* at this horizon (no client exceeds 14
-verifications in the valid arm) though it does move *delay* by ~5%.
-Skip-rate parity needs ground truth, so it is an evaluation metric a
-deployed server cannot compute. The setting is cross-silo: backoff needs
-persistent, repeatedly-sampled clients, which cross-device FL does not give.
+**Supporting negative result.** Stealth here is a *detector design* limit,
+not an information-theoretic one: under a χ² benchmark for an unknown attack
+direction, detection needs Δ ≳ (2d)^(1/4) ≈ 38 at d = 1.1M, and we measure
+Δ ≈ 157. The signal is present; the detector discards it by compressing each
+client to one scalar. (Estimate is coarse — many `τ` are exactly zero at this
+dimension — but survives the threshold by a wide margin.)
 
-**Remaining work.** A detection-delay instrument in the pipeline; the `s`
-sweep producing the measured cost–delay frontier; detector strength as a
-controlled variable; a matched-cost fixed-rate baseline alongside Krum and
-trimmed-mean. Note `s = 0` is rejected by the implementation, so the
-fixed-rate baseline is an analytical limit and must be realised another way.
+**Validity.** An earlier attacker arm executed zero attacks while appearing
+to show a successful defence; every run now logs `attack_execution` and no
+number is read before `executed > 0`.
+
+**Limits.** Experiments are 40 rounds (~8 appearances/client) — too short to
+observe a ~111-round detection delay, so Results 2 and 3 are analytical,
+computed from the real schedule, and the empirical frontier is pending at
+500+ rounds. `p_min` never binds at this horizon. Skip-parity needs ground
+truth, so it is an evaluation metric. Setting is cross-silo.
+
+**What this contributes.** A mechanism in current use across at least six FL
+papers is shown not to do what it is assumed to do, with the exact condition
+under which it does — and the analysis refuting it is the same analysis
+proposed to justify it.
