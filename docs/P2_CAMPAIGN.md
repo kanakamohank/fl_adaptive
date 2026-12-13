@@ -34,16 +34,24 @@ schedules.
 **Fix: shrink the population, not the budget.** Compute per round is set by
 the *cohort* (10 clients train), not the population. So:
 
-| design | appearances/client | client-trainings | est. minutes/run |
-|---|---|---|---|
-| current: 50 clients, 10/round, 40 rounds | ~8 | 400 | 4.26 (measured) |
-| more rounds: 50 clients, 10/round, 120 rounds | ~24 | 1200 | ~12.8 |
-| **chosen: 20 clients, 10/round, 60 rounds** | **~30** | 600 | **~6.4** |
+**CORRECTED 2026-12-13.** An earlier version of this section chose
+20 clients / 10 per round, reasoning that compute depends on the cohort
+rather than the population. That is wrong: there is no per-client data
+cap, so **fewer clients means more data each** and the cost per round
+rises. Measured rate 2.0M sample-epochs per 4.26 min:
 
-The chosen design buys ~3.7× the resolving power for ~1.5× the compute.
-It is also a *better* fit for the claimed setting: we position this as
-**cross-silo**, and 20 participants with 10 sampled per round is what
-cross-silo looks like. 50 clients sampled 10-at-a-time was neither.
+| design | samples/client | appearances/client | est. min/run |
+|---|---|---|---|
+| current: 50 clients, 10/round, 40 rounds | 1000 | ~8 | 4.26 (measured) |
+| **chosen: 50 clients, 10/round, 500 rounds** | 1000 | **100** | **~53** |
+| 20 clients, 10/round, 500 rounds | 2500 | 250 | ~133 |
+| 50 clients, 25/round, 500 rounds | 1000 | 250 | ~133 |
+
+100 appearances per client is well past where `s` separates (the table
+above shows the spread already at 14.16 by 40 appearances), and it keeps
+the 50-client population, so results stay comparable with everything
+already on disk. The 20-client variant costs 2.5x more for resolving
+power we do not need.
 
 Minutes/run is **inferred** by scaling the measured 4.26 min at 400
 client-trainings; it is not itself measured. Confirm with one run before
