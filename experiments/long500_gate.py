@@ -96,6 +96,29 @@ def main() -> int:
         return 2
 
     cells = [describe(p) for p in paths]
+
+    # Machine-readable mode for run_long500_uniform.sh: one "<s> <rate>" line
+    # per BACKOFF cell, so the fixed-rate arm can be matched to the cost each
+    # cell really spent. Averaging across cells with different s would match
+    # no cell correctly, so the rates are kept separate and printed per s.
+    if "--rates" in sys.argv:
+        seen: dict[float, float] = {}
+        for c in cells:
+            if c["verification_policy"] != "backoff":
+                continue
+            s, r = c["backoff_s"], c["verification_rate"]
+            if s is None or r is None:
+                continue
+            if s in seen and abs(seen[s] - r) > 1e-9:
+                print(f"# WARNING s={s} has two different rates:"
+                      f" {seen[s]:.4f} and {r:.4f}; using the first",
+                      file=sys.stderr)
+                continue
+            seen.setdefault(s, r)
+        for s in sorted(seen):
+            print(f"{s} {seen[s]:.4f}")
+        return 0 if seen else 2
+
     for c in cells:
         print(json.dumps(c, indent=2, default=str))
 
