@@ -384,6 +384,8 @@ class TavsEspConfig:
     # than a real defender who must guess. Report it as such.
     byzantine_fraction_hint: float = 0.0
     uniform_verify_p: float = 0.1
+    uniform_apply_trust_floor: bool = False
+    krum_multi_k: int = 1
     # Oracle-only: config-ids ("honest_XX") of clients the pipeline KNOWS to
     # be clean (did not inject label noise). Pushed by the pipeline before
     # the simulation starts; empty means no oracle info is available and the
@@ -552,6 +554,8 @@ class TavsEspStrategy(Strategy):
             backoff_k_scale=getattr(self.config, 'backoff_k_scale', 20.0),
             audit_floor_q=getattr(self.config, 'audit_floor_q', 0.0),
             uniform_verify_p=getattr(self.config, 'uniform_verify_p', 0.1),
+            uniform_apply_trust_floor=getattr(
+                self.config, 'uniform_apply_trust_floor', False),
         )
         
         self.projector = EphemeralStructuredProjection(
@@ -1665,16 +1669,29 @@ class TavsEspStrategy(Strategy):
                 _f = int(round(float(getattr(self.config,
                                              "byzantine_fraction_hint", 0.0))
                                * max(1, len(_all))))
-                _res = ROBUST_AGGREGATORS[_agg_name](_all, num_byzantine=_f)
+                _res = ROBUST_AGGREGATORS[_agg_name](
+                    _all, num_byzantine=_f,
+                    multi_k=int(getattr(self.config, "krum_multi_k", 1)))
             else:
                 _res = ROBUST_AGGREGATORS[_agg_name](
                     _all, trim_ratio=float(getattr(
                         self.config, "trimmed_mean_ratio", 0.2)))
             if _res is None:
+                # The verifications for this round WERE paid for, and the
+                # early return below skips round_analytics/scheduling_history,
+                # so they would vanish from total_verified -- the cost-axis
+                # numerator. That understates the baseline's cost exactly
+                # where it failed. Record the cost before returning.
+                self._unaccounted_verifications = getattr(
+                    self, "_unaccounted_verifications", 0) + len(V_ids)
                 logger.warning(
                     f"Round {server_round}: {_agg_name} could not run on "
                     f"{len(_all)} updates and returned nothing; this round "
-                    f"is SKIPPED rather than silently averaged.")
+                    f"is SKIPPED rather than silently averaged. "
+                    f"{len(V_ids)} verification(s) were still paid for and "
+                    f"are recorded in _unaccounted_verifications (running "
+                    f"total {self._unaccounted_verifications}); add them "
+                    f"to any cost figure for this arm.")
                 return None, {}
             logger.info(f"Round {server_round}: aggregated with {_agg_name} "
                         f"over {len(_all)} updates (trust weighting bypassed)")

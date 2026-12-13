@@ -258,10 +258,26 @@ def _config_tag(args) -> str:
     # experimental condition.
     _ra = str(getattr(args, "robust_aggregator", "") or "")
     if _ra:
-        parts.append("agg-" + _ra.replace("_", "-"))
+        seg = "agg-" + _ra.replace("_", "-")
+        # The aggregator's own hyperparameter MUST be in the tag. Without
+        # it --trimmed-mean-ratio 0.1 and 0.4 wrote the same directory and
+        # --skip-completed silently reused one for the other. Same class of
+        # bug this file already fixed for backoff_k_scale.
+        if _ra == "trimmed_mean":
+            seg += "-t%03d" % int(round(
+                float(getattr(args, "trimmed_mean_ratio", 0.2)) * 100))
+        elif _ra == "krum":
+            _mk = int(getattr(args, "krum_multi_k", 1))
+            if _mk != 1:
+                seg += "-m%d" % _mk
+        parts.append(seg)
     if str(getattr(args, "verification_policy", "")) == "uniform":
-        parts.append("unif%03d" % int(round(
-            float(getattr(args, "uniform_verify_p", 0.1)) * 100)))
+        # 4 digits, not 3: at 3 everything below p=0.005 collapsed to
+        # unif000, and the literature baselines go down to p=0.01.
+        parts.append("unif%04d" % int(round(
+            float(getattr(args, "uniform_verify_p", 0.1)) * 1000)))
+        if bool(getattr(args, "uniform_apply_trust_floor", False)):
+            parts.append("unif-tlow")
     _q = float(getattr(args, "audit_floor_q", 0.0))
     if _q > 0.0:
         parts.append("q%03d" % int(round(_q * 100)))
@@ -401,6 +417,9 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         trimmed_mean_ratio=float(getattr(args, "trimmed_mean_ratio", 0.2)),
         byzantine_fraction_hint=float(getattr(args, "byzantine_fraction", 0.0)),
         uniform_verify_p=float(getattr(args, "uniform_verify_p", 0.1)),
+        uniform_apply_trust_floor=bool(
+            getattr(args, "uniform_apply_trust_floor", False)),
+        krum_multi_k=int(getattr(args, "krum_multi_k", 1)),
         # Same reason as the tag: store what will run, so the saved config
         # and the directory name agree with the behaviour.
         synthetic_detector_recall=(
@@ -1102,6 +1121,22 @@ def main():
                              "verification probability. This is the "
                              "matched-budget comparator every prior FL "
                              "scheme uses.")
+    parser.add_argument("--uniform-apply-trust-floor", action="store_true",
+                        dest="uniform_apply_trust_floor",
+                        help="Give the fixed-rate baseline the same "
+                             "theta_low trust floor backoff has. OFF by "
+                             "default because the published comparators are "
+                             "pure fixed-rate; turn it ON for the paired "
+                             "comparison that isolates the decay curve, "
+                             "since without it a client the detector has "
+                             "punished escapes re-verification under the "
+                             "baseline but never under backoff.")
+    parser.add_argument("--krum-multi-k", type=int, default=1,
+                        dest="krum_multi_k",
+                        help="Average the k best-scoring updates "
+                             "(multi-Krum). 1 is single Krum, which is the "
+                             "WEAKER variant; most of the literature "
+                             "reports multi-Krum.")
     parser.add_argument("--audit-floor-q", type=float, default=0.0,
                         dest="audit_floor_q",
                         help="Detector-independent audit floor: every client "

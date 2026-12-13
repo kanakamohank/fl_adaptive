@@ -258,9 +258,27 @@ version, which this project has already been bitten by.
     algorithms are. Both return None rather than silently degrading to a
     mean when their preconditions fail (Krum needs n >= f+3), so a broken
     baseline cannot masquerade as a weak one.
-  Krum is given the TRUE attacker count, which makes it a **generous**
-  baseline, stronger than a real defender who must guess f. Say so when
-  reporting: losing to it is a real loss, beating it is a stronger result.
+  **Correction (review):** Krum is given the EXPECTED cohort count
+  (`byzantine_fraction x cohort`), **not** the true per-round count. At
+  population 50 / fraction 0.2 / cohort 10 over 10,000 draws, f is always
+  2 while the realised count ranges 0-7 and **exceeds f in 31.6% of
+  rounds**. So it is the standard "defender knows the rate" assumption,
+  not an oracle, and Krum is under-provisioned about a third of the time.
+  Do not describe it as generous.
+  Krum also now warns when run outside its guarantee regime (needs
+  `n >= 2f+3`, not just the `n >= f+3` the score needs), and
+  `--krum-multi-k` exposes multi-Krum, which was implemented but
+  unreachable — every run until now was single-Krum, the weaker variant.
+  **The uniform baseline does NOT differ from backoff only in the rate.**
+  Backoff applies a `theta_low` trust floor and pure fixed-rate does not.
+  Measured: a client whose trust collapsed to 0.0 with a 50-round clean
+  streak is verified in 1.000 of rounds under backoff and 0.094 under
+  uniform at p=0.10 — it escapes re-verification ~90% of the time under
+  the baseline and never under ours, which inflates our detection-delay
+  advantage by a mechanism that is not the decay curve.
+  `--uniform-apply-trust-floor` turns the floor on for the paired
+  comparison that isolates the curve; it is OFF by default because the
+  published comparators are pure fixed-rate. **Report both.**
   17/17 tests in `src/tests/test_p5_baselines.py`. End to end at 10
   rounds all three run and tag correctly.
   STILL OPEN: the matched-cost comparison itself, which is P2's job.

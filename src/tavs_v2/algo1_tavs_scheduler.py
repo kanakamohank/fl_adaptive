@@ -184,6 +184,24 @@ class TavsScheduler:
         # the baseline the thesis prices against was previously unrunnable
         # in its own code.
         uniform_verify_p: float = 0.1,
+        # Should the fixed-rate baseline also apply the theta_low trust
+        # floor that backoff applies?
+        #
+        # Default False, because the published comparators (OPFL, Nautilus,
+        # VFL-TS, Yang et al.) are PURE fixed-rate with no trust input, and
+        # a baseline that quietly gains our trust machinery is not the
+        # baseline the literature describes.
+        #
+        # But the asymmetry is real and it flatters us. Measured on this
+        # scheduler, a client whose trust has collapsed to 0.0 with a
+        # 50-round clean streak is verified in 1.000 of rounds under
+        # backoff and 0.094 under uniform at p=0.10. A client the detector
+        # has already punished escapes re-verification ~90% of the time
+        # under the baseline and never under ours, which inflates our
+        # detection-delay advantage by a mechanism that is NOT the decay
+        # curve. Set this True for the paired comparison that isolates the
+        # curve, and report both.
+        uniform_apply_trust_floor: bool = False,
     ):
         # 1-to-1 Notation Mapping with Paper
         self.gamma_budget = gamma_budget  # \gamma_{budget}: Max unverified influence
@@ -267,6 +285,7 @@ class TavsScheduler:
                 f"uniform_verify_p must be in [0.0, 1.0], got "
                 f"{uniform_verify_p}")
         self.uniform_verify_p = float(uniform_verify_p)
+        self.uniform_apply_trust_floor = bool(uniform_apply_trust_floor)
         if (verification_policy == "backoff"
                 and (s_max_appearances != 4 or s_max_rounds != 10)):
             # The backoff path never calls is_stale, so these do nothing.
@@ -478,15 +497,29 @@ class TavsScheduler:
 
         Verified clients are also returned as decoys, exactly as the
         backoff path does, so the two policies are identical in what the
-        client is TOLD and differ only in the rate. Otherwise an evading
-        adversary would face a different threat model per arm.
+        client is TOLD. Otherwise an evading adversary would face a
+        different threat model per arm.
+
+        THEY DO NOT DIFFER ONLY IN THE RATE, despite what an earlier
+        version of this docstring claimed. Backoff applies a theta_low
+        trust floor and this path does so only when
+        uniform_apply_trust_floor is set -- see that argument for the
+        measured size and direction of the bias.
         """
         V, P, D = set(), set(), set()
         for cid in available_clients:
             if self.bootstrap_verify_new_clients and cid not in self.last_verified_round:
                 V.add(cid)
                 continue
-            if self._csprng_roll(cid, round_num) < self.uniform_verify_p:
+            if (self.uniform_apply_trust_floor
+                    and self.get_effective_trust(cid, round_num) < self.theta_low):
+                V.add(cid)
+                continue
+            # audit_floor_q applies here too. Without it a P4 x P5 cell
+            # would write qNNN into the directory name for a run that
+            # behaved as q=0.
+            _p = max(self.audit_floor_q, self.uniform_verify_p)
+            if self._csprng_roll(cid, round_num) < _p:
                 V.add(cid)
                 D.add(cid)
             else:

@@ -112,11 +112,32 @@ def test_trimmed_mean_is_coordinatewise_not_clientwise():
     honest coordinates, which is a different (and stronger) algorithm than
     the one being cited.
     """
-    up = {f"h{i}": {"w": torch.tensor([1.0, 1.0])} for i in range(5)}
-    up["a0"] = {"w": torch.tensor([99.0, 1.0])}
+    # The fixture must DISTINGUISH the two algorithms. An earlier version
+    # used 5 honest clients at [1,1] plus an attacker at [99,1]; both
+    # coordinate-wise and client-wise trimming return [1,1] there, so the
+    # test passed against a client-wise implementation -- confirmed by
+    # mutation, and the first replacement fixture failed the same way.
+    #
+    # Here, with n=6 and k=1 per tail:
+    #   coord 0: [1,1,1,1,1,99] -> drop 1 and 99 -> mean 1.0
+    #   coord 1: [0,0,0,0,5,10] -> drop 0 and 10 -> mean of [0,0,0,5] = 1.25
+    # while dropping the whole attacker leaves coord 1 = [0,0,0,0,10],
+    # mean 2.0. The two algorithms now give different answers.
+    up = {}
+    for i, c1 in enumerate([0.0, 0.0, 0.0, 0.0, 10.0]):
+        up[f"h{i}"] = {"w": torch.tensor([1.0, c1])}
+    up["a0"] = {"w": torch.tensor([99.0, 5.0])}
+
     res = trimmed_mean(up, trim_ratio=0.2)
-    assert abs(float(res["w"][0]) - 1.0) < 1e-6
-    assert abs(float(res["w"][1]) - 1.0) < 1e-6
+    assert abs(float(res["w"][0]) - 1.0) < 1e-6, float(res["w"][0])
+    assert abs(float(res["w"][1]) - 1.25) < 1e-6, float(res["w"][1])
+
+    # Pin the discrimination: a client-wise trimmer that drops the whole
+    # attacker lands on 2.0, so this fixture rejects it.
+    honest_only = torch.stack([up[f"h{i}"]["w"] for i in range(5)]).mean(dim=0)
+    assert abs(float(honest_only[1]) - 2.0) < 1e-6
+    assert abs(float(honest_only[1]) - float(res["w"][1])) > 0.5, \
+        "fixture still cannot distinguish client-wise from coordinate-wise"
 
 
 def test_registry_exposes_both():
