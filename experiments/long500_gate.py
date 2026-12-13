@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Gate for the 500-round campaign, and the matched-cost baseline rate.
+
+Two jobs:
+
+1. Decide whether the campaign is worth continuing. A 500-round cell costs
+   roughly an hour, so before spending that on the remaining cells we check
+   the first one actually exercised the mechanism:
+     * attacks were executed at all (``attack_execution.executed > 0``),
+     * at least one attacker was ever at risk of detection, and
+     * detection delays are not almost entirely censored.
+   A censored delay is one where the run ended before the attacker was
+   caught, so it carries no information about *how long* detection took.
+   If nearly every delay is censored the delay comparison is unmeasurable
+   at this horizon and more cells will not fix it.
+
+2. Print the realised verification rate. The fixed-rate baseline is only a
+   fair comparison at *matched cost*, so its ``--uniform-verify-p`` must be
+   the rate the backoff cells actually spent, not a round number. The rate
+   is computed from the scheduler's own per-round log
+   (``scheduling_history``: ``num_verified`` over ``cohort_size``), the
+   same field the strategy writes during the run.
+
+Exit status: 0 gate passed, 1 gate failed, 2 nothing to read.
+Reads only; writes nothing.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import sys
+
+RESULTS_GLOB = os.environ.get(
+    "LONG500_GLOB", "results/long500/**/pipeline_results.json")
+MAX_CENSORED_FRACTION = 0.9
+
+
+def verification_rate(doc: dict) -> tuple[int, int, int]:
+    """Verified client-rounds over decided client-rounds, from the round log.
+
+    The denominator is ``num_verified + num_promoted``, which is exactly what
+    ``pilot_skip_comparison.run_one`` uses for ``observed_skip_rate``
+    (experiments/pilot_skip_comparison.py:640-643). Deliberately NOT
+    ``cohort_size``: a cohort entry can be neither verified nor promoted,
+    so the two denominators differ and mixing them would make this rate
+    disagree with the skip rate the pilot reports for the same run.
+    ``cohort_size`` is returned as well so the gap is visible rather than
+    silently assumed to be zero.
+    """
+    verified = promoted = cohort = 0
+    for row in doc.get("scheduling_history") or []:
+        verified += int(row.get("num_verified") or 0)
+        promoted += int(row.get("num_promoted") or 0)
+        cohort += int(row.get("cohort_size") or 0)
+    return verified, verified + promoted, cohort
+
+
+def describe(path: str) -> dict:
+    doc = json.load(open(path))
+    ae = doc.get("attack_execution") or {}
+    dd = doc.get("detection_delay") or {}
+    # Key paths verified against a real pipeline_results.json: the schedule
+    # settings live under config.tavs_config, and the horizon is
+    # config.num_rounds (not config.rounds, which is the CLI flag's name).
+    cfg = doc.get("config") or {}
+    tavs = cfg.get("tavs_config") or {}
+    verified, client_rounds, cohort_rounds = verification_rate(doc)
+    at_risk = int(dd.get("attackers_at_risk") or 0)
+    censored = int(dd.get("censored") or 0)
+    return {
+        "path": path,
+        "verification_policy": tavs.get("verification_policy"),
+        "backoff_s": tavs.get("backoff_s"),
+        "backoff_p_min": tavs.get("backoff_p_min"),
+        "num_rounds": cfg.get("num_rounds"),
+        "attacks_attempted": ae.get("attempted"),
+        "attacks_executed": ae.get("executed"),
+        "attackers_at_risk": at_risk,
+        "delays_censored": censored,
+        "censored_fraction": (censored / at_risk) if at_risk else None,
+        "mean_delay_appearances": dd.get("mean_delay_appearances"),
+        "verified_client_rounds": verified,
+        "decided_client_rounds": client_rounds,
+        "cohort_client_rounds": cohort_rounds,
+        "verification_rate": (verified / client_rounds) if client_rounds else None,
+        "observed_skip_rate": (
+            (client_rounds - verified) / client_rounds) if client_rounds else None,
+    }
+
+
+def main() -> int:
+    paths = sorted(glob.glob(RESULTS_GLOB, recursive=True))
+    if not paths:
+        print(f"NO RESULTS under {RESULTS_GLOB} -- nothing to gate.")
+        return 2
+
+    cells = [describe(p) for p in paths]
+    for c in cells:
+        print(json.dumps(c, indent=2, default=str))
+
+    # Gate on the most recently written cell, which is the one just finished.
+    newest = max(cells, key=lambda c: os.path.getmtime(c["path"]))
+    executed = int(newest["attacks_executed"] or 0)
+    at_risk = int(newest["attackers_at_risk"] or 0)
+    frac = newest["censored_fraction"]
+
+    checks = {
+        "attacks executed > 0": executed > 0,
+        "attackers at risk > 0": at_risk > 0,
+        f"censored fraction < {MAX_CENSORED_FRACTION}": (
+            frac is not None and frac < MAX_CENSORED_FRACTION),
+    }
+    print("\nGATE on", newest["path"])
+    for name, ok in checks.items():
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+
+    rate = newest["verification_rate"]
+    if rate is not None:
+        print(f"\nMatched-cost baseline: --uniform-verify-p {rate:.4f}"
+              f"  ({newest['verified_client_rounds']}"
+              f"/{newest['decided_client_rounds']} client-rounds verified)")
+        print("Use the rate from the backoff cell you are comparing against,"
+              " not an average over cells with different s.")
+
+    return 0 if all(checks.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
