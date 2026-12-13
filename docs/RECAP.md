@@ -334,6 +334,94 @@ it. That is a limitation to state, not to hide.
 
 ---
 
+## 5a. THE CENTRAL RESULT IS NEGATIVE: backoff loses to a fixed rate
+
+**Measured 2026-12-13** with `experiments/invariant_test.py`, which takes
+its probabilities from the real `TavsScheduler.backoff_probability` and its
+delays from P0.1's exact formula. This supersedes the framing in the rest
+of this document.
+
+### The test
+
+An **on-off adversary** behaves honestly for `T` appearance-rounds, then
+defects. This is the textbook security adversary and the one backoff is
+worst against, because the attacker arrives at its defection with a long
+clean streak it earned on purpose. Compare backoff against a fixed rate
+**matched on cost**, which is the only comparison that means anything.
+
+### The result
+
+Cost x worst-case delay, `d = 0.211` (our own detector's measured recall
+under backoff), T = 500 appearance-rounds:
+
+| s | backoff cost | backoff delay | product | matched p | fixed delay | product | ratio |
+|---|---|---|---|---|---|---|---|
+| 0.25 | 172.05 | 17.28 | 2973 | 0.3441 | 13.77 | 2370 | **1.25** |
+| 0.50 | 82.07 | 44.13 | 3622 | 0.1641 | 28.87 | 2370 | **1.53** |
+| 0.75 | 47.50 | 91.38 | 4340 | 0.0950 | 49.89 | 2370 | **1.83** |
+| 1.00 | 31.12 | 169.38 | 5272 | 0.0622 | 76.13 | 2370 | **2.22** |
+
+**Backoff loses in all 48 cells tested** (s in {0.25, 0.5, 0.75, 1.0} x
+T in {100, 500, 2000} x d in {0.9, 0.5, 0.211, 0.142}). Three patterns,
+all monotone:
+
+* **The ratio grows with `s`** — 1.25 to 2.22. Backing off harder is
+  strictly worse on worst-case delay at equal cost.
+* **The ratio grows as `d` falls** — at `d = 0.142` and `s = 1.0` it
+  reaches **2.87**. A weak detector, which is ours, makes backoff worse.
+* **It never dips below 1.25.**
+
+This is **worse than the reviewer who raised it predicted.** He argued the
+products tie at `T/d` with `s` cancelling. They do not tie: our own exact
+`E_j = sum_i (1-d)^i (j+i+1)^s` includes the streak *continuing to grow
+while checks miss*, which his sketch flagged but did not quantify. Our own
+formula is what makes backoff lose.
+
+### The q floor does not rescue it
+
+At `d = 0.211`, `T = 500`, for the same worst-case delay cap:
+
+| q | backoff cost | backoff delay | fixed rate for the same cap | its cost | cheaper |
+|---|---|---|---|---|---|
+| 0.05 | 34.50 | 94.79 | 0.0500 | 25.00 | fixed |
+| 0.10 | 54.50 | 47.39 | 0.1000 | 50.00 | fixed |
+| 0.20 | 102.00 | 23.70 | 0.2000 | 100.00 | fixed |
+
+The floor caps delay at `1/(qd)`, but backoff then pays `V + qT` where a
+fixed rate pays `qT`. **Backoff costs strictly more for equal worst-case
+protection.** P4 is a bound, not an advantage.
+
+### Where backoff does win, and it is narrow
+
+Delay by defection time, `d = 0.211`, `s = 1.0`, matched cost at T=500
+(fixed `p = 0.0622`):
+
+| defect at appearance | 0 | 10 | 25 | **50** | 100 | 250 | 500 |
+|---|---|---|---|---|---|---|---|
+| backoff / fixed delay | **0.30** | 0.54 | 0.73 | **0.92** | 1.17 | 1.66 | 2.22 |
+
+Backoff is **3.3x better against an attacker that defects immediately**,
+and the crossover is at roughly **50 appearance-rounds**. So the claim
+backoff can support is conditional on a prior over attack-start time that
+puts most of its mass before ~10% of the horizon. That prior is now a
+*required* part of the thesis, not an afterthought.
+
+### What this means for the thesis
+
+The honest headline changes from "how fast may verification back off" to:
+
+> **Trust-adaptive backoff does not improve the cost/worst-case-delay
+> trade-off over a fixed rate, and degrades it monotonically in `s`. It
+> helps only against adversaries that defect early.**
+
+That is a publishable negative result, it answers the title question
+directly, and it is supported by our own validated analysis rather than
+contradicted by it.
+
+Reproduce: `python3 experiments/invariant_test.py`
+
+---
+
 ## 6. Suggested fixes, strongest first
 
 ### Withdrawn: the cohort mean-shift detector
