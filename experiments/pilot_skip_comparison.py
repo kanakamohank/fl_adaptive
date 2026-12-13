@@ -250,6 +250,50 @@ def _config_tag(args) -> str:
     # before the fix are not orphaned from --skip-completed.
     if bool(getattr(args, "allow_signal_to_override_detector", False)):
         parts.append("sigovr")
+    # A synthetic/oracle detector reads ground truth, so its runs are NOT a
+    # defence result. Tagging is what keeps them physically separate from
+    # real-detector runs on disk: without it --skip-completed would let a
+    # bvd run satisfy a synthetic cell, or a frontier table could silently
+    # mix the two. The recall/fpr go in the tag because they ARE the
+    # experimental condition.
+    _ra = str(getattr(args, "robust_aggregator", "") or "")
+    if _ra:
+        seg = "agg-" + _ra.replace("_", "-")
+        # The aggregator's own hyperparameter MUST be in the tag. Without
+        # it --trimmed-mean-ratio 0.1 and 0.4 wrote the same directory and
+        # --skip-completed silently reused one for the other. Same class of
+        # bug this file already fixed for backoff_k_scale.
+        if _ra == "trimmed_mean":
+            seg += "-t%03d" % int(round(
+                float(getattr(args, "trimmed_mean_ratio", 0.2)) * 100))
+        elif _ra == "krum":
+            _mk = int(getattr(args, "krum_multi_k", 1))
+            if _mk != 1:
+                seg += "-m%d" % _mk
+        parts.append(seg)
+    if str(getattr(args, "verification_policy", "")) == "uniform":
+        # 4 digits, not 3: at 3 everything below p=0.005 collapsed to
+        # unif000, and the literature baselines go down to p=0.01.
+        parts.append("unif%04d" % int(round(
+            float(getattr(args, "uniform_verify_p", 0.1)) * 1000)))
+        if bool(getattr(args, "uniform_apply_trust_floor", False)):
+            parts.append("unif-tlow")
+    _q = float(getattr(args, "audit_floor_q", 0.0))
+    if _q > 0.0:
+        parts.append("q%03d" % int(round(_q * 100)))
+    _dm = str(getattr(args, "detector_mode", "bvd") or "bvd")
+    if _dm != "bvd":
+        # Oracle pins recall/fpr regardless of the knobs, so the tag must
+        # report what RAN, not what was asked for. Otherwise
+        # `--detector oracle --detector-recall 0.3` writes a directory
+        # named det-oracle-r030 describing a run that never happened.
+        if _dm == "oracle":
+            _r, _f = 1.0, 0.0
+        else:
+            _r = float(getattr(args, "synthetic_detector_recall", 1.0))
+            _f = float(getattr(args, "synthetic_detector_fpr", 0.0))
+        parts.append("det-%s-r%03d-f%03d" % (_dm, int(round(_r * 100)),
+                                             int(round(_f * 100))))
     # Both of these change what the run MEANS, so neither may share a
     # directory with a run that used the other value.
     _ai = str(getattr(args, "attack_intensities", "1.0") or "1.0")
@@ -367,6 +411,23 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
                             or "dense_gaussian"),
         detection_threshold=5.0,
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
+        detector_mode=str(getattr(args, "detector_mode", "bvd") or "bvd"),
+        audit_floor_q=float(getattr(args, "audit_floor_q", 0.0)),
+        robust_aggregator=str(getattr(args, "robust_aggregator", "") or ""),
+        trimmed_mean_ratio=float(getattr(args, "trimmed_mean_ratio", 0.2)),
+        byzantine_fraction_hint=float(getattr(args, "byzantine_fraction", 0.0)),
+        uniform_verify_p=float(getattr(args, "uniform_verify_p", 0.1)),
+        uniform_apply_trust_floor=bool(
+            getattr(args, "uniform_apply_trust_floor", False)),
+        krum_multi_k=int(getattr(args, "krum_multi_k", 1)),
+        # Same reason as the tag: store what will run, so the saved config
+        # and the directory name agree with the behaviour.
+        synthetic_detector_recall=(
+            1.0 if str(getattr(args, "detector_mode", "bvd")) == "oracle"
+            else float(getattr(args, "synthetic_detector_recall", 1.0))),
+        synthetic_detector_fpr=(
+            0.0 if str(getattr(args, "detector_mode", "bvd")) == "oracle"
+            else float(getattr(args, "synthetic_detector_fpr", 0.0))),
         detector_verdict_is_final=not bool(
             getattr(args, "allow_signal_to_override_detector", False)),
         clip_promoted_updates=True, promoted_clip_factor=2.0,
@@ -915,7 +976,7 @@ def main():
                              "all. Doing so does NOT lift the skip rate -- see "
                              "--s-max-appearances.")
     parser.add_argument("--verification-policy", default="tiered",
-                        choices=["tiered", "backoff"],
+                        choices=["tiered", "backoff", "uniform"],
                         dest="verification_policy",
                         help="How the scheduler decides who is verified. "
                              "'tiered' (default) is the three-tier scheme "
@@ -1044,6 +1105,61 @@ def main():
                              "0.7083), because attackers hold clean labels and "
                              "so score better on pretrain_loss_var. Use only "
                              "to reproduce runs made before the fix.")
+    parser.add_argument("--robust-aggregator", default="",
+                        dest="robust_aggregator",
+                        choices=("", "krum", "trimmed_mean"),
+                        help="P5 baseline aggregator replacing the "
+                             "trust-weighted path. Sees every update, "
+                             "verified or not, which is what these "
+                             "algorithms are. Empty (default) keeps TAVS.")
+    parser.add_argument("--trimmed-mean-ratio", type=float, default=0.2,
+                        dest="trimmed_mean_ratio",
+                        help="Fraction trimmed from EACH tail per coordinate.")
+    parser.add_argument("--uniform-verify-p", type=float, default=0.1,
+                        dest="uniform_verify_p",
+                        help="With --verification-policy uniform: the fixed "
+                             "verification probability. This is the "
+                             "matched-budget comparator every prior FL "
+                             "scheme uses.")
+    parser.add_argument("--uniform-apply-trust-floor", action="store_true",
+                        dest="uniform_apply_trust_floor",
+                        help="Give the fixed-rate baseline the same "
+                             "theta_low trust floor backoff has. OFF by "
+                             "default because the published comparators are "
+                             "pure fixed-rate; turn it ON for the paired "
+                             "comparison that isolates the decay curve, "
+                             "since without it a client the detector has "
+                             "punished escapes re-verification under the "
+                             "baseline but never under backoff.")
+    parser.add_argument("--krum-multi-k", type=int, default=1,
+                        dest="krum_multi_k",
+                        help="Average the k best-scoring updates "
+                             "(multi-Krum). 1 is single Krum, which is the "
+                             "WEAKER variant; most of the literature "
+                             "reports multi-Krum.")
+    parser.add_argument("--audit-floor-q", type=float, default=0.0,
+                        dest="audit_floor_q",
+                        help="Detector-independent audit floor: every client "
+                             "is verified with probability at least q, "
+                             "whatever its clean streak. Bounds exposure; "
+                             "does not identify anyone. 0.0 (default) is the "
+                             "current behaviour.")
+    parser.add_argument("--detector", default="bvd", dest="detector_mode",
+                        choices=("bvd", "synthetic", "oracle"),
+                        help="Detector used for the outlier verdict. 'bvd' is "
+                             "the real one. 'synthetic' and 'oracle' are "
+                             "EXPERIMENTAL CONTROLS that read ground truth so "
+                             "detector strength can be swept; they are not "
+                             "deployable and their runs are tagged det-*.")
+    parser.add_argument("--detector-recall", type=float, default=1.0,
+                        dest="synthetic_detector_recall",
+                        help="With --detector synthetic: probability an "
+                             "ATTACKING client is flagged (the d in the "
+                             "renewal analysis).")
+    parser.add_argument("--detector-fpr", type=float, default=0.0,
+                        dest="synthetic_detector_fpr",
+                        help="With --detector synthetic: probability a "
+                             "non-attacking client is flagged.")
     parser.add_argument("--alpha-sigma", type=float, default=0.9,
                         dest="alpha_sigma",
                         help="EMA factor for BVD's per-block variance "

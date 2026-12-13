@@ -151,6 +151,57 @@ class TavsScheduler:
         #           past check rather than the current run of them.
         backoff_key: str = "streak",
         backoff_k_scale: float = 20.0,
+        # DETECTOR-INDEPENDENT AUDIT FLOOR (thesis plan P4).
+        #
+        # p_min and k^-s are both functions of the clean streak, and the
+        # streak moves only when the detector fires. So a client the
+        # detector cannot see earns the same verification holiday as an
+        # honest one -- measured at z=1, attacker skip 47.5% against honest
+        # 47.4% over 316 and 3202 client-rounds. No value of s or p_min
+        # removes that, because both act through the same streak.
+        #
+        # q is a floor the detector cannot influence: every client is
+        # checked with probability at least q whatever its history. At
+        # q=0.1 that bounds exposure at ~10 appearance-rounds by
+        # construction.
+        #
+        # WHAT IT DOES NOT DO: it bounds exposure, it does not identify
+        # anyone. A stealthy attacker is still not distinguishable from an
+        # honest client; it simply cannot buy an unbounded holiday. Default
+        # 0.0 keeps every existing run byte-identical.
+        audit_floor_q: float = 0.0,
+        # FIXED-RATE BASELINE (thesis plan P5).
+        #
+        # verification_policy="uniform" verifies each client with this
+        # constant probability, ignoring trust and streak entirely. It is
+        # the comparator EVERY prior FL scheme is -- OPFL p in
+        # {0.01,0.05,0.10}, Nautilus 5%, VFL-TS 20%, Yang et al.'s static
+        # alpha -- and without it the cost axis of the frontier has nothing
+        # to beat.
+        #
+        # It exists as its own policy rather than as backoff_s=0 because
+        # the constructor rejects s=0 (the exponent must be in (0,1]), so
+        # the baseline the thesis prices against was previously unrunnable
+        # in its own code.
+        uniform_verify_p: float = 0.1,
+        # Should the fixed-rate baseline also apply the theta_low trust
+        # floor that backoff applies?
+        #
+        # Default False, because the published comparators (OPFL, Nautilus,
+        # VFL-TS, Yang et al.) are PURE fixed-rate with no trust input, and
+        # a baseline that quietly gains our trust machinery is not the
+        # baseline the literature describes.
+        #
+        # But the asymmetry is real and it flatters us. Measured on this
+        # scheduler, a client whose trust has collapsed to 0.0 with a
+        # 50-round clean streak is verified in 1.000 of rounds under
+        # backoff and 0.094 under uniform at p=0.10. A client the detector
+        # has already punished escapes re-verification ~90% of the time
+        # under the baseline and never under ours, which inflates our
+        # detection-delay advantage by a mechanism that is NOT the decay
+        # curve. Set this True for the paired comparison that isolates the
+        # curve, and report both.
+        uniform_apply_trust_floor: bool = False,
     ):
         # 1-to-1 Notation Mapping with Paper
         self.gamma_budget = gamma_budget  # \gamma_{budget}: Max unverified influence
@@ -199,9 +250,10 @@ class TavsScheduler:
                 f"{streak_score_cutoff!r}."
             )
         self.streak_score_cutoff = streak_score_cutoff
-        if verification_policy not in ("tiered", "backoff"):
+        if verification_policy not in ("tiered", "backoff", "uniform"):
             raise ValueError(
-                f"verification_policy must be 'tiered' or 'backoff', got "
+                f"verification_policy must be 'tiered', 'backoff' or "
+                f"'uniform', got "
                 f"{verification_policy!r}"
             )
         self.verification_policy = verification_policy
@@ -224,6 +276,16 @@ class TavsScheduler:
             )
         self.backoff_key = backoff_key
         self.backoff_k_scale = float(backoff_k_scale)
+        if not 0.0 <= audit_floor_q <= 1.0:
+            raise ValueError(
+                f"audit_floor_q must be in [0.0, 1.0], got {audit_floor_q}")
+        self.audit_floor_q = float(audit_floor_q)
+        if not 0.0 <= uniform_verify_p <= 1.0:
+            raise ValueError(
+                f"uniform_verify_p must be in [0.0, 1.0], got "
+                f"{uniform_verify_p}")
+        self.uniform_verify_p = float(uniform_verify_p)
+        self.uniform_apply_trust_floor = bool(uniform_apply_trust_floor)
         if (verification_policy == "backoff"
                 and (s_max_appearances != 4 or s_max_rounds != 10)):
             # The backoff path never calls is_stale, so these do nothing.
@@ -333,6 +395,8 @@ class TavsScheduler:
 
         if self.verification_policy == "backoff":
             return self._schedule_backoff(available_clients, round_num)
+        if self.verification_policy == "uniform":
+            return self._schedule_uniform(available_clients, round_num)
 
         # --- PHASE 1: SEGMENTATION & DECOY INJECTION (Section 4.2) ---
         for cid in available_clients:
@@ -419,7 +483,48 @@ class TavsScheduler:
             k = 1.0 + self.backoff_k_scale * max(0.0, t - self.theta_low) / span
         else:
             k = self.clean_streaks.get(client_id, 0) + 1
-        return max(self.backoff_p_min, float(k) ** (-self.backoff_s))
+        return max(self.audit_floor_q, self.backoff_p_min,
+                   float(k) ** (-self.backoff_s))
+
+    def _schedule_uniform(self, available_clients, round_num):
+        """Fixed-rate sampling: the comparator every prior FL scheme is.
+
+        Each client is verified with the SAME probability every round,
+        independent of trust, streak and history. The bootstrap gate is
+        kept, so a never-seen client is still checked once -- without it
+        this would not be a fair comparator but a strictly weaker policy,
+        and the difference would be read as the schedule's doing.
+
+        Verified clients are also returned as decoys, exactly as the
+        backoff path does, so the two policies are identical in what the
+        client is TOLD. Otherwise an evading adversary would face a
+        different threat model per arm.
+
+        THEY DO NOT DIFFER ONLY IN THE RATE, despite what an earlier
+        version of this docstring claimed. Backoff applies a theta_low
+        trust floor and this path does so only when
+        uniform_apply_trust_floor is set -- see that argument for the
+        measured size and direction of the bias.
+        """
+        V, P, D = set(), set(), set()
+        for cid in available_clients:
+            if self.bootstrap_verify_new_clients and cid not in self.last_verified_round:
+                V.add(cid)
+                continue
+            if (self.uniform_apply_trust_floor
+                    and self.get_effective_trust(cid, round_num) < self.theta_low):
+                V.add(cid)
+                continue
+            # audit_floor_q applies here too. Without it a P4 x P5 cell
+            # would write qNNN into the directory name for a run that
+            # behaved as q=0.
+            _p = max(self.audit_floor_q, self.uniform_verify_p)
+            if self._csprng_roll(cid, round_num) < _p:
+                V.add(cid)
+                D.add(cid)
+            else:
+                P.add(cid)
+        return V, P, D
 
     def _schedule_backoff(self, available_clients, round_num):
         """One rule instead of three tiers, a decoy roll and a weight budget.

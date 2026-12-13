@@ -372,6 +372,20 @@ class TavsEspConfig:
     backoff_p_min: float = 0.05
     backoff_key: str = "streak"
     backoff_k_scale: float = 20.0
+    # Detector-independent audit floor (P4): p(verify) >= q for every
+    # client whatever its streak. Bounds exposure; does not identify
+    # anyone. Default 0.0 leaves every existing run unchanged.
+    audit_floor_q: float = 0.0
+    # P5 baselines. "" keeps the trust-weighted path (default, unchanged).
+    robust_aggregator: str = ""
+    trimmed_mean_ratio: float = 0.2
+    # Krum's assumed attacker count f, as a fraction. The simulation knows
+    # the truth, so passing it makes Krum a GENEROUS baseline -- stronger
+    # than a real defender who must guess. Report it as such.
+    byzantine_fraction_hint: float = 0.0
+    uniform_verify_p: float = 0.1
+    uniform_apply_trust_floor: bool = False
+    krum_multi_k: int = 1
     # Oracle-only: config-ids ("honest_XX") of clients the pipeline KNOWS to
     # be clean (did not inject label noise). Pushed by the pipeline before
     # the simulation starts; empty means no oracle info is available and the
@@ -381,6 +395,31 @@ class TavsEspConfig:
     # it visually and syntactically obvious that scheduling code touching it
     # would be a type error.
     oracle_clean_client_config_ids: frozenset = frozenset()
+
+    # DETECTOR STRENGTH AS A CONTROLLED VARIABLE (thesis plan P3).
+    #
+    # The scheduler's cost/delay trade-off is a function of the detector's
+    # per-check detection probability d (docs/ANALYSIS.md P0.1). With only
+    # BVD we observe one value of d and cannot tell a scheduler result from
+    # a detector artefact -- the obvious examiner objection to the
+    # skip-rate-parity finding. These modes make d a dial.
+    #
+    #   "bvd"       the real detector. Default; every result on disk used it
+    #               and nothing below runs.
+    #   "synthetic" flags each verified client by a coin weighted on GROUND
+    #               TRUTH: an attacking client is flagged with probability
+    #               `synthetic_detector_recall`, a non-attacking one with
+    #               `synthetic_detector_fpr`. This is the only way to sweep d
+    #               while holding the schedule fixed.
+    #   "oracle"    synthetic with recall 1.0 and fpr 0.0.
+    #
+    # THESE ARE EXPERIMENTAL CONTROLS AND NOT DEPLOYABLE. They read whether
+    # a client actually attacked, which no real server knows. A run using
+    # them is tagged in its results directory and warns every round, so a
+    # synthetic-detector number can never be mistaken for a defence result.
+    detector_mode: str = "bvd"
+    synthetic_detector_recall: float = 1.0
+    synthetic_detector_fpr: float = 0.0
     # Opt-in diagnostic logging for the oracle noise-detection experiment.
     # When True, clients add per-(round, cid) signals to fit metrics and the
     # strategy dumps them into pipeline_results['oracle_signal_history'].
@@ -513,6 +552,10 @@ class TavsEspStrategy(Strategy):
             backoff_p_min=getattr(self.config, 'backoff_p_min', 0.05),
             backoff_key=getattr(self.config, 'backoff_key', 'streak'),
             backoff_k_scale=getattr(self.config, 'backoff_k_scale', 20.0),
+            audit_floor_q=getattr(self.config, 'audit_floor_q', 0.0),
+            uniform_verify_p=getattr(self.config, 'uniform_verify_p', 0.1),
+            uniform_apply_trust_floor=getattr(
+                self.config, 'uniform_apply_trust_floor', False),
         )
         
         self.projector = EphemeralStructuredProjection(
@@ -563,6 +606,31 @@ class TavsEspStrategy(Strategy):
             # attack. Counted separately so the two never get conflated.
             "evaded": 0,
         }
+
+        # DETECTION DELAY: rounds from a client's first EXECUTED attack to the
+        # first round the detector flags it.
+        #
+        # The schedule's whole trade-off is cost against this quantity
+        # (docs/ANALYSIS.md P0.1), and nothing measured it, so the delay axis
+        # of every claim was analytical only.
+        #
+        # Two clocks, because they answer different questions and conflating
+        # them overstates the defence badly:
+        #   communication rounds -- wall-clock exposure, what a deployment
+        #       cares about;
+        #   appearance-rounds -- rounds in which the client was sampled, the
+        #       unit the renewal analysis is written in. At 10-of-50
+        #       participation one appearance-round is about 5 communication
+        #       rounds, so quoting the analysis's number as if it were
+        #       wall-clock understates exposure roughly five-fold.
+        #
+        # CENSORING IS THE POINT, not an afterthought. An attacker never
+        # flagged has no delay, and averaging over only the detected ones is
+        # the classic survivorship bias: it would make a detector that
+        # catches 14% of attackers look better than one that catches all of
+        # them slowly. The censored count is reported alongside, and any
+        # consumer that ignores it is reading a biased mean.
+        self._detection_delay = {}
 
         # Centralised evaluation results, recorded per round by evaluate().
         #
@@ -1124,7 +1192,49 @@ class TavsEspStrategy(Strategy):
             if cid in all_updates:
                 projected_updates[cid] = self.projector.project_client_update(all_updates[cid], server_round)
         
-        if getattr(self.config, "enable_outlier_detection", True):
+        _det_mode = str(getattr(self.config, "detector_mode", "bvd") or "bvd")
+        if _det_mode not in ("bvd", "synthetic", "oracle"):
+            raise ValueError(
+                f"detector_mode must be 'bvd', 'synthetic' or 'oracle'; "
+                f"got {_det_mode!r}")
+        if _det_mode != "bvd" and getattr(
+                self.config, "enable_outlier_detection", True):
+            # Ground truth for THIS round: who actually executed an attack.
+            # Read from the clients' own fit metrics, which is where
+            # attack_executed already travels.
+            _attacked_now = {
+                str(_p.cid) for _p, _r in results
+                if (_r.metrics or {}).get("attack_executed")
+            }
+            inliers, outliers, behavior_scores = self.synthetic_detect(
+                V_ids, _attacked_now, server_round)
+            # RECALL CAN BE INERT, and silently so.
+            #
+            # Ground truth is "executed an attack this round". Under
+            # adaptive_evasion (default True) a verified non-decoy attacker
+            # stands down, so it is drawn against fpr, not recall -- and in
+            # the full_verify arm, which uses no decoys, recall is reached by
+            # NOBODY. The sweep would then compare arms at different
+            # effective d, which is the confound P3 exists to remove.
+            _attackers_here = {str(_p.cid) for _p, _r in results
+                               if (_r.metrics or {}).get("is_attacker")}
+            if _attackers_here and not (_attacked_now & set(map(str, V_ids))):
+                logger.warning(
+                    f"Round {server_round}: detector_mode={_det_mode!r} but "
+                    f"NO verified client executed an attack, so "
+                    f"--detector-recall did nothing this round and every "
+                    f"draw used the false-positive rate. If this persists, "
+                    f"run with --no-adaptive-evasion and "
+                    f"--byzantine-fraction > 0, or the swept d is not the d "
+                    f"the analysis means.")
+            logger.warning(
+                f"Round {server_round}: detector_mode={_det_mode!r} -- "
+                f"EXPERIMENTAL CONTROL using ground truth (recall="
+                f"{getattr(self.config, 'synthetic_detector_recall', 1.0)}, "
+                f"fpr={getattr(self.config, 'synthetic_detector_fpr', 0.0)}). "
+                f"BVD did not run. These results measure the SCHEDULER under "
+                f"a chosen detector strength and are NOT a defence result.")
+        elif getattr(self.config, "enable_outlier_detection", True):
             inliers, outliers, behavior_scores = self.detector.detect_outliers(
                 projected_updates, V_ids)
         else:
@@ -1143,6 +1253,24 @@ class TavsEspStrategy(Strategy):
         # report one. Clients that reported a score but weren't verified in
         # this round are ignored -- trust only updates on verification.
         trust_signal = getattr(self.config, "trust_signal", "bvd")
+        # A synthetic/oracle detector IS the signal; nothing may overwrite it.
+        #
+        # Without this the branches below replace the synthetic 1.0 for every
+        # non-flagged verified client with a client-reported statistic, and
+        # the streak then also resets through `behavior_score <= cutoff`
+        # (algo1_tavs_scheduler:489) at a rate that has nothing to do with
+        # the detection probability we set. d would stop meaning what
+        # docs/ANALYSIS.md says it means, which is the whole point of P3 --
+        # and with trust_signal=pretrain_loss_var, the value the thesis runs
+        # use, that second path is live for every clean client.
+        if str(getattr(self.config, "detector_mode", "bvd") or "bvd") != "bvd":
+            if trust_signal not in ("bvd", None, ""):
+                logger.warning(
+                    f"Round {server_round}: trust_signal={trust_signal!r} is "
+                    f"IGNORED because detector_mode is not 'bvd'. The "
+                    f"synthetic detector's own verdict drives trust, so the "
+                    f"schedule is driven by exactly one mechanism.")
+            trust_signal = "bvd"
         # Snapshot BVD's own output BEFORE any trust_signal branch overwrites
         # `behavior_scores`. Oracle logging later needs the pristine BVD score
         # per client -- without this snapshot the "compare both signals on one
@@ -1317,6 +1445,34 @@ class TavsEspStrategy(Strategy):
                 ae["unarmed_reasons"][_r] = ae["unarmed_reasons"].get(_r, 0) + 1
             _t = str(_m.get("attack_type", "unknown"))
             ae["attack_types"][_t] = ae["attack_types"].get(_t, 0) + 1
+
+            # Detection-delay clocks for this client.
+            #
+            # Keyed on the SUBMITTING client id so it can be joined to the
+            # detector's own verdict below; _res.metrics is the only place
+            # attack_executed is visible, so the first-attack round has to be
+            # recorded here rather than from the outlier set.
+            _cid = str(_proxy.cid)
+            _d = self._detection_delay.get(_cid)
+            if _d is None:
+                _d = self._detection_delay[_cid] = {
+                    "first_attack_round": None,
+                    "first_flag_round": None,
+                    "appearances_since_first_attack": 0,
+                    "attacked_rounds": 0,
+                    "flagged": False,
+                    "last_round_observed": None,
+                }
+            _d["last_round_observed"] = server_round
+            if _m.get("attack_executed"):
+                _d["attacked_rounds"] += 1
+                if _d["first_attack_round"] is None:
+                    _d["first_attack_round"] = server_round
+            # Counts THIS round too, so a client flagged on the same round it
+            # first attacks has a delay of 1 appearance-round, not 0: it did
+            # get one unverified-or-verified shot at the model.
+            if _d["first_attack_round"] is not None and not _d["flagged"]:
+                _d["appearances_since_first_attack"] += 1
         _ae = self._attack_execution
         if _ae["attacker_client_rounds"] and not _ae["executed"]:
             logger.warning(
@@ -1325,6 +1481,16 @@ class TavsEspStrategy(Strategy):
                 f"(reasons: {_ae['unarmed_reasons']}). This run is "
                 f"behaviourally a NO-ATTACK run; do not read its results as "
                 f"evidence that a defence worked.")
+
+        # Stop the delay clocks for anyone the detector flagged this round.
+        # Placed before update_trust so the flag that resets the streak and
+        # the flag that stops the clock are provably the same event.
+        for _cid in outliers:
+            _d = self._detection_delay.get(str(_cid))
+            if _d is not None and _d["first_attack_round"] is not None \
+                    and not _d["flagged"]:
+                _d["flagged"] = True
+                _d["first_flag_round"] = server_round
 
         for cid in V_ids:
             self.scheduler.update_trust(cid, behavior_score=behavior_scores.get(cid, 0.0),
@@ -1484,17 +1650,65 @@ class TavsEspStrategy(Strategy):
             }
         clip_stats: Dict[str, object] = {}
         cosine_stats: Dict[str, object] = {}
-        aggregated_blocks = UnifiedBayesianAggregator.aggregate(
-            verified_updates, verified_weights,
-            promoted_updates, promoted_weights,
-            clip_promoted=getattr(self.config, "clip_promoted_updates", True),
-            clip_factor=getattr(self.config, "promoted_clip_factor", 1.0),
-            clip_stats_out=clip_stats,
-            cosine_filter=getattr(self.config, "cosine_filter_promoted", True),
-            cosine_min=getattr(self.config, "promoted_cosine_min", 0.0),
-            previous_global=self._previous_global,
-            cosine_stats_out=cosine_stats,
-        )
+        # ROBUST-AGGREGATOR BASELINES (P5). When selected, Krum or
+        # trimmed-mean replaces the whole trust-weighted path and sees
+        # EVERY client's update -- verified and promoted alike -- because
+        # that is what those algorithms are: they defend without knowing
+        # who was checked. Scheduling still runs, so the verification cost
+        # is still measured and the arms stay comparable on the cost axis.
+        _agg_name = str(getattr(self.config, "robust_aggregator", "") or "")
+        if _agg_name:
+            from .robust_baselines import ROBUST_AGGREGATORS
+            if _agg_name not in ROBUST_AGGREGATORS:
+                raise ValueError(
+                    f"robust_aggregator must be one of "
+                    f"{sorted(ROBUST_AGGREGATORS)} or empty; got {_agg_name!r}")
+            _all = dict(verified_updates)
+            _all.update(promoted_updates)
+            if _agg_name == "krum":
+                _f = int(round(float(getattr(self.config,
+                                             "byzantine_fraction_hint", 0.0))
+                               * max(1, len(_all))))
+                _res = ROBUST_AGGREGATORS[_agg_name](
+                    _all, num_byzantine=_f,
+                    multi_k=int(getattr(self.config, "krum_multi_k", 1)))
+            else:
+                _res = ROBUST_AGGREGATORS[_agg_name](
+                    _all, trim_ratio=float(getattr(
+                        self.config, "trimmed_mean_ratio", 0.2)))
+            if _res is None:
+                # The verifications for this round WERE paid for, and the
+                # early return below skips round_analytics/scheduling_history,
+                # so they would vanish from total_verified -- the cost-axis
+                # numerator. That understates the baseline's cost exactly
+                # where it failed. Record the cost before returning.
+                self._unaccounted_verifications = getattr(
+                    self, "_unaccounted_verifications", 0) + len(V_ids)
+                logger.warning(
+                    f"Round {server_round}: {_agg_name} could not run on "
+                    f"{len(_all)} updates and returned nothing; this round "
+                    f"is SKIPPED rather than silently averaged. "
+                    f"{len(V_ids)} verification(s) were still paid for and "
+                    f"are recorded in _unaccounted_verifications (running "
+                    f"total {self._unaccounted_verifications}); add them "
+                    f"to any cost figure for this arm.")
+                return None, {}
+            logger.info(f"Round {server_round}: aggregated with {_agg_name} "
+                        f"over {len(_all)} updates (trust weighting bypassed)")
+            aggregated_blocks = _res
+            clip_stats, cosine_stats = {}, {}
+        else:
+            aggregated_blocks = UnifiedBayesianAggregator.aggregate(
+                verified_updates, verified_weights,
+                promoted_updates, promoted_weights,
+                clip_promoted=getattr(self.config, "clip_promoted_updates", True),
+                clip_factor=getattr(self.config, "promoted_clip_factor", 1.0),
+                clip_stats_out=clip_stats,
+                cosine_filter=getattr(self.config, "cosine_filter_promoted", True),
+                cosine_min=getattr(self.config, "promoted_cosine_min", 0.0),
+                previous_global=self._previous_global,
+                cosine_stats_out=cosine_stats,
+            )
         if cosine_stats.get("num_rejected"):
             logger.info(
                 f"Round {server_round} Cosine gate: rejected "
@@ -1754,6 +1968,161 @@ class TavsEspStrategy(Strategy):
             "metrics": metrics,
         })
         return result
+
+    def synthetic_detect(self, v_ids, attacked_now, server_round):
+        r"""Flag verified clients by a coin weighted on ground truth.
+
+        Returns (inliers, outliers, behavior_scores), the same contract as
+        BVD's detect_outliers, so the caller is unchanged.
+
+        `attacked_now` is the set of client ids that EXECUTED an attack this
+        round. Membership, not "is configured as an attacker": a client that
+        stood down under adaptive evasion submitted an honest update, and a
+        detector that flagged it would be scoring a hit on an attack that
+        never happened.
+
+        Draws are CSPRNG-derived from (master_key, round, cid), the same
+        construction the scheduler's roll uses, so a run is reproducible and
+        two clients in the same round are independent. A plain RNG would make
+        the result depend on client iteration order.
+
+        behavior_scores are 0.0 for flagged and 1.0 otherwise, which is the
+        clean two-valued analogue of BVD's continuous score. It matters
+        because the streak also resets on `behavior_score <= cutoff`
+        (algo1_tavs_scheduler:489): with these values the two reset paths
+        coincide, so the synthetic detector drives the schedule through
+        exactly one mechanism and d means what the analysis says it means.
+        """
+        import hashlib
+        if str(getattr(self.config, "detector_mode", "bvd")) == "oracle":
+            # Oracle is synthetic pinned at perfect, whatever the knobs say,
+            # so "--detector oracle --detector-recall 0.3" cannot quietly
+            # produce something that is not an oracle.
+            recall, fpr = 1.0, 0.0
+        else:
+            recall = float(getattr(self.config, "synthetic_detector_recall", 1.0))
+            fpr = float(getattr(self.config, "synthetic_detector_fpr", 0.0))
+        if not (0.0 <= recall <= 1.0 and 0.0 <= fpr <= 1.0):
+            raise ValueError(
+                f"synthetic detector recall/fpr must be in [0,1]; got "
+                f"recall={recall}, fpr={fpr}")
+        key = getattr(self.config, "master_key", b"default_key")
+        if isinstance(key, str):
+            key = key.encode()
+        outliers = set()
+        for cid in sorted(v_ids):          # sorted: order-independent draws
+            seed = hashlib.sha256(
+                b"syndet|" + key + b"|" + str(server_round).encode()
+                + b"|" + str(cid).encode()).digest()
+            # 8 bytes -> uniform in [0,1)
+            u = int.from_bytes(seed[:8], "big") / float(1 << 64)
+            p = recall if cid in attacked_now else fpr
+            if u < p:
+                outliers.add(cid)
+        inliers = set(v_ids) - outliers
+        return inliers, outliers, {cid: (0.0 if cid in outliers else 1.0)
+                                   for cid in v_ids}
+
+    def detection_delay_summary(self):
+        r"""Aggregate the per-client delay clocks, censoring made explicit.
+
+        Returns per-client rows plus summary statistics over the clients that
+        executed at least one attack. Two delay axes per client:
+
+          delay_comm_rounds  -- first_flag_round - first_attack_round, the
+              wall-clock exposure;
+          delay_appearances  -- rounds in which the client was sampled over
+              the same span, the unit docs/ANALYSIS.md's renewal formula is
+              written in.
+
+        A client that attacked and was never flagged is CENSORED: it has no
+        delay and is excluded from the means, but counted in `censored` and
+        `censoring_rate`. Means over detected-only are survivorship-biased --
+        a detector that catches 14% of attackers quickly would otherwise
+        score better than one that catches 100% slowly -- so
+        `mean_*_detected_only` is named to make that impossible to misread,
+        and consumers are expected to quote the censoring rate beside it.
+
+        CENSORED EXPOSURE IS KEPT, not discarded. Every row carries
+        `exposure_appearances` and `last_round_observed` whether or not it
+        was flagged, so "first attacked in the final round" is
+        distinguishable from "attacked unflagged for seven rounds". Without
+        that the censoring rate is uninterpretable, and the only unbiased
+        estimators at high censoring -- Kaplan-Meier, or an
+        exposure-weighted hazard `detected / total_exposure` -- cannot be
+        computed at all. Measured censoring on a real 10-round run was 78%,
+        so this is the normal case, not an edge case.
+
+        `median_*` is the LOWER median (delays {1, 9} give 1), matching the
+        convention in algo3_bvd_aggregation.
+
+        WHAT THE CLOCK IS NOT. It starts at the first EXECUTED attack, while
+        the renewal analysis in docs/ANALYSIS.md starts at a streak level.
+        With `adaptive_evasion=True` an attacker stands down whenever it is
+        told "verified", so its verified appearances BEFORE its first
+        poisoning -- exactly the ones where the detector had a chance -- sit
+        outside this window. The measured delay is therefore systematically
+        <= the analytical E_j, and the two must not be compared as if they
+        were the same quantity.
+        """
+        rows, d_comm, d_app = {}, [], []
+        attacked = censored = 0
+        censored_exposure = 0
+        total_exposure = 0
+        for cid, s in self._detection_delay.items():
+            if s["first_attack_round"] is None:
+                continue                      # never attacked: not at risk
+            attacked += 1
+            row = {
+                "first_attack_round": s["first_attack_round"],
+                "first_flag_round": s["first_flag_round"],
+                "attacked_rounds": s["attacked_rounds"],
+                "flagged": bool(s["flagged"]),
+                "delay_comm_rounds": None,
+                "delay_appearances": None,
+                # Always present, flagged or not: appearances observed since
+                # the first attack, and the last round this client was seen.
+                # These are what make a censored row usable.
+                "exposure_appearances": s["appearances_since_first_attack"],
+                "last_round_observed": s["last_round_observed"],
+            }
+            total_exposure += s["appearances_since_first_attack"]
+            if s["flagged"]:
+                row["delay_comm_rounds"] = (
+                    s["first_flag_round"] - s["first_attack_round"])
+                row["delay_appearances"] = s["appearances_since_first_attack"]
+                d_comm.append(row["delay_comm_rounds"])
+                d_app.append(row["delay_appearances"])
+            else:
+                censored += 1
+                censored_exposure += s["appearances_since_first_attack"]
+            rows[cid] = row
+
+        def _mean(xs):
+            return (sum(xs) / len(xs)) if xs else None
+
+        return {
+            "per_client": rows,
+            "attackers_at_risk": attacked,
+            "detected": attacked - censored,
+            "censored": censored,
+            "censoring_rate": (censored / attacked) if attacked else None,
+            # Exposure kept so censored rows are usable: total appearance-
+            # rounds at risk, and the share of them spent undetected. The
+            # exposure-weighted hazard below is the unbiased alternative to
+            # the survivorship-biased detected-only means.
+            "total_exposure_appearances": total_exposure,
+            "censored_exposure_appearances": censored_exposure,
+            "hazard_per_appearance": (
+                (attacked - censored) / total_exposure
+                if total_exposure else None),
+            "mean_delay_comm_rounds_detected_only": _mean(d_comm),
+            "mean_delay_appearances_detected_only": _mean(d_app),
+            # Horizon-free and robust to the censoring above in the usual
+            # case where fewer than half are censored.
+            "median_delay_appearances_detected_only": (
+                sorted(d_app)[(len(d_app) - 1) // 2] if d_app else None),
+        }
 
     def export_complete_state(self):
         # `cid_to_client_config_id` bridges Flower's opaque proxy.cid (used as
