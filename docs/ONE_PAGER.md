@@ -79,12 +79,30 @@ floor makes cost linear once it binds.) So the honest summary is that with
 a realistic detector backoff **neither saves much cost nor matches a fixed
 rate on worst-case delay**.
 
-**Result 3 — where backoff wins, precisely.** It is **2.7× better** against
-an adversary that defects immediately, with crossover at **~80
-appearance-rounds** (using the fixed-rate arm as the code implements it,
-bootstrap gate included on both sides). So the mechanism is defensible only
-under a **prior over attack-start time** concentrated in roughly the first
-16% of the horizon. That prior is a required part of any claim.
+**Result 3 — the answer is a game, and it depends on two things we must
+state.** Defect time is swept as a free axis, and every cell is bracketed
+between **independent misses** (each check a fresh coin) and **fully
+correlated misses** (a deterministic detector either can see this attacker
+or never can). The truth is in between. At the realistic setting
+`p_min = 0.05`, `fpr = 0.107`, `d = 0.211`, `T = 500`, `s = 1.0`:
+
+| defect at | 0 | 10 | 25 | 50 | 200 | 500 |
+|---|---|---|---|---|---|---|
+| ratio band | **0.14–0.65** | 0.55–1.06 | 0.83–1.33 | 1.10–1.59 | 1.79–2.21 | **2.07–2.43** |
+
+* **Worst case (attacker picks the worst moment): backoff loses, 2.07–2.43×.**
+  The minimax never favours backoff at any `s` tested, and the loss grows
+  with `s` — at `s = 0.5` it is only 1.34–1.52, so **gentler decay is safer**.
+* **Under a prior on when attacks start, the answer flips.** Expected ratio:
+  immediate defection **0.14–0.65** (backoff clearly wins); geometric with
+  mean 50 appearances **0.54–1.05** (a wash to a win); uniform over the
+  horizon **1.13–1.59** (loses).
+* **Crossover is t ≈ 10–25 appearance-rounds**, far earlier than the ~80 I
+  reported before adding false positives.
+
+So the defensible claim is conditional and must name both assumptions:
+*backoff beats a fixed rate only against adversaries that defect within the
+first few percent of the horizon, and never in the worst case.*
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector

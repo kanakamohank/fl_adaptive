@@ -237,3 +237,103 @@ def report_corrected():
 if __name__ == "__main__":
     main()
     report_corrected()
+
+
+# ---------------------------------------------------------------------
+# Review items 3 and 4: the correlated-misses band, and defect time as a
+# free axis reported as a minimax AND under named priors.
+# ---------------------------------------------------------------------
+def delay_correlated(streak, s, p_min, q=0.0):
+    r"""Delay under FULLY correlated misses, conditional on detectability.
+
+    The independent model assumes each check is a fresh coin. A
+    deterministic detector facing a fixed attack strategy is the opposite:
+    if it cannot see this attacker it never can. The right caricature is
+    that the client is detectable with probability d once and for all.
+
+    Conditional on being detectable, the FIRST check catches it, so the
+    delay is 1/p(streak) and does not depend on d at all. Conditional on
+    being undetectable the delay is infinite under every policy, so the
+    comparison is only meaningful conditional on detection -- and the d
+    terms cancel from the ratio.
+
+    The truth lies between this and delay_backoff(); report the band.
+    """
+    return 1.0 / p_backoff(streak, s, p_min, q)
+
+
+def streak_at(s, p_min, t, fpr, q=0.0):
+    """Expected clean streak after t honest appearance-rounds."""
+    if t <= 0:
+        return 0
+    if fpr <= 0.0:
+        return int(round(honest_cost(s, p_min, t, q)))
+    return int(round(honest_phase(s, p_min, t, fpr, q, trials=4000)[1]))
+
+
+def sweep_defect_time(s=1.0, p_min=0.05, fpr=0.107, d=0.211, T=500,
+                      grid=(0, 5, 10, 25, 50, 100, 200, 350, 500)):
+    r"""Ratio vs a matched-cost fixed rate, as a function of defect time.
+
+    Cost is what an HONEST client costs over the whole horizon T -- that is
+    what the defender pays, and it does not depend on when the attacker
+    chooses to defect. The attacker then picks t. So this is a game: the
+    defender picks s, the attacker picks t.
+    """
+    if fpr > 0.0:
+        cost, _ = honest_phase(s, p_min, T, fpr)
+    else:
+        cost = honest_cost(s, p_min, T)
+    p = match_fixed_rate(cost, T)
+    rows = []
+    for t in grid:
+        j = streak_at(s, p_min, t, fpr)
+        ind = delay_backoff(j, s, p_min, d) / (1.0 / (p * d))
+        cor = delay_correlated(j, s, p_min) / (1.0 / p)
+        rows.append((t, j, ind, cor))
+    return cost, p, rows
+
+
+def report_band_and_sweep():
+    print("\n" + "=" * 78)
+    print("REVIEW ITEM 3+4: correlated-misses BAND, defect time as a free axis")
+    print("=" * 78)
+    print("Cost is the honest client's cost over the whole horizon, so it does")
+    print("not depend on when the attacker defects. The attacker then picks t.")
+
+    for fpr in (0.0, 0.107):
+        for s in (0.5, 1.0):
+            cost, p, rows = sweep_defect_time(s=s, fpr=fpr)
+            print(f"\n  s={s}  p_min=0.05  fpr={fpr}  d=0.211  T=500"
+                  f"   | honest cost {cost:.2f} -> matched fixed p={p:.4f}")
+            print("    defect t  streak |  ratio (independent)  ratio (correlated)"
+                  "  |  BAND")
+            for t, j, ind, cor in rows:
+                lo, hi = min(ind, cor), max(ind, cor)
+                mark = "backoff wins" if hi < 1.0 else (
+                    "backoff loses" if lo > 1.0 else "straddles 1.0")
+                print("    %8d  %6d |  %18.2f  %18.2f  |  %.2f-%.2f  %s"
+                      % (t, j, ind, cor, lo, hi, mark))
+
+            # minimax: the attacker picks the worst t for the defender
+            worst_ind = max(r[2] for r in rows)
+            worst_cor = max(r[3] for r in rows)
+            print("    MINIMAX (attacker picks worst t): independent %.2f,"
+                  "  correlated %.2f" % (worst_ind, worst_cor))
+
+            # expectation under named priors over defect time
+            import math
+            for name, w in (
+                ("immediate (t=0)", lambda t: 1.0 if t == 0 else 0.0),
+                ("uniform over [0,T]", lambda t: 1.0),
+                ("geometric, mean 50", lambda t: math.exp(-t / 50.0)),
+                ("geometric, mean 200", lambda t: math.exp(-t / 200.0)),
+            ):
+                ws = [w(r[0]) for r in rows]
+                tot = sum(ws)
+                if tot <= 0:
+                    continue
+                ei = sum(wi * r[2] for wi, r in zip(ws, rows)) / tot
+                ec = sum(wi * r[3] for wi, r in zip(ws, rows)) / tot
+                print("    E[ratio | %-20s] independent %.2f,  correlated %.2f"
+                      % (name, ei, ec))
