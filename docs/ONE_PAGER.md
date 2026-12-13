@@ -44,10 +44,14 @@ right in scaling; the residue is the factor (1+s) ≤ 2.
 
 **Three qualifications, each of which cuts the loss:**
 
-* **With the configured floor the loss largely disappears.** At `p_min =
-  0.05` (what the system actually runs; an earlier version of this table
-  used 0) the ratio at s=1.0 falls from 2.22 to **1.38** at T=500 and from
-  2.13 to **1.09** at T=2000 — effectively a tie at long horizons.
+* **With the configured floor, and a perfect detector, the loss nearly
+  disappears.** At `p_min = 0.05` (what the system runs; an earlier table
+  used 0) the ratio at s=1.0 falls from 2.22 to **1.38** at T=500 and
+  2.13 to **1.09** at T=2000. **But that assumes zero false positives.**
+  Put the measured 10.7% honest flag rate into the same chain — honest
+  streaks reset when the detector misfires — and the ratio goes back up to
+  **2.43** (T=500) and **2.18** (T=2000), because the attacker now arrives
+  at its defection with a streak of **14**, not 34.
 * **Correlated misses cut it further.** A deterministic detector against a
   fixed strategy misses the same client repeatedly. In the fully-correlated
   limit the ratio is **(1+s) for every `d`** (1.99 at d = 0.9, 0.5, 0.211
@@ -57,6 +61,23 @@ right in scaling; the residue is the factor (1+s) ≤ 2.
   max(q, p_min, (j+1)^(−s))` becomes a fixed rate when `p_min = p` with
   large `s`. So this is not mechanism A losing to mechanism B; it is that
   **the family's optimum against a late defector sits at its boundary**.
+
+**Result 2b — with a realistic detector the cost saving also goes.** The
+economic case for backing off is that cost grows as `T^(1/(1+s))` rather
+than `T`. That law assumes the detector never misfires. Fitted growth
+exponents over T = 250…2000 at `p_min = 0.05`:
+
+| s | fpr = 0 | fpr = 0.107 (measured) | law predicts |
+|---|---|---|---|
+| 0.5 | 0.670 | **0.974** | 0.667 |
+| 1.0 | 0.772 | **0.890** | 0.500 |
+
+At the measured false-positive rate the cost is **near-linear in T** — the
+sublinear saving, which is the whole reason to back off, is largely gone.
+(Even at fpr = 0 the s=1 exponent is 0.772 rather than 0.500, because the
+floor makes cost linear once it binds.) So the honest summary is that with
+a realistic detector backoff **neither saves much cost nor matches a fixed
+rate on worst-case delay**.
 
 **Result 3 — where backoff wins, precisely.** It is **2.7× better** against
 an adversary that defects immediately, with crossover at **~80
@@ -87,10 +108,8 @@ number is read before `executed > 0`.
 
 **Limits.** Results 2 and 3 are analytical and vary (s, T, d) at a single
 defect time with `q = 0`; defect time is not yet a swept axis, and no
-empirical run supports them. The cost law `T^(1/(1+s))` assumes a
-zero-false-positive detector: with the measured 10.7% FPR resetting honest
-streaks, cost rises from 31.12 to 67.14 at s=1, T=500 and approaches linear
-in T, so that law needs re-deriving. Experiments are 40 rounds (~8 appearances/client) — too short to
+empirical run supports them. The cost law is now measured with the
+false-positive term (Result 2b) rather than assumed. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
 computed from the real schedule, and the empirical frontier is pending at
 500+ rounds. `p_min` never binds at this horizon. Skip-parity needs ground

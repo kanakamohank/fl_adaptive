@@ -154,5 +154,86 @@ def main():
               % (t, streak, dl_b, dl_f, dl_b / dl_f))
 
 
+
+
+# ---------------------------------------------------------------------
+# Corrections required by review: the configured floor, and the honest
+# false-positive rate that resets clean streaks.
+# ---------------------------------------------------------------------
+def honest_phase(s, p_min, T, fpr, q=0.0, trials=20000, seed=0):
+    r"""Simulate T appearance-rounds of an honest (or not-yet-defecting) client.
+
+    Returns (mean checks paid, mean streak at the end).
+
+    WHY THIS IS NOT THE CLOSED FORM. honest_cost() advances the streak on
+    every check. The real scheduler resets it whenever the detector fires
+    (algo1_tavs_scheduler.py:489), and the detector fires on honest clients
+    at the measured false-positive rate of 0.107. With resets the chain has
+    no simple inversion, so it is simulated -- still driving the real
+    backoff_probability, never a reimplementation of it.
+
+    The attacker in the on-off model is honest during this phase, so it
+    suffers the same false positives. That matters: it arrives at its
+    defection with a SHORTER streak than the no-FP model assumes, which is
+    the opposite of the "long streak earned on purpose" story.
+    """
+    import random
+    rnd = random.Random(seed)
+    tot_c = tot_j = 0
+    for _ in range(trials):
+        j = c = 0
+        for _t in range(T):
+            if rnd.random() < p_backoff(j, s, p_min, q):
+                c += 1
+                j = 0 if rnd.random() < fpr else j + 1
+        tot_c += c
+        tot_j += j
+    return tot_c / trials, tot_j / trials
+
+
+def report_corrected():
+    print("\n" + "=" * 78)
+    print("CORRECTED GRID: configured p_min, and the honest false-positive rate")
+    print("fpr = 0.107 is the measured honest flag rate (344/3202, v2 arm)")
+    print("=" * 78)
+    d = 0.211
+    for T in (500, 2000):
+        print(f"\n  T = {T} appearance-rounds, d = {d}")
+        print("    s   p_min    fpr |   cost  streak  delay |  fixed p  delay | ratio")
+        for s in (0.5, 1.0):
+            for p_min in (0.0, 0.05):
+                for fpr in (0.0, 0.107):
+                    if fpr == 0.0:
+                        c = honest_cost(s, p_min, T)
+                        j = int(round(c))
+                    else:
+                        c, jf = honest_phase(s, p_min, T, fpr)
+                        j = int(round(jf))
+                    dl = delay_backoff(j, s, p_min, d)
+                    p = match_fixed_rate(c, T)
+                    dl_f = 1.0 / (p * d)
+                    print("  %.2f    %.2f  %.3f | %6.2f  %6d %6.2f |  %7.4f %6.2f | %5.2f"
+                          % (s, p_min, fpr, c, j, dl, p, dl_f, dl / dl_f))
+
+    print("\n" + "=" * 78)
+    print("DOES THE COST LAW T^(1/(1+s)) SURVIVE A NON-ZERO FALSE-POSITIVE RATE?")
+    print("=" * 78)
+    print("    s    fpr      T=250    T=500   T=1000   T=2000 | growth exponent")
+    import math
+    for s in (0.5, 1.0):
+        for fpr in (0.0, 0.107):
+            cs = []
+            for T in (250, 500, 1000, 2000):
+                if fpr == 0.0:
+                    cs.append(honest_cost(s, 0.05, T))
+                else:
+                    cs.append(honest_phase(s, 0.05, T, fpr, trials=4000)[0])
+            # fitted exponent from the endpoints
+            expo = math.log(cs[-1] / cs[0]) / math.log(2000 / 250)
+            print("  %.2f  %.3f   %8.2f %8.2f %8.2f %8.2f |  %.3f  (no-FP law: %.3f)"
+                  % (s, fpr, *cs, expo, 1.0 / (1.0 + s)))
+
+
 if __name__ == "__main__":
     main()
+    report_corrected()
