@@ -25,7 +25,7 @@ continuous sampling plans, which already price relaxation against outgoing
 defect rate. **None of them tests whether it beats checking at a fixed
 rate.** That is the question here.
 
-**Result 1 — an exact cost/delay analysis (derived, validated).** Because
+**Result 1 — a cost/delay analysis, exact for a false-positive-free detector (derived, validated).** Because
 the streak advances only on a check, the chain solves in closed form:
 
 &nbsp;&nbsp;&nbsp;&nbsp;`E[appearance-rounds to detection] = Σᵢ (1−d)ⁱ · min(1/p_min, (j+i+1)^s)`
@@ -42,7 +42,7 @@ schedule, the ratio converges to exactly **(1+s)**: at T=20,000, d=0.5 it is
 reviewer's prediction that the products tie at `T/d` with `s` cancelling was
 right in scaling; the residue is the factor (1+s) ≤ 2.
 
-**Three qualifications, each of which cuts the loss:**
+**Three qualifications — two cut the loss, one deepens it:**
 
 * **With the configured floor, and a perfect detector, the loss nearly
   disappears.** At `p_min = 0.05` (what the system runs; an earlier table
@@ -97,12 +97,17 @@ or never can). The truth is in between. At the realistic setting
   immediate defection **0.14–0.65** (backoff clearly wins); geometric with
   mean 50 appearances **0.54–1.05** (a wash to a win); uniform over the
   horizon **1.13–1.59** (loses).
-* **Crossover is t ≈ 10–25 appearance-rounds**, far earlier than the ~80 I
-  reported before adding false positives.
+* **Crossover is bracketed at t ≈ 8–50 appearance-rounds** — the bands
+  straddle 1 from defect-at-10 (0.55–1.06) through defect-at-50
+  (1.10–1.59), so the table does not support a tighter bracket than that.
+  Far earlier than the ~80 I reported before adding false positives.
 
 So the defensible claim is conditional and must name both assumptions:
 *backoff beats a fixed rate only against adversaries that defect within the
-first few percent of the horizon, and never in the worst case.*
+first ~10% of the horizon, and never in the worst case.* (The geometric
+prior with mean 50 still scores a wash-to-win because its mass near `t = 0`,
+where the ratio is 0.14–0.65, dominates the expectation — not because the
+ratio at `t = 50` is favourable; it is 1.10–1.59.)
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector
@@ -115,29 +120,75 @@ follows from Result 1 and is reported as a corollary, not a finding.
 
 **Supporting negative result.** Stealth here is a *detector design* limit,
 not an information-theoretic one: under a χ² benchmark for an unknown attack
-direction, detection needs Δ ≳ (2d)^(1/4) ≈ 38 at d = 1.1M, and we measure
-Δ ≈ 157. The signal is present; the detector discards it by compressing each
-client to one scalar. (Estimate is coarse — many `τ` are exactly zero at this
-dimension — but survives the threshold by a wide margin.)
+direction, detection needs Δ ≳ (2·D)^(1/4) ≈ 38 at model dimension **D = 1.1M**
+(written `D`, not `d`, which is reserved above for the per-check detection
+probability), and we measure Δ ≈ 157. The signal is present; the detector
+discards it by compressing each client to one scalar. (The estimate is
+coarse — many `τ` are exactly zero at this dimension — so the margin over
+the threshold is directional, not a measured quantity.)
 
 **Validity.** An earlier attacker arm executed zero attacks while appearing
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Limits.** Results 2 and 3 are analytical, and no empirical run supports
-them yet. Defect time *is* now a swept axis and the answer is reported at
+**Result 4 — the first empirical run, and it contradicts the cost law
+(measured).** Three 500-round cells, 50 clients / 10 per round, so 100
+appearance-rounds per client; ALiE at z=1, 20% Byzantine, `p_min = 0.05`,
+one seed each (`results/long500`, analysed by
+`experiments/analyse_long500.py`).
+
+| s | checks skipped | model predicts skipped | measured/model cost |
+|---|---|---|---|
+| 0.25 | 9.1% | 52.8% | 1.93× |
+| 0.5 | 16.1% | 72.2% | 3.02× |
+| 1.0 | **23.2%** | **86.4%** | **5.63×** |
+
+* **Backoff saves a fraction of what the analysis promises.** At `s = 1` it
+  skips 23.2% of checks (3840 of 5000 client-rounds verified) where the
+  reset-free model says 86.4%.
+* **The saving does not grow with the horizon.** Per-100-round verification
+  rate at `s = 1` runs 0.60 → 0.88 → 0.83 → 0.77 → 0.76: it gets *worse*
+  before it improves. Because the series is not monotone, a log-log fit does
+  not yield an interpretable cost exponent, and the sublinear law is simply
+  not visible at this horizon. **The `T^(1/(1+s))` saving is not observed.**
+* **Detection is bimodal, not a per-check coin.** Pooled over the three
+  cells, 22 of 30 attacker-instances were flagged and **8 were never flagged
+  in 500 rounds**; of the 22 flagged, **14 went within 5
+  appearance-rounds** and the rest spread to 95 (`s = 1`: 1, 1, 1, 2, 25,
+  37, 92). So per-attacker detection sits near 1
+  or near 0 — the **fully-correlated** end of the Result 3 band, where the
+  ratio is exactly `(1+s)` and the `d`-dependence vanishes. A single `d` of
+  0.211 does not describe this detector.
+* *Measured, not inferred:* the cost numbers. *Inferred:* the cause of the
+  non-monotone rate. Detector firings fall (56 → 13 outliers per 100 rounds)
+  while cost rises, so the streak is being reset by something other than the
+  detector — most plausibly the trust-score cutoff. **Not yet ruled out:**
+  the verification-budget cap and trust-tier promotion. One seed per cell,
+  so none of this carries an interval yet.
+
+**Limits.** Results 2 and 3 are analytical; Result 4 is the first
+empirical test of them and it does **not** support the cost law, at one
+seed per cell. Defect time *is* now a swept axis and the answer is reported at
 its worst case, not at one pinned time; the cost law is measured with the
 false-positive term (Result 2b) rather than assumed; `q = 0` throughout.
 The remaining gap is empirical, not analytical. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
-computed from the real schedule, and the empirical frontier is pending at
-500+ rounds. `p_min` never binds at this horizon. Skip-parity needs ground
+computed from the real schedule, and the 500-round frontier now exists
+(Result 4) but at one seed per cell and with no matched-cost fixed-rate arm
+yet, so the delay half of the comparison is still unmeasured. `p_min` never binds in the 40-round runs (max verifications
+per client 17, floor active only from streak 19 at `s = 1`); it does bind in
+the analytical sweep over T = 250…2000, which is why the `s = 1` exponent is
+0.772 rather than the law's 0.500. Skip-parity needs ground
 truth, so it is an evaluation metric. Setting is cross-silo.
 
 **What this contributes.** A mechanism in current use across at least six FL
-papers is **priced** for the first time: at matched cost it costs a bounded
-factor ≤ (1+s) in worst-case detection delay against a late defector, ties
-at long horizons once its own floor is active, and wins only against early
-defection. The analysis that prices it is the same analysis proposed to
+papers is **priced** against a cost-matched fixed rate, which none of the
+six reports: with a false-positive-free detector it costs a bounded factor
+**≤ (1+s)** in worst-case detection delay against a late defector, and at
+the measured false-positive rate `fpr = 0.107` that bound **breaks** — the
+worst case is **2.07–2.43× at s = 1**, above (1+s) = 2. It wins only against
+early defection. The more interesting half of the result is the second
+clause: false positives, not the decay exponent, are what decide whether
+backing off is affordable. The analysis that prices it is the same analysis proposed to
 justify it. This is a constant factor, not a refutation — it bounds the
 mechanism rather than killing it.
