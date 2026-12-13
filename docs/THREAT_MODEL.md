@@ -100,13 +100,16 @@ cost axis belongs to A.
 | strategy | defects | backoff vs fixed rate |
 |---|---|---|
 | **naive** | every round from the start | backoff wins — 3.3× lower delay at matched cost |
-| **on-off / strategic** | behaves honestly for `T`, then defects | **backoff loses, 1.25×–2.87× worse** |
+| **on-off / strategic** | behaves honestly for `T`, then defects | **backoff loses; worst case 2.07–2.43× at `s`=1, 1.34–1.52× at `s`=0.5** |
 | **evasive** | stands down whenever told it is being verified | defeated by decoys: 69.6% of verified attacker-rounds were hidden checks |
 
 The on-off adversary is the textbook one, and it is where the mechanism
 fails. Any claim for backoff must therefore carry an explicit **prior over
-attack-start time**; measured crossover is ~50 appearance-rounds, so the
-prior must put most mass before roughly 10% of the horizon.
+attack-start time**. The crossover, computed at `p_min = 0.05` with the
+measured `fpr = 0.107`, is bracketed at **t ≈ 8–50 appearance-rounds** (the
+ratio bands straddle 1 from defect-at-10 to defect-at-50), so the prior must
+put most of its mass inside roughly the first 10% of the horizon. This is
+derived from the real schedule, not measured from a run.
 
 ## 5. What happens on detection
 
