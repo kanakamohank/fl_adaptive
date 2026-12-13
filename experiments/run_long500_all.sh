@@ -1,0 +1,145 @@
+#!/bin/bash
+# The whole 500-round campaign in one command, for an overnight run.
+#
+#   nohup bash experiments/run_long500_all.sh > long500.log 2>&1 &
+#   tail -f long500.log
+#
+# HOW LONG IT REALLY TAKES. Measured from the three cells already on disk
+# (their own total_time_seconds): 68.0 minutes per cell, 8.1 s/round. The full
+# matrix below is 15 remaining cells, so about 17 HOURS -- more than one night.
+# This script therefore works through a priority queue under a time budget and
+# stops cleanly when the budget will not fit another cell. Re-run it the next
+# night and it carries on: every cell passes --skip-completed, so finished
+# cells are skipped, never repeated.
+#
+#   HOURS=10 bash experiments/run_long500_all.sh     # default budget: 10 h
+#   HOURS=24 bash experiments/run_long500_all.sh     # run the lot
+#
+# PRIORITY ORDER is by what the thesis needs first, not by tidiness. s=1.0 is
+# where the predicted effect is largest, so its paired comparison comes first;
+# a night that only gets through stage 1 and 2 still yields a complete,
+# publishable comparison at one s.
+#
+#   1. backoff s=1.0 seeds 2,3        -> intervals for the headline cell
+#   2. uniform  matched to s=1.0, seeds 1,2,3  -> the paired comparator
+#   3. backoff s=0.5  seeds 2,3
+#   4. uniform  matched to s=0.5,  seeds 1,2,3
+#   5. backoff s=0.25 seeds 2,3
+#   6. uniform  matched to s=0.25, seeds 1,2,3
+#
+# The uniform stages run AFTER their backoff stage on purpose: the fixed rate
+# must equal the cost the backoff cells actually spent, and that is read from
+# the finished runs, never typed in.
+set -u
+cd "$(dirname "$0")/.."
+export PYTHONPATH="$PWD"
+
+HOURS="${HOURS:-10}"
+MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
+# awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
+# (HOURS=0.01 is how the budget-exhausted path is tested).
+DEADLINE=$(awk -v h="$HOURS" -v now="$(date +%s)" 'BEGIN{printf "%d", now + h*3600}')
+LOG="results/long500/campaign.log"
+mkdir -p results/long500
+
+say () { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$LOG"; }
+
+pick_python () {
+  local c
+  for c in "${PY:-}" ./venv/bin/python3 ./.venv/bin/python3 ./env/bin/python3 python3; do
+    [ -n "$c" ] || continue
+    command -v "$c" >/dev/null 2>&1 || [ -x "$c" ] || continue
+    if "$c" -c "import torch" >/dev/null 2>&1; then echo "$c"; return 0; fi
+  done
+  return 1
+}
+if ! PY="$(pick_python)"; then
+  echo "ERROR: no python3 here can import torch, so nothing was run." >&2
+  echo "  Activate your env (e.g. source .venv/bin/activate) and re-run," >&2
+  echo "  or: PY=.venv/bin/python3 bash experiments/run_long500_all.sh" >&2
+  exit 1
+fi
+[ -f data/cifar10n/CIFAR-10_human.pt ] || {
+  echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
+
+say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
+"$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
+
+# Does the budget have room for another cell? Checked before each cell rather
+# than mid-run: a cell killed part-way writes nothing and is wasted entirely.
+have_time () {
+  local need=$(( MIN_PER_CELL * 60 ))
+  local left=$(( DEADLINE - $(date +%s) ))
+  if [ "$left" -lt "$need" ]; then
+    say "STOPPING: $(( left / 60 )) min left, a cell needs ~$MIN_PER_CELL min."
+    say "Re-run this script to continue; finished cells are skipped."
+    return 1
+  fi
+  return 0
+}
+
+common () {
+  echo "--arms tavs_skip --num-clients 50 --clients-per-round 10 --rounds 500 \
+--data-split dirichlet --data-alpha 1.0 --label-noise-type cifar10n \
+--cifar10n-label-set worst --cifar10n-path data/cifar10n/CIFAR-10_human.pt \
+--noisy-client-fraction 0.4 --label-noise-rate 1.0 --local-epochs 5 \
+--model-type cifar_cnn --trust-signal pretrain_loss_var \
+--pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
+--trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
+--attack-intensities 1.0 --no-adaptive-evasion --log-oracle-signals \
+--results-dir results/long500 --skip-completed"
+}
+
+# One seed at a time, so the budget check happens per cell and an interrupted
+# night loses at most one cell rather than a whole multi-seed invocation.
+run_cell () {   # $1 = description, $2 = seed, $3... = policy flags
+  local desc="$1" seed="$2"; shift 2
+  have_time || return 1
+  say "RUN $desc seed=$seed"
+  local t0=$(date +%s)
+  # shellcheck disable=SC2046,SC2086
+  "$PY" experiments/pilot_skip_comparison.py --seeds "$seed" $(common) "$@" \
+    >> "$LOG" 2>&1
+  local rc=$?
+  say "DONE $desc seed=$seed exit=$rc  $(( ( $(date +%s) - t0 ) / 60 )) min"
+  [ "$rc" -eq 0 ] || say "  WARNING: that cell failed; continuing with the rest."
+  return 0
+}
+
+backoff_stage () {   # $1 = s, $2... = seeds
+  local s="$1"; shift
+  for seed in "$@"; do
+    run_cell "backoff s=$s" "$seed" \
+      --verification-policy backoff --backoff-s "$s" --backoff-p-min 0.05 \
+      || return 1
+  done
+}
+
+uniform_stage () {   # $1 = s to match, $2... = seeds
+  local s="$1"; shift
+  local p
+  p=$("$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+      | awk -v s="$s" '$1 == s {print $2}')
+  if [ -z "${p:-}" ]; then
+    say "SKIP uniform matched to s=$s: no backoff results to match against yet."
+    return 0
+  fi
+  say "uniform arm matched to backoff s=$s at p=$p (read from the runs)"
+  for seed in "$@"; do
+    run_cell "uniform p=$p (matches s=$s)" "$seed" \
+      --verification-policy uniform --uniform-verify-p "$p" || return 1
+  done
+}
+
+backoff_stage 1.0  2 3        && \
+uniform_stage 1.0  1 2 3      && \
+backoff_stage 0.5  2 3        && \
+uniform_stage 0.5  1 2 3      && \
+backoff_stage 0.25 2 3        && \
+uniform_stage 0.25 1 2 3
+
+say "----- campaign stopped or complete; gate and analysis follow -----"
+"$PY" -I experiments/long500_gate.py 2>&1 | tee -a "$LOG" | tail -8
+say "----- analysis -----"
+"$PY" -I experiments/analyse_long500.py 2>&1 | tee -a "$LOG" | tail -45
+say "full log: $LOG"

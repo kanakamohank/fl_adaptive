@@ -96,6 +96,33 @@ def main() -> int:
         return 2
 
     cells = [describe(p) for p in paths]
+
+    # Machine-readable mode for run_long500_uniform.sh: one "<s> <rate>" line
+    # per BACKOFF cell, so the fixed-rate arm can be matched to the cost each
+    # cell really spent. Averaging across cells with different s would match
+    # no cell correctly, so the rates are kept separate and printed per s.
+    if "--rates" in sys.argv:
+        # One rate per s, averaged over that s's seeds. Averaging ACROSS
+        # seeds of the same s is right -- they are replicates of one
+        # configuration. Averaging across different s would not be, so the
+        # values stay separate by s. The spread over seeds goes to stderr so
+        # a wide one is visible rather than hidden behind the mean.
+        by_s: dict[float, list[float]] = {}
+        for c in cells:
+            if c["verification_policy"] != "backoff":
+                continue
+            s, r = c["backoff_s"], c["verification_rate"]
+            if s is None or r is None:
+                continue
+            by_s.setdefault(s, []).append(r)
+        for s in sorted(by_s):
+            rs = by_s[s]
+            print(f"{s} {sum(rs) / len(rs):.4f}")
+            print(f"# s={s}: {len(rs)} seed(s), rates"
+                  f" {', '.join(f'{r:.4f}' for r in sorted(rs))}"
+                  f"  spread {max(rs) - min(rs):.4f}", file=sys.stderr)
+        return 0 if by_s else 2
+
     for c in cells:
         print(json.dumps(c, indent=2, default=str))
 

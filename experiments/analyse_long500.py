@@ -111,6 +111,12 @@ def main() -> int:
               f"   ratio measured/model {measured / predicted:.2f}x")
         print(f"    fitted exponent      {b:.3f}  (law predicts"
               f" {1 / (1 + s):.3f}; 1.000 = no saving at all), n={n} rounds")
+        if b > 1.0:
+            print("      ^ ABOVE 1.0, which no cost law can produce: cumulative"
+                  "\n        verifications cannot outgrow the rounds that"
+                  " generate them. The\n        per-bucket series below is"
+                  " not monotone, so a log-log fit has\n        nothing to"
+                  " fit. DO NOT read this as a cost exponent.")
 
     print("\n  Within-run trend (same configuration throughout, so this is the")
     print("  comparison with no cross-config confound):")

@@ -20,9 +20,12 @@
 #
 # Usage:  bash experiments/run_long500.sh            # all three backoff cells
 #         bash experiments/run_long500.sh 0.5        # one cell only
+#         bash experiments/run_long500.sh 1.0 2,3    # extra seeds for intervals
+#         SEEDS=1,2,3 bash experiments/run_long500.sh  # all cells, 3 seeds
 set -u
 cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD"
+SEEDS="${SEEDS:-1}"   # default seed set; override per call or via the env
 
 # Pick an interpreter that can actually import torch. A bare `python3` is
 # often the system Python with no torch, which fails one second into a cell
@@ -69,11 +72,11 @@ if not mps and not torch.cuda.is_available():
     print("  NOTE: CPU only. A 500-round cell will take considerably longer.")
 MSG
 
-cell () {   # $1 = backoff s, $2... = extra flags
-  local S="$1"; shift
-  echo "=== s=$S $* start $(date -u +%H:%M:%S) ==="
+cell () {   # $1 = backoff s, $2 = comma-separated seeds
+  local S="$1"; local SD="${2:-$SEEDS}"
+  echo "=== s=$S seeds=$SD start $(date -u +%H:%M:%S) ==="
   "$PY" experiments/pilot_skip_comparison.py \
-    --arms tavs_skip --seeds 1 \
+    --arms tavs_skip --seeds "$SD" \
     --num-clients 50 --clients-per-round 10 --rounds 500 \
     --data-split dirichlet --data-alpha 1.0 \
     --label-noise-type cifar10n --cifar10n-label-set worst \
@@ -84,15 +87,15 @@ cell () {   # $1 = backoff s, $2... = extra flags
     --alpha-trust 0.7 --trust-weighted-aggregation \
     --verification-policy backoff --backoff-s "$S" --backoff-p-min 0.05 \
     --byzantine-fraction 0.2 --attack-types alie --attack-intensities 1.0 \
-    --no-adaptive-evasion --log-oracle-signals "$@" \
+    --no-adaptive-evasion --log-oracle-signals \
     --results-dir results/long500 --skip-completed
   local rc=$?
-  echo "=== s=$S exit=$rc $(date -u +%H:%M:%S) ==="
+  echo "=== s=$S seeds=$SD exit=$rc $(date -u +%H:%M:%S) ==="
   return $rc
 }
 
 if [ "$#" -ge 1 ]; then
-  cell "$1"
+  cell "$1" "${2:-$SEEDS}"
 else
   # Run s=1.0 first: it is also the gate. If it comes back with zero attacks
   # executed, or with every detection delay censored, stop and say so rather
