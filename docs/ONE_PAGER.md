@@ -33,29 +33,37 @@ the streak advances only on a check, the chain solves in closed form:
 while honest cost grows as `T^(1/(1+s))` — `O(T)` at `s=0`, `O(√T)` at
 `s=1`. Validated against Monte Carlo of the same chain (49.59 vs 49.60).
 
-**Result 2 — the mechanism does not work, and this is the thesis.** Against
-an **on-off adversary**, compared with a fixed rate **matched on cost**,
-backoff **loses in all 48 cells tested** (`s ∈ {0.25…1.0}` × `T ∈ {100, 500,
-2000}` × `d ∈ {0.142…0.9}`). At `d = 0.211`, `T = 500`:
+**Result 2 — the mechanism is priced, not refuted.** Against an **on-off
+adversary** (honest for `T` appearances, then defects), compared with a
+fixed rate **matched on cost**, backoff is worse on worst-case delay — but
+by a **bounded constant**, not unboundedly. Measured against the real
+schedule, the ratio converges to exactly **(1+s)**: at T=20,000, d=0.5 it is
+1.250 / 1.500 / 1.754 / 2.015 for s = 0.25 / 0.5 / 0.75 / 1.0. So the
+reviewer's prediction that the products tie at `T/d` with `s` cancelling was
+right in scaling; the residue is the factor (1+s) ≤ 2.
 
-| s | backoff cost | backoff delay | matched p | fixed delay | ratio |
-|---|---|---|---|---|---|
-| 0.25 | 172.05 | 17.28 | 0.3441 | 13.77 | **1.25** |
-| 1.00 | 31.12 | 169.38 | 0.0622 | 76.13 | **2.22** |
+**Three qualifications, each of which cuts the loss:**
 
-The penalty **grows monotonically with `s`** and **grows as `d` falls**,
-reaching **2.87×** at `d = 0.142`. A detector-independent audit floor does
-not rescue it: for the same worst-case delay cap it costs strictly more than
-a fixed rate (at `q=0.05`, 34.50 vs 25.00 checks). The cause is in our own
-exact formula — the streak keeps growing while checks miss — so the analysis
-that was meant to justify the mechanism is what refutes it.
+* **With the configured floor the loss largely disappears.** At `p_min =
+  0.05` (what the system actually runs; an earlier version of this table
+  used 0) the ratio at s=1.0 falls from 2.22 to **1.38** at T=500 and from
+  2.13 to **1.09** at T=2000 — effectively a tie at long horizons.
+* **Correlated misses cut it further.** A deterministic detector against a
+  fixed strategy misses the same client repeatedly. In the fully-correlated
+  limit the ratio is **(1+s) for every `d`** (1.99 at d = 0.9, 0.5, 0.211
+  and 0.142 alike), so the "penalty grows as `d` falls" pattern is an
+  artifact of assuming independent misses, and is withdrawn.
+* **The fixed rate is a member of the same family.** `p(verify) =
+  max(q, p_min, (j+1)^(−s))` becomes a fixed rate when `p_min = p` with
+  large `s`. So this is not mechanism A losing to mechanism B; it is that
+  **the family's optimum against a late defector sits at its boundary**.
 
-**Result 3 — where it reverses, precisely.** Backoff is **3.3× better**
-against an adversary that defects immediately, with crossover at **~50
-appearance-rounds** (ratio 0.30 at t=0, 0.92 at t=50, 2.22 at t=500). So the
-mechanism is defensible only under a **prior over attack-start time** with
-most mass in the first ~10% of the horizon. That prior is a required part of
-any claim, not an afterthought.
+**Result 3 — where backoff wins, precisely.** It is **2.7× better** against
+an adversary that defects immediately, with crossover at **~80
+appearance-rounds** (using the fixed-rate arm as the code implements it,
+bootstrap gate included on both sides). So the mechanism is defensible only
+under a **prior over attack-start time** concentrated in roughly the first
+16% of the horizon. That prior is a required part of any claim.
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector
@@ -77,13 +85,21 @@ dimension — but survives the threshold by a wide margin.)
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Limits.** Experiments are 40 rounds (~8 appearances/client) — too short to
+**Limits.** Results 2 and 3 are analytical and vary (s, T, d) at a single
+defect time with `q = 0`; defect time is not yet a swept axis, and no
+empirical run supports them. The cost law `T^(1/(1+s))` assumes a
+zero-false-positive detector: with the measured 10.7% FPR resetting honest
+streaks, cost rises from 31.12 to 67.14 at s=1, T=500 and approaches linear
+in T, so that law needs re-deriving. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
 computed from the real schedule, and the empirical frontier is pending at
 500+ rounds. `p_min` never binds at this horizon. Skip-parity needs ground
 truth, so it is an evaluation metric. Setting is cross-silo.
 
 **What this contributes.** A mechanism in current use across at least six FL
-papers is shown not to do what it is assumed to do, with the exact condition
-under which it does — and the analysis refuting it is the same analysis
-proposed to justify it.
+papers is **priced** for the first time: at matched cost it costs a bounded
+factor ≤ (1+s) in worst-case detection delay against a late defector, ties
+at long horizons once its own floor is active, and wins only against early
+defection. The analysis that prices it is the same analysis proposed to
+justify it. This is a constant factor, not a refutation — it bounds the
+mechanism rather than killing it.

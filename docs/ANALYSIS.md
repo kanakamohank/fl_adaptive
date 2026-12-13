@@ -130,7 +130,12 @@ has power
 power  =  Phi( Delta(z) − z_(1−alpha) ),    Delta(z) = z · || sigma / tau ||₂
 ```
 
-and **no test beats it**. If `Delta` were small, that would be a
+and no test beats it **for a KNOWN alternative direction**. That is the
+wrong benchmark here: the attack direction is not known to the detector, so
+the right comparison is a chi-squared-type test needing
+`Delta >= (2d)^(1/4) ~ 38` at d = 1.1M. Our measured `Delta ~ 157` clears
+that too, so the conclusion survives -- but it must be argued that way, not
+via Neyman-Pearson. If `Delta` were small, that would be a
 detector-independent ceiling, and BVD's 14.2% recall would stop being a
 weakness and become a law.
 

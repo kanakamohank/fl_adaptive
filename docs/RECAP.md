@@ -334,7 +334,38 @@ it. That is a limitation to state, not to hide.
 
 ---
 
-## 5a. THE CENTRAL RESULT IS NEGATIVE: backoff loses to a fixed rate
+## 5a. Backoff is PRICED, not refuted (corrected 2026-12-13)
+
+> **CORRECTION.** The first version of this section claimed backoff "loses
+> in all 48 cells" by up to 2.87x. That headline was an artifact of three
+> choices that all pushed the same way: `p_min` forced to 0 (the system
+> runs 0.05), misses assumed independent, and defect time pinned to the
+> cost-matching horizon. Corrected, measured against the real schedule:
+>
+> * the loss factor converges to exactly **(1+s)** -- at T=20,000, d=0.5:
+>   1.250 / 1.500 / 1.754 / 2.015 for s = 0.25 / 0.5 / 0.75 / 1.0. The
+>   reviewer's "products tie at T/d with s cancelling" was right in
+>   scaling; the residue is a bounded constant <= 2.
+> * **at the configured `p_min = 0.05` the loss largely disappears**: at
+>   s=1.0 the ratio falls 2.22 -> **1.38** (T=500) and 2.13 -> **1.09**
+>   (T=2000), effectively a tie.
+> * under **fully correlated misses** -- the right caricature of a
+>   deterministic detector against a fixed strategy -- the ratio is (1+s)
+>   for every d (1.99 at d = 0.9, 0.5, 0.211 and 0.142 alike), so the
+>   "penalty grows as d falls" pattern is an independence artifact and is
+>   **withdrawn**.
+> * the fixed rate is a **member of the same family** (`p_min = p` with
+>   large `s`), so this is not one mechanism beating another; it is that
+>   the family's optimum against a late defector sits at its boundary.
+> * the "3.3x better against immediate defection" is **2.7x** once the
+>   fixed-rate arm keeps the bootstrap gate the code gives it, and the
+>   crossover is **t ~ 80**, not ~50.
+>
+> The honest statement is that the mechanism costs a bounded factor and is
+> hereby priced -- not that it is refuted. The tables below are retained
+> for the record and are all at `p_min = 0`.
+
+## 5a-old (retained, p_min = 0 throughout): backoff vs a fixed rate
 
 **Measured 2026-12-13** with `experiments/invariant_test.py`, which takes
 its probabilities from the real `TavsScheduler.backoff_probability` and its
