@@ -124,10 +124,11 @@ dimension — but survives the threshold by a wide margin.)
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Limits.** Results 2 and 3 are analytical and vary (s, T, d) at a single
-defect time with `q = 0`; defect time is not yet a swept axis, and no
-empirical run supports them. The cost law is now measured with the
-false-positive term (Result 2b) rather than assumed. Experiments are 40 rounds (~8 appearances/client) — too short to
+**Limits.** Results 2 and 3 are analytical, and no empirical run supports
+them yet. Defect time *is* now a swept axis and the answer is reported at
+its worst case, not at one pinned time; the cost law is measured with the
+false-positive term (Result 2b) rather than assumed; `q = 0` throughout.
+The remaining gap is empirical, not analytical. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
 computed from the real schedule, and the empirical frontier is pending at
 500+ rounds. `p_min` never binds at this horizon. Skip-parity needs ground
