@@ -131,51 +131,75 @@ the threshold is directional, not a measured quantity.)
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Result 4 — the first empirical run, and it contradicts the cost law
-(measured).** Three 500-round cells, 50 clients / 10 per round, so 100
-appearance-rounds per client; ALiE at z=1, 20% Byzantine, `p_min = 0.05`,
-one seed each (`results/long500`, analysed by
-`experiments/analyse_long500.py`).
+**Result 4 — the empirical frontier: the cost law fails, the delay claim is
+undecided (measured).** 11 cells at 500 rounds, 50 clients / 10 per round, so
+100 appearance-rounds per client; ALiE at z=1, 20% Byzantine, `p_min = 0.05`
+(`results/long500`, analysed by `experiments/analyse_long500.py`).
 
-| s | checks skipped | model predicts skipped | measured/model cost |
+**4a. Backoff saves a fraction of what the analysis promises.** Three seeds
+at `s` ∈ {0.5, 1.0}, one at `s` = 0.25:
+
+| s | checks skipped (measured) | model predicts | cost vs model |
 |---|---|---|---|
 | 0.25 | 9.1% | 52.8% | 1.93× |
-| 0.5 | 16.1% | 72.2% | 3.02× |
-| 1.0 | **23.2%** | **86.4%** | **5.63×** |
+| 0.5 | 15.5% [14.9, 16.1] | 72.2% | 3.04× |
+| 1.0 | **24.1% [23.2, 24.7]** | **86.4%** | **5.56×** |
 
-* **Backoff saves a fraction of what the analysis promises.** At `s = 1` it
-  skips 23.2% of checks (3840 of 5000 client-rounds verified) where the
-  reset-free model says 86.4%.
-* **The saving does not grow with the horizon.** Per-100-round verification
-  rate at `s = 1` runs 0.60 → 0.88 → 0.83 → 0.77 → 0.76: it gets *worse*
-  before it improves. Because the series is not monotone, a log-log fit does
-  not yield an interpretable cost exponent, and the sublinear law is simply
-  not visible at this horizon. **The `T^(1/(1+s))` saving is not observed.**
-* **Detection is bimodal, not a per-check coin.** Pooled over the three
-  cells, 22 of 30 attacker-instances were flagged and **8 were never flagged
-  in 500 rounds**; of the 22 flagged, **14 went within 5
-  appearance-rounds** and the rest spread to 95 (`s = 1`: 1, 1, 1, 2, 25,
-  37, 92). So per-attacker detection sits near 1
-  or near 0 — the **fully-correlated** end of the Result 3 band, where the
-  ratio is exactly `(1+s)` and the `d`-dependence vanishes. A single `d` of
-  0.211 does not describe this detector.
-* *Measured, not inferred:* the cost numbers. *Inferred:* the cause of the
-  non-monotone rate. Detector firings fall (56 → 13 outliers per 100 rounds)
-  while cost rises, so the streak is being reset by something other than the
-  detector — most plausibly the trust-score cutoff. **Not yet ruled out:**
-  the verification-budget cap and trust-tier promotion. One seed per cell,
-  so none of this carries an interval yet.
+The saving also fails to grow with the horizon: the per-100-round
+verification rate at `s` = 1 runs 0.59 → 0.85 → 0.84 → 0.77 → 0.75, which is
+not monotone, so no cost exponent can be fitted to it. **The `T^(1/(1+s))`
+saving is not observed at any `s`.** Seed spread is ≤ 1.5 pp, so this is the
+firm half of the result.
 
-**Limits.** Results 2 and 3 are analytical; Result 4 is the first
-empirical test of them and it does **not** support the cost law, at one
-seed per cell. Defect time *is* now a swept axis and the answer is reported at
+**4b. At matched cost, the detection comparison is a coin-flip at this
+sample size.** Backoff `s` = 1.0 against a fixed rate set to the cost backoff
+actually spent — 0.7591 vs 0.7587, matched to **0.1%** — over the same three
+seeds:
+
+| | backoff | fixed rate |
+|---|---|---|
+| attackers ever caught | 21/30 | 25/30 |
+| flag rate per appearance at risk | 0.0171 | 0.0263 |
+| never caught | **9** | **5** |
+| late accuracy | 0.5015 | 0.5009 |
+
+Pooled, backoff detects at **0.65×** the fixed rate's rate — but the per-seed
+ratios are **0.57×, 1.77×, 0.22×**: backoff is worse in only **2 of 3 seeds**.
+Sign test p = 0.25; the pooled two-proportion test on 21/30 vs 25/30 gives
+z = 1.22, p = 0.22, and that ignores clustering by seed so it *overstates*
+certainty. **The direction matches the theory and nothing more; n = 3 cannot
+carry this claim.** Median delay among caught attackers (2.0 backoff vs 3.0
+fixed) favours backoff, but that is the censoring artefact: backoff leaves
+9 attackers uncaught to the fixed rate's 5, so its caught set is enriched
+with easy catches. Accuracy is indistinguishable (+0.0006).
+
+* *Measured:* 4a in full, and 4b's counts and costs. *Not established:* that
+  backoff detects worse at matched cost — suggestive at 2 of 3 seeds, not
+  significant. *Inferred:* the cause of the non-monotone cost. Detector
+  firings fall (56 → 13 outliers per 100 rounds) while cost rises, so the
+  streak is being reset by something other than the detector, most plausibly
+  the trust-score cutoff. **Not ruled out:** the verification-budget cap and
+  trust-tier promotion.
+* **Detection is bimodal, not a per-check coin.** Across the backoff cells,
+  of 70 attacker-instances 51 were caught and **19 never caught in 500
+  rounds**; most catches land within 5 appearance-rounds. Per-attacker
+  detection therefore sits near 1 or near 0 — the **fully-correlated** end of
+  the Result 3 band, where the ratio is exactly `(1+s)` and the
+  `d`-dependence vanishes. A single `d` of 0.211 does not describe this
+  detector.
+
+**Limits.** Results 2 and 3 are analytical. Result 4 tests them:
+the cost law is refuted at three seeds, and the delay claim is **undecided**
+— the measured direction agrees but n = 3 gives p = 0.22. `s` = 0.25 has one
+seed and no matched arm; `s` = 0.5 has one matched seed. Defect time *is* now a swept axis and the answer is reported at
 its worst case, not at one pinned time; the cost law is measured with the
 false-positive term (Result 2b) rather than assumed; `q = 0` throughout.
 The remaining gap is empirical, not analytical. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
-computed from the real schedule, and the 500-round frontier now exists
-(Result 4) but at one seed per cell and with no matched-cost fixed-rate arm
-yet, so the delay half of the comparison is still unmeasured. `p_min` never binds in the 40-round runs (max verifications
+computed from the real schedule, and the 500-round frontier now exists with a
+cost-matched fixed-rate arm at `s` = 1.0 (Result 4), but at three seeds the
+detection difference is not significant; separating the arms needs more
+seeds, not more rounds. `p_min` never binds in the 40-round runs (max verifications
 per client 17, floor active only from streak 19 at `s = 1`); it does bind in
 the analytical sweep over T = 250…2000, which is why the `s = 1` exponent is
 0.772 rather than the law's 0.500. Skip-parity needs ground

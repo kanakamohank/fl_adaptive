@@ -143,7 +143,14 @@ def main() -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}")
 
     rate = newest["verification_rate"]
-    if rate is not None:
+    if newest["verification_policy"] != "backoff":
+        # A uniform cell's own rate is not a target to match -- it IS the
+        # matched arm. Printing it here would invite matching a fixed rate
+        # to a fixed rate.
+        print(f"\n(newest cell is policy '{newest['verification_policy']}',"
+              " so no matched-cost rate is printed; run with --rates for the"
+              " backoff cells' rates.)")
+    elif rate is not None:
         print(f"\nMatched-cost baseline: --uniform-verify-p {rate:.4f}"
               f"  ({newest['verified_client_rounds']}"
               f"/{newest['decided_client_rounds']} client-rounds verified)")
