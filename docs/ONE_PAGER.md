@@ -131,67 +131,75 @@ the threshold is directional, not a measured quantity.)
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Result 4 — the empirical frontier: the cost law fails, the delay claim is
-undecided (measured).** 11 cells at 500 rounds, 50 clients / 10 per round, so
-100 appearance-rounds per client; ALiE at z=1, 20% Byzantine, `p_min = 0.05`
-(`results/long500`, analysed by `experiments/analyse_long500.py`).
+**Result 4 — the empirical frontier, after two corrections (measured).**
+11 cells at 500 rounds, 50 clients / 10 per round, 100 appearance-rounds per
+client; ALiE z=1, 20% Byzantine, `p_min = 0.05` (`results/long500`,
+`experiments/analyse_long500.py`).
 
-**4a. Backoff saves a fraction of what the analysis promises.** Three seeds
-at `s` ∈ {0.5, 1.0}, one at `s` = 0.25:
+**4a. Cost: the backoff rule decays, but the system it sits in does not.**
+An earlier version of this section compared the whole arm's verification
+rate to the model and reported 5.56× at `s`=1. That statistic is **mechanism
+-independent** — applied to the fixed-rate arm, which contains no backoff at
+all, it returns 5.58×. It measures only the gap between a realised rate and a
+no-reset model. The quantity the backoff rule actually governs is the
+**roll-conditional** rate, `P(verify | the client reached the roll)`:
 
-| s | checks skipped (measured) | model predicts | cost vs model |
+| s | roll-conditional rate | model (no resets) | vs the law |
 |---|---|---|---|
-| 0.25 | 9.1% | 52.8% | 1.93× |
-| 0.5 | 15.5% [14.9, 16.1] | 72.2% | 3.04× |
-| 1.0 | **24.1% [23.2, 24.7]** | **86.4%** | **5.56×** |
+| 0.25 | 0.791 | 0.472 | 1.67× |
+| 0.5 | 0.622 [0.609, 0.638] | 0.278 | 2.24× |
+| 1.0 | **0.412 [0.403, 0.423]** | **0.136** | **3.02×** |
 
-The saving also fails to grow with the horizon: the per-100-round
-verification rate at `s` = 1 runs 0.59 → 0.85 → 0.84 → 0.77 → 0.75, which is
-not monotone, so no cost exponent can be fitted to it. **The `T^(1/(1+s))`
-saving is not observed at any `s`.** Seed spread is ≤ 1.5 pp, so this is the
-firm half of the result.
+So the rule *does* decay with the streak, at 1.7–3.0× the false-positive-free
+law. What swamps it is that **78% of backoff's checks never reach the roll**:
+they are forced by the `theta_low` trust floor
+(`algo1_tavs_scheduler.py:547-549`). At `s` = 1, 851 of 3840 checks came from
+the roll. Decomposing the non-monotone total rate (0.59 → 0.85 → 0.84 → 0.77
+→ 0.75) gives a forced component that switches on between rounds 100 and 200
+and a roll component that falls monotonically, 0.50 → 0.19. **The saving is
+real and is then drowned by a floor outside the law.**
 
-**4b. At matched cost, the detection comparison is a coin-flip at this
-sample size.** Backoff `s` = 1.0 against a fixed rate set to the cost backoff
-actually spent — 0.7591 vs 0.7587, matched to **0.1%** — over the same three
-seeds:
+**4b. The matched-cost detection comparison is confounded and undecided.**
+Backoff `s`=1.0 vs a fixed rate at 0.7591 vs 0.7587 — cost matched to 0.1%,
+but **composition is not matched**: backoff takes 22% of its checks from the
+roll, the fixed-rate arm 99%, because `uniform_apply_trust_floor` is off
+(the scheduler's own docstring warns of this at lines 503-507).
 
 | | backoff | fixed rate |
 |---|---|---|
 | attackers ever caught | 21/30 | 25/30 |
-| flag rate per appearance at risk | 0.0171 | 0.0263 |
+| hazard per appearance at risk | 0.0171 | 0.0263 |
 | never caught | **9** | **5** |
 | late accuracy | 0.5015 | 0.5009 |
 
-Pooled, backoff detects at **0.65×** the fixed rate's rate — but the per-seed
-ratios are **0.57×, 1.77×, 0.22×**: backoff is worse in only **2 of 3 seeds**.
-Sign test p = 0.25; the pooled two-proportion test on 21/30 vs 25/30 gives
-z = 1.22, p = 0.22, and that ignores clustering by seed so it *overstates*
-certainty. **The direction matches the theory and nothing more; n = 3 cannot
-carry this claim.** Median delay among caught attackers (2.0 backoff vs 3.0
-fixed) favours backoff, but that is the censoring artefact: backoff leaves
-9 attackers uncaught to the fixed rate's 5, so its caught set is enriched
-with easy catches. Accuracy is indistinguishable (+0.0006).
+Censoring-aware test: **log-rank p = 0.412**, hazard ratio 0.651. Per-seed
+hazard ratios are 0.57×, 1.77×, 0.22× — backoff worse in 2 of 3 seeds, and
+the uniform arm's own between-seed hazard spans 0.0164–0.0556, a 3.4× spread
+against a 0.65× between-arm ratio. **Between-seed variance swamps the
+effect.** A power calculation on the caught-fraction gap gives ≥16 seeds per
+arm, so three more seeds will not settle it. Accuracy cannot settle it
+either: every cell lands at 0.49–0.51, a model with no headroom to be harmed.
 
-* *Measured:* 4a in full, and 4b's counts and costs. *Not established:* that
-  backoff detects worse at matched cost — suggestive at 2 of 3 seeds, not
-  significant. *Inferred:* the cause of the non-monotone cost. Detector
-  firings fall (56 → 13 outliers per 100 rounds) while cost rises, so the
-  streak is being reset by something other than the detector, most plausibly
-  the trust-score cutoff. **Not ruled out:** the verification-budget cap and
-  trust-tier promotion.
-* **Detection is bimodal, not a per-check coin.** Across the backoff cells,
-  of 70 attacker-instances 51 were caught and **19 never caught in 500
-  rounds**; most catches land within 5 appearance-rounds. Per-attacker
-  detection therefore sits near 1 or near 0 — the **fully-correlated** end of
-  the Result 3 band, where the ratio is exactly `(1+s)` and the
-  `d`-dependence vanishes. A single `d` of 0.211 does not describe this
-  detector.
+* **Detection is bimodal, not a per-check coin.** Of 70 backoff
+  attacker-instances, 51 caught and **19 never caught in 500 rounds** (27%),
+  most catches inside 5 appearance-rounds. That is a plateau in the survival
+  curve — a cure-rate problem, not proportional hazards — so the single
+  hazard statistic above confounds "what share is detectable at all" with
+  "how fast the detectable ones fall". The right analysis is a mixture, which
+  3 seeds cannot identify.
+* *Measured:* 4a in full, including the roll/forced split from
+  `num_verified − num_decoys`; 4b's counts, costs and tests. *Not
+  established:* that backoff detects worse at matched cost. *Open:* whether
+  the trust floor helps or hurts detection, which decides the sign of 4b's
+  bias — the data to settle it are already on disk.
 
-**Limits.** Results 2 and 3 are analytical. Result 4 tests them:
-the cost law is refuted at three seeds, and the delay claim is **undecided**
-— the measured direction agrees but n = 3 gives p = 0.22. `s` = 0.25 has one
-seed and no matched arm; `s` = 0.5 has one matched seed. Defect time *is* now a swept axis and the answer is reported at
+**Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
+backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a
+trust floor outside it; the detection comparison is **undecided and
+confounded** (log-rank p = 0.412, and the arms differ in the trust floor as
+well as the schedule). `d` = 0.211 remains the operating point of Result 3's
+band although Result 4 rejects a single `d`; that band should be
+reparameterised by the never-detectable fraction, measured here at 19/70. Defect time *is* now a swept axis and the answer is reported at
 its worst case, not at one pinned time; the cost law is measured with the
 false-positive term (Result 2b) rather than assumed; `q = 0` throughout.
 The remaining gap is empirical, not analytical. Experiments are 40 rounds (~8 appearances/client) — too short to
