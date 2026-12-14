@@ -187,11 +187,22 @@ either: every cell lands at 0.49–0.51, a model with no headroom to be harmed.
   hazard statistic above confounds "what share is detectable at all" with
   "how fast the detectable ones fall". The right analysis is a mixture, which
   3 seeds cannot identify.
+* **The floor is where catches happen, and that is not evidence it causes
+  them.** Counting each attacker's own checks up to its flag, 48.9% came
+  from the roll — but only 31.4% of catches did (16 of 51; binomial
+  p = 0.009 against the roll's own share). Forced checks are
+  over-represented. This is **not** a causal finding: a client is
+  floor-forced *because* its trust already fell below `theta_low`, so the
+  floor selects exactly the clients about to be flagged. Also unresolved:
+  16 of 21 catches at `s`=1 land in rounds 1–100, where the floor is least
+  active, and BVD scores against the verified-cohort median, so cohort
+  composition differs between forced-heavy and roll-heavy rounds. **The
+  sign of the floor's effect on detection is unmeasured**, and the existing
+  runs cannot settle it.
 * *Measured:* 4a in full, including the roll/forced split from
-  `num_verified − num_decoys`; 4b's counts, costs and tests. *Not
-  established:* that backoff detects worse at matched cost. *Open:* whether
-  the trust floor helps or hurts detection, which decides the sign of 4b's
-  bias — the data to settle it are already on disk.
+  `num_verified − num_decoys`; 4b's counts, costs and the log-rank. *Not
+  established:* that backoff detects worse at matched cost, and whether the
+  trust floor helps or hurts.
 
 **Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
 backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a

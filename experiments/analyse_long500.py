@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import glob
 import json
+import math
 import os
 import statistics
 import sys
@@ -68,8 +69,20 @@ def load():
             "exposure": sum(c["exposure_appearances"] for c in per.values()),
             "delays": sorted(c["delay_appearances"] for c in flagged
                              if c.get("delay_appearances") is not None),
+            # decoy == verified via the roll (algo1_tavs_scheduler.py:553-558
+            # for backoff, 516-521 for uniform); bootstrap and the theta_low
+            # floor add to V and `continue` BEFORE the roll, so
+            # verified-minus-decoy is exactly the forced count.
+            "roll_rate": (sum(int(r.get("num_decoys") or 0)
+                              for r in doc["scheduling_history"])
+                          / max(1, sum(int(r.get("num_decoys") or 0)
+                                       + int(r.get("num_promoted") or 0)
+                                       for r in doc["scheduling_history"]))),
+            "roll_share": (sum(int(r.get("num_decoys") or 0)
+                               for r in doc["scheduling_history"]) / max(1, v)),
             "acc": doc["server_accuracies"][-20:],
             "sched": doc["scheduling_history"],
+            "per": per,
         })
     return cells
 
@@ -85,6 +98,45 @@ def group(cells):
 def agg(rows, k):
     vals = [r[k] for r in rows]
     return sum(vals) / len(vals), min(vals), max(vals)
+
+
+def logrank(a, b):
+    """Two-sample log-rank on (time, event) pairs; returns (z, p).
+
+    Written out rather than quoted from a review: a p-value with no code
+    behind it is not reproducible. Censored attackers contribute time at
+    risk and no event, which is the point -- an arm that leaves more
+    attackers uncaught must not be rewarded for it.
+    """
+    times = sorted({t for t, e in a + b if e == 1})
+    O = E = V = 0.0
+    for tm in times:
+        n1 = sum(1 for t, _ in a if t >= tm)
+        n2 = sum(1 for t, _ in b if t >= tm)
+        n = n1 + n2
+        d1 = sum(1 for t, e in a if t == tm and e == 1)
+        d = d1 + sum(1 for t, e in b if t == tm and e == 1)
+        if n < 2 or d == 0:
+            continue
+        O += d1
+        E += d * n1 / n
+        V += d * (n1 / n) * (n2 / n) * (n - d) / (n - 1)
+    if V <= 0:
+        return float("nan"), float("nan")
+    z = (O - E) / math.sqrt(V)
+    return z, 2 * (1 - 0.5 * (1 + math.erf(abs(z) / math.sqrt(2))))
+
+
+def survival(rows):
+    """(time, event) per attacker: delay if caught, else exposure, censored."""
+    out = []
+    for r in rows:
+        for c in r["per"].values():
+            if c.get("flagged") and c.get("delay_appearances") is not None:
+                out.append((c["delay_appearances"], 1))
+            else:
+                out.append((c["exposure_appearances"], 0))
+    return out
 
 
 def main() -> int:
@@ -119,15 +171,27 @@ def main() -> int:
     print("=" * 78)
     print("1. COST -- measured vs the predicted T^(1/(1+s))")
     print("=" * 78)
+    print("  The ARM-WIDE rate is mechanism-independent: applied to the")
+    print("  fixed-rate arm, which contains no backoff, it returns the same")
+    print("  ratio. The roll-conditional rate -- P(verify | reached the roll)")
+    print("  -- is the only rate the backoff rule governs, so it is the")
+    print("  comparison. Both are printed; only the second is a finding.\n")
     for (pol, s), rows in sorted(g.items()):
         if pol != "backoff":
             continue
         T = rows[0]["T"]
         m, lo, hi = agg(rows, "rate")
+        rc = [r["roll_rate"] for r in rows]
+        rcm = sum(rc) / len(rc)
         pred = honest_cost(s, P_MIN, T) / T
-        print(f"  s={s:<5} skipped {1 - m:6.1%} [{1 - hi:.1%},{1 - lo:.1%}]"
-              f"   model says {1 - pred:6.1%}"
-              f"   cost {m / pred:.2f}x the model, n={len(rows)} seeds")
+        print(f"  s={s:<5} arm-wide rate {m:.4f} ({m / pred:.2f}x model"
+              f" -- NOT a finding)")
+        print(f"        roll-conditional {rcm:.4f} [{min(rc):.4f},{max(rc):.4f}]"
+              f"  vs model {pred:.4f}  = {rcm / pred:.2f}x the law,"
+              f" n={len(rows)} seeds")
+        fr = [1 - r["roll_share"] for r in rows]
+        print(f"        checks forced before the roll (bootstrap + theta_low):"
+              f" {sum(fr) / len(fr):.1%}")
     print("\n  Within-run cost trend, backoff (per 100 rounds, seed-averaged):")
     for (pol, s), rows in sorted(g.items()):
         if pol != "backoff":
@@ -190,6 +254,10 @@ def main() -> int:
                   f"  uniform {statistics.median(ud):.1f}  (flagged only)")
             print(f"      delays      backoff {bd}")
             print(f"                  uniform {ud}")
+        z, pv = logrank(survival(bb), survival(uu))
+        print(f"      log-rank   z={z:+.3f}  p={pv:.3f}"
+              f"   (censoring-aware; censored attackers contribute"
+              f" time at risk)")
         ba = statistics.mean(x for r in bb for x in r["acc"])
         ua = statistics.mean(x for r in uu for x in r["acc"])
         print(f"      late acc    backoff {ba:.4f}  uniform {ua:.4f}"

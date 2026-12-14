@@ -92,7 +92,7 @@ common () {
 --pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
 --trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
 --attack-intensities 1.0 --no-adaptive-evasion --log-oracle-signals \
---results-dir results/long500 --skip-completed"
+--results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
 }
 
 # One seed at a time, so the budget check happens per cell and an interrupted
@@ -129,13 +129,19 @@ backoff_stage () {   # $1 = s, $2... = seeds
 uniform_floor_stage () {   # $1 = s to match, $2... = seeds
   local s="$1"; shift
   local p
-  p=$("$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+  # --floor-rates, NOT --rates. The floor fires before the roll and
+  # `continue`s, so forced checks add ON TOP of the roll rate: total =
+  # f + (1-f)*p. Passing backoff's total rate here would overshoot the cost
+  # this stage exists to match. --floor-rates solves for p instead.
+  p=$("$PY" -I experiments/long500_gate.py --floor-rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
   if [ -z "${p:-}" ]; then
     say "SKIP uniform+floor matched to s=$s: no backoff results yet."
     return 0
   fi
-  say "de-confounded uniform arm matched to backoff s=$s at p=$p, WITH theta_low floor"
+  say "de-confounded uniform arm matched to backoff s=$s: roll p=$p plus the"
+  say "  theta_low floor, solved so TOTAL cost matches. Verify the realised"
+  say "  cost afterwards -- the floor population can differ between arms."
   for seed in "$@"; do
     run_cell "uniform+floor p=$p (matches s=$s)" "$seed" \
       --verification-policy uniform --uniform-verify-p "$p" \
