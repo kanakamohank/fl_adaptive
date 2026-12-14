@@ -576,7 +576,7 @@
       "total_verified": 3819,
       "total_promoted": 1181,
       "observed_skip_rate": 0.2362,
-      "elapsed_seconds": 0.0,
+      "elapsed_seconds": 4093.30463886261,
       "noise_diagnostic": {
         "noise_injected": true,
         "n_noisy": 20,
@@ -647,8 +647,7 @@
           0.9999990994477694,
           0.9999999779593121
         ]
-      },
-      "cached": true
+      }
     }
   ]
 }
