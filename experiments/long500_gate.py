@@ -101,6 +101,40 @@ def main() -> int:
     # per BACKOFF cell, so the fixed-rate arm can be matched to the cost each
     # cell really spent. Averaging across cells with different s would match
     # no cell correctly, so the rates are kept separate and printed per s.
+    if "--floor-rates" in sys.argv:
+        # The roll probability a FLOOR-ENABLED fixed-rate arm needs so its
+        # TOTAL cost matches backoff's. The floor fires before the roll and
+        # `continue`s (algo1_tavs_scheduler.py:511-514), so forced checks add
+        # ON TOP of the roll: total = f + (1-f)*p, where f is the share of
+        # client-rounds forced. Copying backoff's total rate into
+        # --uniform-verify-p would therefore OVERSHOOT the cost it is meant
+        # to match. Estimated from the backoff cells' own f; the floor
+        # population can differ between arms, so the realised cost must be
+        # checked afterwards and the cell re-run if it misses.
+        by_s: dict[float, list[tuple[float, float]]] = {}
+        for c in cells:
+            if c["verification_policy"] != "backoff" or c["backoff_s"] is None:
+                continue
+            doc = json.load(open(c["path"]))
+            dec = sum(int(r.get("num_decoys") or 0)
+                      for r in doc["scheduling_history"])
+            total = c["decided_client_rounds"]
+            forced = (c["verified_client_rounds"] - dec) / total
+            by_s.setdefault(c["backoff_s"], []).append(
+                (c["verification_rate"], forced))
+        for s in sorted(by_s):
+            tgt = sum(x for x, _ in by_s[s]) / len(by_s[s])
+            f = sum(y for _, y in by_s[s]) / len(by_s[s])
+            if f >= tgt:
+                print(f"# s={s}: forced share {f:.4f} already meets or exceeds"
+                      f" the target {tgt:.4f}; a floor-enabled fixed rate"
+                      f" cannot match this cost downward.", file=sys.stderr)
+                continue
+            print(f"{s} {(tgt - f) / (1 - f):.4f}")
+            print(f"# s={s}: target total {tgt:.4f}, forced {f:.4f}"
+                  f" -> roll p {(tgt - f) / (1 - f):.4f}", file=sys.stderr)
+        return 0 if by_s else 2
+
     if "--rates" in sys.argv:
         # One rate per s, averaged over that s's seeds. Averaging ACROSS
         # seeds of the same s is right -- they are replicates of one
@@ -143,7 +177,14 @@ def main() -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}")
 
     rate = newest["verification_rate"]
-    if rate is not None:
+    if newest["verification_policy"] != "backoff":
+        # A uniform cell's own rate is not a target to match -- it IS the
+        # matched arm. Printing it here would invite matching a fixed rate
+        # to a fixed rate.
+        print(f"\n(newest cell is policy '{newest['verification_policy']}',"
+              " so no matched-cost rate is printed; run with --rates for the"
+              " backoff cells' rates.)")
+    elif rate is not None:
         print(f"\nMatched-cost baseline: --uniform-verify-p {rate:.4f}"
               f"  ({newest['verified_client_rounds']}"
               f"/{newest['decided_client_rounds']} client-rounds verified)")

@@ -22,6 +22,11 @@
 #
 #   1. backoff s=1.0 seeds 2,3        -> intervals for the headline cell
 #   2. uniform  matched to s=1.0, seeds 1,2,3  -> the paired comparator
+#   2b. uniform + trust floor, matched to s=1.0, seeds 1,2,3
+#       -> the DE-CONFOUNDED comparator. Stage 2's fixed rate has no
+#          theta_low floor while backoff takes ~78% of its checks from one,
+#          so stage 2 matches the budget but not what it is spent on.
+#          This stage makes the arms differ only in the schedule.
 #   3. backoff s=0.5  seeds 2,3
 #   4. uniform  matched to s=0.5,  seeds 1,2,3
 #   5. backoff s=0.25 seeds 2,3
@@ -87,7 +92,7 @@ common () {
 --pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
 --trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
 --attack-intensities 1.0 --no-adaptive-evasion --log-oracle-signals \
---results-dir results/long500 --skip-completed"
+--results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
 }
 
 # One seed at a time, so the budget check happens per cell and an interrupted
@@ -115,6 +120,35 @@ backoff_stage () {   # $1 = s, $2... = seeds
   done
 }
 
+# De-confounded fixed-rate arm: SAME trust floor as backoff, so the two arms
+# differ only in the schedule. Without --uniform-apply-trust-floor the fixed
+# rate has no theta_low floor at all while backoff takes ~78% of its checks
+# from one (algo1_tavs_scheduler.py:547-549), so "matched cost" matches the
+# budget but not what the budget is spent on. This is the stage that makes
+# the headline comparison mean what it says.
+uniform_floor_stage () {   # $1 = s to match, $2... = seeds
+  local s="$1"; shift
+  local p
+  # --floor-rates, NOT --rates. The floor fires before the roll and
+  # `continue`s, so forced checks add ON TOP of the roll rate: total =
+  # f + (1-f)*p. Passing backoff's total rate here would overshoot the cost
+  # this stage exists to match. --floor-rates solves for p instead.
+  p=$("$PY" -I experiments/long500_gate.py --floor-rates 2>/dev/null \
+      | awk -v s="$s" '$1 == s {print $2}')
+  if [ -z "${p:-}" ]; then
+    say "SKIP uniform+floor matched to s=$s: no backoff results yet."
+    return 0
+  fi
+  say "de-confounded uniform arm matched to backoff s=$s: roll p=$p plus the"
+  say "  theta_low floor, solved so TOTAL cost matches. Verify the realised"
+  say "  cost afterwards -- the floor population can differ between arms."
+  for seed in "$@"; do
+    run_cell "uniform+floor p=$p (matches s=$s)" "$seed" \
+      --verification-policy uniform --uniform-verify-p "$p" \
+      --uniform-apply-trust-floor || return 1
+  done
+}
+
 uniform_stage () {   # $1 = s to match, $2... = seeds
   local s="$1"; shift
   local p
@@ -131,8 +165,9 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
   done
 }
 
-backoff_stage 1.0  2 3        && \
-uniform_stage 1.0  1 2 3      && \
+backoff_stage 1.0  2 3           && \
+uniform_stage 1.0  1 2 3         && \
+uniform_floor_stage 1.0  1 2 3   && \
 backoff_stage 0.5  2 3        && \
 uniform_stage 0.5  1 2 3      && \
 backoff_stage 0.25 2 3        && \

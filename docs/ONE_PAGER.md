@@ -131,51 +131,94 @@ the threshold is directional, not a measured quantity.)
 to show a successful defence; every run now logs `attack_execution` and no
 number is read before `executed > 0`.
 
-**Result 4 — the first empirical run, and it contradicts the cost law
-(measured).** Three 500-round cells, 50 clients / 10 per round, so 100
-appearance-rounds per client; ALiE at z=1, 20% Byzantine, `p_min = 0.05`,
-one seed each (`results/long500`, analysed by
+**Result 4 — the empirical frontier, after two corrections (measured).**
+11 cells at 500 rounds, 50 clients / 10 per round, 100 appearance-rounds per
+client; ALiE z=1, 20% Byzantine, `p_min = 0.05` (`results/long500`,
 `experiments/analyse_long500.py`).
 
-| s | checks skipped | model predicts skipped | measured/model cost |
+**4a. Cost: the backoff rule decays, but the system it sits in does not.**
+An earlier version of this section compared the whole arm's verification
+rate to the model and reported 5.56× at `s`=1. That statistic is **mechanism
+-independent** — applied to the fixed-rate arm, which contains no backoff at
+all, it returns 5.58×. It measures only the gap between a realised rate and a
+no-reset model. The quantity the backoff rule actually governs is the
+**roll-conditional** rate, `P(verify | the client reached the roll)`:
+
+| s | roll-conditional rate | model (no resets) | vs the law |
 |---|---|---|---|
-| 0.25 | 9.1% | 52.8% | 1.93× |
-| 0.5 | 16.1% | 72.2% | 3.02× |
-| 1.0 | **23.2%** | **86.4%** | **5.63×** |
+| 0.25 | 0.791 | 0.472 | 1.67× |
+| 0.5 | 0.622 [0.609, 0.638] | 0.278 | 2.24× |
+| 1.0 | **0.412 [0.403, 0.423]** | **0.136** | **3.02×** |
 
-* **Backoff saves a fraction of what the analysis promises.** At `s = 1` it
-  skips 23.2% of checks (3840 of 5000 client-rounds verified) where the
-  reset-free model says 86.4%.
-* **The saving does not grow with the horizon.** Per-100-round verification
-  rate at `s = 1` runs 0.60 → 0.88 → 0.83 → 0.77 → 0.76: it gets *worse*
-  before it improves. Because the series is not monotone, a log-log fit does
-  not yield an interpretable cost exponent, and the sublinear law is simply
-  not visible at this horizon. **The `T^(1/(1+s))` saving is not observed.**
-* **Detection is bimodal, not a per-check coin.** Pooled over the three
-  cells, 22 of 30 attacker-instances were flagged and **8 were never flagged
-  in 500 rounds**; of the 22 flagged, **14 went within 5
-  appearance-rounds** and the rest spread to 95 (`s = 1`: 1, 1, 1, 2, 25,
-  37, 92). So per-attacker detection sits near 1
-  or near 0 — the **fully-correlated** end of the Result 3 band, where the
-  ratio is exactly `(1+s)` and the `d`-dependence vanishes. A single `d` of
-  0.211 does not describe this detector.
-* *Measured, not inferred:* the cost numbers. *Inferred:* the cause of the
-  non-monotone rate. Detector firings fall (56 → 13 outliers per 100 rounds)
-  while cost rises, so the streak is being reset by something other than the
-  detector — most plausibly the trust-score cutoff. **Not yet ruled out:**
-  the verification-budget cap and trust-tier promotion. One seed per cell,
-  so none of this carries an interval yet.
+So the rule *does* decay with the streak, at 1.7–3.0× the false-positive-free
+law. What swamps it is that **78% of backoff's checks never reach the roll**:
+they are forced by the `theta_low` trust floor
+(`algo1_tavs_scheduler.py:547-549`). At `s` = 1, 851 of 3840 checks came from
+the roll. Decomposing the non-monotone total rate (0.59 → 0.85 → 0.84 → 0.77
+→ 0.75) gives a forced component that switches on between rounds 100 and 200
+and a roll component that falls monotonically, 0.50 → 0.19. **The saving is
+real and is then drowned by a floor outside the law.**
 
-**Limits.** Results 2 and 3 are analytical; Result 4 is the first
-empirical test of them and it does **not** support the cost law, at one
-seed per cell. Defect time *is* now a swept axis and the answer is reported at
+**4b. The matched-cost detection comparison is confounded and undecided.**
+Backoff `s`=1.0 vs a fixed rate at 0.7591 vs 0.7587 — cost matched to 0.1%,
+but **composition is not matched**: backoff takes 22% of its checks from the
+roll, the fixed-rate arm 99%, because `uniform_apply_trust_floor` is off
+(the scheduler's own docstring warns of this at lines 503-507).
+
+| | backoff | fixed rate |
+|---|---|---|
+| attackers ever caught | 21/30 | 25/30 |
+| hazard per appearance at risk | 0.0171 | 0.0263 |
+| never caught | **9** | **5** |
+| late accuracy | 0.5015 | 0.5009 |
+
+Censoring-aware test: **log-rank p = 0.412**, hazard ratio 0.651. Per-seed
+hazard ratios are 0.57×, 1.77×, 0.22× — backoff worse in 2 of 3 seeds, and
+the uniform arm's own between-seed hazard spans 0.0164–0.0556, a 3.4× spread
+against a 0.65× between-arm ratio. **Between-seed variance swamps the
+effect.** A power calculation on the caught-fraction gap gives ≥16 seeds per
+arm, so three more seeds will not settle it. Accuracy cannot settle it
+either: every cell lands at 0.49–0.51, a model with no headroom to be harmed.
+
+* **Detection is bimodal, not a per-check coin.** Of 70 backoff
+  attacker-instances, 51 caught and **19 never caught in 500 rounds** (27%),
+  most catches inside 5 appearance-rounds. That is a plateau in the survival
+  curve — a cure-rate problem, not proportional hazards — so the single
+  hazard statistic above confounds "what share is detectable at all" with
+  "how fast the detectable ones fall". The right analysis is a mixture, which
+  3 seeds cannot identify.
+* **The floor is where catches happen, and that is not evidence it causes
+  them.** Counting each attacker's own checks up to its flag, 48.9% came
+  from the roll — but only 31.4% of catches did (16 of 51; binomial
+  p = 0.009 against the roll's own share). Forced checks are
+  over-represented. This is **not** a causal finding: a client is
+  floor-forced *because* its trust already fell below `theta_low`, so the
+  floor selects exactly the clients about to be flagged. Also unresolved:
+  16 of 21 catches at `s`=1 land in rounds 1–100, where the floor is least
+  active, and BVD scores against the verified-cohort median, so cohort
+  composition differs between forced-heavy and roll-heavy rounds. **The
+  sign of the floor's effect on detection is unmeasured**, and the existing
+  runs cannot settle it.
+* *Measured:* 4a in full, including the roll/forced split from
+  `num_verified − num_decoys`; 4b's counts, costs and the log-rank. *Not
+  established:* that backoff detects worse at matched cost, and whether the
+  trust floor helps or hurts.
+
+**Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
+backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a
+trust floor outside it; the detection comparison is **undecided and
+confounded** (log-rank p = 0.412, and the arms differ in the trust floor as
+well as the schedule). `d` = 0.211 remains the operating point of Result 3's
+band although Result 4 rejects a single `d`; that band should be
+reparameterised by the never-detectable fraction, measured here at 19/70. Defect time *is* now a swept axis and the answer is reported at
 its worst case, not at one pinned time; the cost law is measured with the
 false-positive term (Result 2b) rather than assumed; `q = 0` throughout.
 The remaining gap is empirical, not analytical. Experiments are 40 rounds (~8 appearances/client) — too short to
 observe a ~111-round detection delay, so Results 2 and 3 are analytical,
-computed from the real schedule, and the 500-round frontier now exists
-(Result 4) but at one seed per cell and with no matched-cost fixed-rate arm
-yet, so the delay half of the comparison is still unmeasured. `p_min` never binds in the 40-round runs (max verifications
+computed from the real schedule, and the 500-round frontier now exists with a
+cost-matched fixed-rate arm at `s` = 1.0 (Result 4), but at three seeds the
+detection difference is not significant; separating the arms needs more
+seeds, not more rounds. `p_min` never binds in the 40-round runs (max verifications
 per client 17, floor active only from streak 19 at `s = 1`); it does bind in
 the analytical sweep over T = 250…2000, which is why the `s = 1` exponent is
 0.772 rather than the law's 0.500. Skip-parity needs ground

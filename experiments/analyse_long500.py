@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Analyse the 500-round campaign against the model that predicted it.
+"""Analyse the 500-round campaign: backoff vs a cost-matched fixed rate.
 
-Everything here reads the runs' own ``pipeline_results.json`` and calls the
-model functions in ``experiments/invariant_test.py`` -- which in turn call
-the production ``TavsScheduler`` -- so no probability or cost is
-reimplemented here.
+Everything reads the runs' own ``pipeline_results.json``. Any schedule
+probability comes from ``experiments/invariant_test.py``, which calls the
+production ``TavsScheduler``; none is reimplemented here.
 
-Three questions, in order:
+A cell is identified by its POLICY first. ``backoff_s`` is present in every
+config whatever the policy -- a uniform cell carries the default 1.0, which
+means nothing -- so grouping on it alone silently merges uniform cells into
+the backoff arm and mislabels a uniform cell matched to s=0.5 as s=1.0.
+Cells are therefore keyed on (policy, s) for backoff and (policy, p) for
+uniform, and each uniform cell is matched back to the backoff s whose
+realised cost it was set from.
 
-1. REPRODUCE. Does the verification rate computed here match the gate's,
-   which matches the pilot's own ``observed_skip_rate`` formula? If not,
-   stop; nothing below is trustworthy.
-2. COST. The model predicts honest verification cost grows as
-   ``T^(1/(1+s))``. Measured against the realised per-round rate, and
-   against the within-run trend (early rounds vs late), which is the
-   comparison that holds the configuration fixed.
-3. DELAY. Measured appearance-rounds to first flag, per attacker, with
-   censoring stated -- versus the matched-cost fixed rate the model
-   predicts for the same realised cost.
+Censoring is handled explicitly. An attacker never flagged within the run
+has no delay, so a mean over flagged attackers only is biased downward and
+is NOT the comparison statistic. The headline comparison is the flag rate
+per attacker-appearance-at-risk, which uses every attacker including the
+censored ones.
 
 Run:  python3 -I experiments/analyse_long500.py
 """
@@ -33,50 +33,110 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from invariant_test import (  # noqa: E402
-    delay_backoff, honest_cost, match_fixed_rate, p_backoff,
-)
+from invariant_test import honest_cost  # noqa: E402
 
 GLOB = "results/long500/**/pipeline_results.json"
-BUCKET = 50          # rounds per bucket for the within-run trend
-P_MIN = 0.05         # as configured on every cell (--backoff-p-min 0.05)
+BUCKET = 100
+P_MIN = 0.05
 
 
-def load():
-    out = []
-    for path in sorted(glob.glob(GLOB, recursive=True)):
-        doc = json.load(open(path))
-        tavs = doc.get("config", {}).get("tavs_config", {}) or {}
-        out.append((doc, float(tavs.get("backoff_s"))))
-    out.sort(key=lambda r: r[1])
-    return out
-
-
-def rate(rows):
+def cost(rows):
     """Verified over decided client-rounds -- pilot_skip_comparison.py:640-643."""
     v = sum(int(r.get("num_verified") or 0) for r in rows)
     p = sum(int(r.get("num_promoted") or 0) for r in rows)
     return v, v + p
 
 
-def fit_exponent(sched):
-    """Fit log(cumulative verifications) ~ a + b*log(round). b is the exponent.
+def load():
+    cells = []
+    for path in sorted(glob.glob(GLOB, recursive=True)):
+        doc = json.load(open(path))
+        cfg, tavs = doc["config"], doc["config"]["tavs_config"]
+        pol = tavs["verification_policy"]
+        v, dec = cost(doc["scheduling_history"])
+        per = (doc.get("detection_delay") or {}).get("per_client") or {}
+        flagged = [c for c in per.values() if c.get("flagged")]
+        cells.append({
+            "policy": pol,
+            # Only meaningful for backoff; a uniform cell carries the default.
+            "s": tavs["backoff_s"] if pol == "backoff" else None,
+            "p": tavs.get("uniform_verify_p") if pol == "uniform" else None,
+            "seed": int(path.split("seed")[-1].split("/")[0]),
+            "rate": v / dec,
+            "T": cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"],
+            "attackers": len(per),
+            "flagged": len(flagged),
+            "exposure": sum(c["exposure_appearances"] for c in per.values()),
+            "delays": sorted(c["delay_appearances"] for c in flagged
+                             if c.get("delay_appearances") is not None),
+            # decoy == verified via the roll (algo1_tavs_scheduler.py:553-558
+            # for backoff, 516-521 for uniform); bootstrap and the theta_low
+            # floor add to V and `continue` BEFORE the roll, so
+            # verified-minus-decoy is exactly the forced count.
+            "roll_rate": (sum(int(r.get("num_decoys") or 0)
+                              for r in doc["scheduling_history"])
+                          / max(1, sum(int(r.get("num_decoys") or 0)
+                                       + int(r.get("num_promoted") or 0)
+                                       for r in doc["scheduling_history"]))),
+            "roll_share": (sum(int(r.get("num_decoys") or 0)
+                               for r in doc["scheduling_history"]) / max(1, v)),
+            "acc": doc["server_accuracies"][-20:],
+            "sched": doc["scheduling_history"],
+            "per": per,
+        })
+    return cells
 
-    Rounds below 20 are dropped: the bootstrap verifies every new client, so
-    the first appearances are forced and carry no information about the
-    schedule. Stated rather than silently trimmed.
+
+def group(cells):
+    g: dict[tuple, list] = {}
+    for c in cells:
+        key = ("backoff", c["s"]) if c["policy"] == "backoff" else ("uniform", c["p"])
+        g.setdefault(key, []).append(c)
+    return g
+
+
+def agg(rows, k):
+    vals = [r[k] for r in rows]
+    return sum(vals) / len(vals), min(vals), max(vals)
+
+
+def logrank(a, b):
+    """Two-sample log-rank on (time, event) pairs; returns (z, p).
+
+    Written out rather than quoted from a review: a p-value with no code
+    behind it is not reproducible. Censored attackers contribute time at
+    risk and no event, which is the point -- an arm that leaves more
+    attackers uncaught must not be rewarded for it.
     """
-    cum, xs, ys = 0, [], []
-    for i, r in enumerate(sched, start=1):
-        cum += int(r.get("num_verified") or 0)
-        if i >= 20 and cum > 0:
-            xs.append(math.log(i))
-            ys.append(math.log(cum))
-    n = len(xs)
-    mx, my = sum(xs) / n, sum(ys) / n
-    sxx = sum((x - mx) ** 2 for x in xs)
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    return sxy / sxx, n
+    times = sorted({t for t, e in a + b if e == 1})
+    O = E = V = 0.0
+    for tm in times:
+        n1 = sum(1 for t, _ in a if t >= tm)
+        n2 = sum(1 for t, _ in b if t >= tm)
+        n = n1 + n2
+        d1 = sum(1 for t, e in a if t == tm and e == 1)
+        d = d1 + sum(1 for t, e in b if t == tm and e == 1)
+        if n < 2 or d == 0:
+            continue
+        O += d1
+        E += d * n1 / n
+        V += d * (n1 / n) * (n2 / n) * (n - d) / (n - 1)
+    if V <= 0:
+        return float("nan"), float("nan")
+    z = (O - E) / math.sqrt(V)
+    return z, 2 * (1 - 0.5 * (1 + math.erf(abs(z) / math.sqrt(2))))
+
+
+def survival(rows):
+    """(time, event) per attacker: delay if caught, else exposure, censored."""
+    out = []
+    for r in rows:
+        for c in r["per"].values():
+            if c.get("flagged") and c.get("delay_appearances") is not None:
+                out.append((c["delay_appearances"], 1))
+            else:
+                out.append((c["exposure_appearances"], 0))
+    return out
 
 
 def main() -> int:
@@ -84,88 +144,124 @@ def main() -> int:
     if not cells:
         print(f"NO RESULTS under {GLOB}")
         return 2
+    g = group(cells)
 
-    print("=" * 74)
-    print("1. REPRODUCE -- verification rate vs the gate / the pilot's formula")
-    print("=" * 74)
-    for doc, s in cells:
-        v, dec = rate(doc["scheduling_history"])
-        print(f"  s={s:<5} verified {v}/{dec} client-rounds"
-              f"  rate={v / dec:.4f}  skip={1 - v / dec:.4f}")
+    # Match each uniform cell back to the backoff s whose cost it was set from.
+    back_rate = {s: sum(r["rate"] for r in rows) / len(rows)
+                 for (pol, s), rows in g.items() if pol == "backoff"}
+    matched = {}
+    for (pol, p), rows in g.items():
+        if pol != "uniform":
+            continue
+        matched[p] = min(back_rate, key=lambda s: abs(back_rate[s] - p))
+
+    print("=" * 78)
+    print("CELLS  (policy keyed first: backoff_s on a uniform cell is a default,")
+    print("        not a setting, so it is shown as '-')")
+    print("=" * 78)
+    for (pol, key), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        seeds = sorted(r["seed"] for r in rows)
+        m, lo, hi = agg(rows, "rate")
+        label = f"backoff s={key}" if pol == "backoff" else \
+                f"uniform  p={key} (matched to backoff s={matched[key]})"
+        print(f"  {label:<46} seeds={seeds}"
+              f"  cost={m:.4f} [{lo:.4f},{hi:.4f}]")
 
     print()
-    print("=" * 74)
-    print("2. COST -- measured against the predicted T^(1/(1+s))")
-    print("=" * 74)
-    print("  Appearances per client = rounds * clients_per_round / num_clients.")
-    for doc, s in cells:
-        cfg = doc["config"]
-        T = cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"]
-        v, dec = rate(doc["scheduling_history"])
-        measured = v / dec
-        predicted = honest_cost(s, P_MIN, T) / T
-        b, n = fit_exponent(doc["scheduling_history"])
-        print(f"\n  s={s}  (T={T:.0f} appearances/client)")
-        print(f"    measured cost rate   {measured:.4f}")
-        print(f"    model, no resets     {predicted:.4f}"
-              f"   ratio measured/model {measured / predicted:.2f}x")
-        print(f"    fitted exponent      {b:.3f}  (law predicts"
-              f" {1 / (1 + s):.3f}; 1.000 = no saving at all), n={n} rounds")
-        if b > 1.0:
-            print("      ^ ABOVE 1.0, which no cost law can produce: cumulative"
-                  "\n        verifications cannot outgrow the rounds that"
-                  " generate them. The\n        per-bucket series below is"
-                  " not monotone, so a log-log fit has\n        nothing to"
-                  " fit. DO NOT read this as a cost exponent.")
-
-    print("\n  Within-run trend (same configuration throughout, so this is the")
-    print("  comparison with no cross-config confound):")
-    for doc, s in cells:
-        sched = doc["scheduling_history"]
-        print(f"    s={s}: ", end="")
+    print("=" * 78)
+    print("1. COST -- measured vs the predicted T^(1/(1+s))")
+    print("=" * 78)
+    print("  The ARM-WIDE rate is mechanism-independent: applied to the")
+    print("  fixed-rate arm, which contains no backoff, it returns the same")
+    print("  ratio. The roll-conditional rate -- P(verify | reached the roll)")
+    print("  -- is the only rate the backoff rule governs, so it is the")
+    print("  comparison. Both are printed; only the second is a finding.\n")
+    for (pol, s), rows in sorted(g.items()):
+        if pol != "backoff":
+            continue
+        T = rows[0]["T"]
+        m, lo, hi = agg(rows, "rate")
+        rc = [r["roll_rate"] for r in rows]
+        rcm = sum(rc) / len(rc)
+        pred = honest_cost(s, P_MIN, T) / T
+        print(f"  s={s:<5} arm-wide rate {m:.4f} ({m / pred:.2f}x model"
+              f" -- NOT a finding)")
+        print(f"        roll-conditional {rcm:.4f} [{min(rc):.4f},{max(rc):.4f}]"
+              f"  vs model {pred:.4f}  = {rcm / pred:.2f}x the law,"
+              f" n={len(rows)} seeds")
+        fr = [1 - r["roll_share"] for r in rows]
+        print(f"        checks forced before the roll (bootstrap + theta_low):"
+              f" {sum(fr) / len(fr):.1%}")
+    print("\n  Within-run cost trend, backoff (per 100 rounds, seed-averaged):")
+    for (pol, s), rows in sorted(g.items()):
+        if pol != "backoff":
+            continue
         parts = []
-        for start in range(0, len(sched), BUCKET):
-            v, dec = rate(sched[start:start + BUCKET])
-            parts.append(f"r{start + 1}-{start + BUCKET}={v / dec:.2f}")
-        print("  ".join(parts))
+        for st in range(0, len(rows[0]["sched"]), BUCKET):
+            vs = [cost(r["sched"][st:st + BUCKET]) for r in rows]
+            parts.append(f"{sum(v / d for v, d in vs) / len(vs):.2f}")
+        print(f"    s={s:<5} " + " -> ".join(parts))
 
     print()
-    print("=" * 74)
-    print("3. DELAY -- measured appearance-rounds to first flag")
-    print("=" * 74)
-    for doc, s in cells:
-        per = (doc.get("detection_delay") or {}).get("per_client") or {}
-        flagged = [c for c in per.values() if c.get("flagged")]
-        delays = [c["delay_appearances"] for c in flagged
-                  if c.get("delay_appearances") is not None]
-        censored = [c for c in per.values() if not c.get("flagged")]
-        v, dec = rate(doc["scheduling_history"])
-        cfg = doc["config"]
-        T = cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"]
-        print(f"\n  s={s}  attackers={len(per)}  flagged={len(flagged)}"
-              f"  never flagged={len(censored)}")
-        if delays:
-            print(f"    delay_appearances: min={min(delays)}"
-                  f" median={statistics.median(delays):.1f}"
-                  f" mean={statistics.mean(delays):.1f} max={max(delays)}")
-            print(f"    all values: {sorted(delays)}")
-        print("    NOTE: censored attackers are EXCLUDED from these statistics,"
-              " so the\n          mean is a lower bound on the true delay.")
-        # What the model says for this cell, at its own realised cost.
-        d_hat = (len(flagged) / sum(c["exposure_appearances"] for c in per.values())
-                 if per else 0.0)
-        p_fixed = match_fixed_rate(v / dec * T, T)
-        print(f"    implied per-appearance detection prob d_hat={d_hat:.4f}"
-              f"  (flagged / total exposure appearances)")
-        if d_hat > 0:
-            db = delay_backoff(0, s, P_MIN, d_hat)
-            df = 1.0 / (p_fixed * d_hat)
-            print(f"    model at d_hat, from streak 0: backoff {db:.1f}"
-                  f" vs matched fixed rate {df:.1f}"
-                  f"  ratio {db / df:.2f}x")
-        print(f"    p(verify) at streak 0/5/20/50:"
-              f" {p_backoff(0, s, P_MIN):.3f} {p_backoff(5, s, P_MIN):.3f}"
-              f" {p_backoff(20, s, P_MIN):.3f} {p_backoff(50, s, P_MIN):.3f}")
+    print("=" * 78)
+    print("2. DETECTION -- backoff vs its cost-matched fixed rate")
+    print("=" * 78)
+    print("  flag rate = attackers ever flagged / attacker-appearances at risk.")
+    print("  This uses EVERY attacker, censored ones included, so it is the")
+    print("  comparison statistic. Median delay is over flagged attackers only")
+    print("  and is therefore optimistic for whichever arm censors more.\n")
+    rowfmt = "  {:<40} {:>8} {:>9} {:>11} {:>9}"
+    print(rowfmt.format("cell", "cost", "flagged", "flag rate", "med delay"))
+    for (pol, key), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        f = sum(r["flagged"] for r in rows)
+        a = sum(r["attackers"] for r in rows)
+        e = sum(r["exposure"] for r in rows)
+        d = sorted(x for r in rows for x in r["delays"])
+        m, _, _ = agg(rows, "rate")
+        label = f"backoff s={key}" if pol == "backoff" else \
+                f"uniform  p={key} (vs s={matched[key]})"
+        print(rowfmt.format(
+            label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
+            f"{statistics.median(d):.1f}" if d else "-"))
+
+    print("\n  PAIRED COMPARISONS at matched cost (same seeds, same budget):")
+    for p, s in sorted(matched.items(), key=lambda kv: kv[1]):
+        b = g[("backoff", s)]
+        u = g[("uniform", p)]
+        shared = sorted({r["seed"] for r in b} & {r["seed"] for r in u})
+        if not shared:
+            print(f"    s={s} vs p={p}: no shared seeds yet -- not comparable.")
+            continue
+        bb = [r for r in b if r["seed"] in shared]
+        uu = [r for r in u if r["seed"] in shared]
+        bf = sum(r["flagged"] for r in bb) / sum(r["exposure"] for r in bb)
+        uf = sum(r["flagged"] for r in uu) / sum(r["exposure"] for r in uu)
+        bc, _, _ = agg(bb, "rate")
+        uc, _, _ = agg(uu, "rate")
+        bd = sorted(x for r in bb for x in r["delays"])
+        ud = sorted(x for r in uu for x in r["delays"])
+        bcen = sum(r["attackers"] - r["flagged"] for r in bb)
+        ucen = sum(r["attackers"] - r["flagged"] for r in uu)
+        print(f"\n    backoff s={s}  vs  uniform p={p}   seeds={shared}")
+        print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
+              f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
+        print(f"      flag rate   backoff {bf:.4f}  uniform {uf:.4f}"
+              f"   backoff/uniform {bf / uf:.2f}x" if uf else "")
+        print(f"      never caught backoff {bcen}  uniform {ucen}"
+              f"   (of {sum(r['attackers'] for r in bb)} attackers each)")
+        if bd and ud:
+            print(f"      med delay   backoff {statistics.median(bd):.1f}"
+                  f"  uniform {statistics.median(ud):.1f}  (flagged only)")
+            print(f"      delays      backoff {bd}")
+            print(f"                  uniform {ud}")
+        z, pv = logrank(survival(bb), survival(uu))
+        print(f"      log-rank   z={z:+.3f}  p={pv:.3f}"
+              f"   (censoring-aware; censored attackers contribute"
+              f" time at risk)")
+        ba = statistics.mean(x for r in bb for x in r["acc"])
+        ua = statistics.mean(x for r in uu for x in r["acc"])
+        print(f"      late acc    backoff {ba:.4f}  uniform {ua:.4f}"
+              f"   delta {ba - ua:+.4f}")
     return 0
 
 
