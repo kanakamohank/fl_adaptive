@@ -40,6 +40,22 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD"
 
 HOURS="${HOURS:-10}"
+# Label-noise clients are what keep the trust floor firing: they sit below
+# theta_low for 86.9% of their appearances, so at the default 0.4 the floor
+# decides 58% of client-rounds and backoff only 41%. NOISE=0.0 removes that
+# source and isolates the schedule. Byzantine fraction is deliberately NOT
+# parameterised here: attackers are the events the statistics are built from,
+# so halving them roughly doubles the seeds needed.
+NOISE="${NOISE:-0.4}"
+# The pilot rejects a half-zero noise config on purpose
+# (pilot_skip_comparison.py:104-113): one knob at zero would produce no flips
+# while the directory name still advertised noise. So NOISE=0 must take the
+# rate to 0 with it, or every cell dies at argument-check time.
+if [ "$(awk -v n="$NOISE" 'BEGIN{print (n>0)?1:0}')" = "1" ]; then
+  NOISE_RATE="${NOISE_RATE:-1.0}"
+else
+  NOISE="0"; NOISE_RATE="0"
+fi
 MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
 # awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
 # (HOURS=0.01 is how the budget-exhausted path is tested).
@@ -67,6 +83,7 @@ fi
 [ -f data/cifar10n/CIFAR-10_human.pt ] || {
   echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
 
+say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
 
@@ -87,7 +104,7 @@ common () {
   echo "--arms tavs_skip --num-clients 50 --clients-per-round 10 --rounds 500 \
 --data-split dirichlet --data-alpha 1.0 --label-noise-type cifar10n \
 --cifar10n-label-set worst --cifar10n-path data/cifar10n/CIFAR-10_human.pt \
---noisy-client-fraction 0.4 --label-noise-rate 1.0 --local-epochs 5 \
+--noisy-client-fraction $NOISE --label-noise-rate $NOISE_RATE --local-epochs 5 \
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
 --pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
 --trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
