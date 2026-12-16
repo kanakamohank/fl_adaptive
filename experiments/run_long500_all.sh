@@ -40,6 +40,22 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD"
 
 HOURS="${HOURS:-10}"
+# Label-noise clients are what keep the trust floor firing: they sit below
+# theta_low for 86.9% of their appearances, so at the default 0.4 the floor
+# decides 58% of client-rounds and backoff only 41%. NOISE=0.0 removes that
+# source and isolates the schedule. Byzantine fraction is deliberately NOT
+# parameterised here: attackers are the events the statistics are built from,
+# so halving them roughly doubles the seeds needed.
+NOISE="${NOISE:-0.4}"
+# The pilot rejects a half-zero noise config on purpose
+# (pilot_skip_comparison.py:104-113): one knob at zero would produce no flips
+# while the directory name still advertised noise. So NOISE=0 must take the
+# rate to 0 with it, or every cell dies at argument-check time.
+if [ "$(awk -v n="$NOISE" 'BEGIN{print (n>0)?1:0}')" = "1" ]; then
+  NOISE_RATE="${NOISE_RATE:-1.0}"
+else
+  NOISE="0"; NOISE_RATE="0"
+fi
 MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
 # awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
 # (HOURS=0.01 is how the budget-exhausted path is tested).
@@ -67,6 +83,7 @@ fi
 [ -f data/cifar10n/CIFAR-10_human.pt ] || {
   echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
 
+say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
 
@@ -87,7 +104,7 @@ common () {
   echo "--arms tavs_skip --num-clients 50 --clients-per-round 10 --rounds 500 \
 --data-split dirichlet --data-alpha 1.0 --label-noise-type cifar10n \
 --cifar10n-label-set worst --cifar10n-path data/cifar10n/CIFAR-10_human.pt \
---noisy-client-fraction 0.4 --label-noise-rate 1.0 --local-epochs 5 \
+--noisy-client-fraction $NOISE --label-noise-rate $NOISE_RATE --local-epochs 5 \
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
 --pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
 --trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
@@ -109,6 +126,44 @@ run_cell () {   # $1 = description, $2 = seed, $3... = policy flags
   say "DONE $desc seed=$seed exit=$rc  $(( ( $(date +%s) - t0 ) / 60 )) min"
   [ "$rc" -eq 0 ] || say "  WARNING: that cell failed; continuing with the rest."
   return 0
+}
+
+# PLAIN BACKOFF: theta_low=0, so the floor is off and the backoff rule decides
+# every client-round that is not a first appearance. Measured at the default
+# floor of 0.3, the floor decides 57-58% of client-rounds and backoff only
+# 41-42%, because label-noise clients sit below it for 86.9% of their
+# appearances. This stage is the only one that measures the mechanism itself.
+plain_backoff_stage () {   # $1 = s, $2... = seeds
+  local s="$1"; shift
+  for seed in "$@"; do
+    run_cell "PLAIN backoff s=$s (no trust floor)" "$seed" \
+      --verification-policy backoff --backoff-s "$s" --backoff-p-min 0.05 \
+      --theta-low 0.0 || return 1
+  done
+}
+
+# Its matched comparator. Neither arm has a floor, so the fixed rate is set
+# to the plain-backoff cells' realised cost directly -- no floor solve needed.
+plain_uniform_stage () {   # $1 = s matched, $2... = seeds
+  local s="$1"; shift
+  local p
+  # Match ONLY against the plain cells: theta_low=0 and this run's noise
+  # fraction. Without the filter the lookup would average the floored cells
+  # in too, and a floored cell's cost at the same s is far higher, so the
+  # fixed rate would match neither arm.
+  p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
+      LONG500_THETA_LOW=0.0 LONG500_NOISE="$NOISE" \
+      "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+      | awk -v s="$s" '$1 == s {print $2}')
+  if [ -z "${p:-}" ]; then
+    say "SKIP plain uniform: no PLAIN backoff results (theta_low=0,"
+    say "  noise=$NOISE) to match against yet."
+    return 0
+  fi
+  for seed in "$@"; do
+    run_cell "PLAIN uniform p=$p (no floor, vs s=$s)" "$seed" \
+      --verification-policy uniform --uniform-verify-p "$p" || return 1
+  done
 }
 
 backoff_stage () {   # $1 = s, $2... = seeds
@@ -165,6 +220,8 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
   done
 }
 
+plain_backoff_stage 1.0  1 2 3   && \
+plain_uniform_stage 1.0  1 2 3   && \
 backoff_stage 1.0  2 3           && \
 uniform_stage 1.0  1 2 3         && \
 uniform_floor_stage 1.0  1 2 3   && \

@@ -278,6 +278,13 @@ def _config_tag(args) -> str:
             float(getattr(args, "uniform_verify_p", 0.1)) * 1000)))
         if bool(getattr(args, "uniform_apply_trust_floor", False)):
             parts.append("unif-tlow")
+    # theta_low changes which client-rounds reach the schedule at all, so a
+    # run at a non-default floor is a different experiment and must not share
+    # a directory with the default one -- otherwise --skip-completed would
+    # treat the first as a cached copy of the second.
+    _tl = float(getattr(args, "theta_low", 0.3))
+    if abs(_tl - 0.3) > 1e-9:
+        parts.append("tlow%03d" % int(round(_tl * 100)))
     _q = float(getattr(args, "audit_floor_q", 0.0))
     if _q > 0.0:
         parts.append("q%03d" % int(round(_q * 100)))
@@ -394,7 +401,8 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
     # historical name so the dataclass default (True = off) stays stable.
     _disable_trust_wagg = not bool(getattr(args, "trust_weighted_aggregation", False))
     tavs_config = TavsEspConfig(
-        theta_low=0.3, theta_high=0.7, alpha_trust=_alpha_trust,
+        theta_low=float(getattr(args, "theta_low", 0.3)),
+        theta_high=0.7, alpha_trust=_alpha_trust,
         gamma_budget=float(getattr(args, "gamma_budget", 0.35)),
         initial_trust=_initial_trust,
         tau_ramp=5.0,
@@ -1007,6 +1015,23 @@ def main():
                              "skip at +7.1 points, s=1.0 gave 53.3%% at "
                              "+6.3. No effect unless "
                              "--verification-policy backoff.")
+    parser.add_argument("--theta-low", type=float, default=0.3,
+                        dest="theta_low",
+                        help="Trust floor: a client below it is verified "
+                             "unconditionally, BEFORE the backoff roll "
+                             "(algo1_tavs_scheduler.py:547-549). Set 0.0 to "
+                             "disable the floor and measure the backoff rule "
+                             "on its own. Measured at the default 0.3, the "
+                             "floor decides 57-58%% of client-rounds and "
+                             "backoff only 41-42%%, because label-noise "
+                             "clients sit permanently below it (86.9%% of "
+                             "their appearances at "
+                             "--noisy-client-fraction 0.4). With "
+                             "--verification-policy backoff and "
+                             "--backoff-key streak this changes ONLY that "
+                             "floor; the tiered policy and the trust-span "
+                             "backoff key also read theta_low, so it is not "
+                             "a clean floor switch for those.")
     parser.add_argument("--backoff-p-min", type=float, default=0.05,
                         dest="backoff_p_min",
                         help="Floor on the verification probability, in "
