@@ -159,26 +159,35 @@ the roll. Decomposing the non-monotone total rate (0.59 → 0.85 → 0.84 → 0.
 and a roll component that falls monotonically, 0.50 → 0.19. **The saving is
 real and is then drowned by a floor outside the law.**
 
-**4b. The matched-cost detection comparison is confounded and undecided.**
-Backoff `s`=1.0 vs a fixed rate at 0.7591 vs 0.7587 — cost matched to 0.1%,
-but **composition is not matched**: backoff takes 22% of its checks from the
-roll, the fixed-rate arm 99%, because `uniform_apply_trust_floor` is off
-(the scheduler's own docstring warns of this at lines 503-507).
+**4b. De-confounded, backoff detects worse — consistently, but still short
+of significance.** The fixed-rate arm originally had no `theta_low` floor
+while backoff took 78% of its checks from one, so cost was matched but
+composition was not. Re-running the fixed rate **with the same floor**
+(solved to `p` = 0.412 so total cost matches, not 0.7591, which would have
+overshot) removes that:
 
-| | backoff | fixed rate |
+| backoff `s`=1.0 vs | no floor (confounded) | **+floor (de-confounded)** |
 |---|---|---|
-| attackers ever caught | 21/30 | 25/30 |
-| hazard per appearance at risk | 0.0171 | 0.0263 |
-| never caught | **9** | **5** |
-| late accuracy | 0.5015 | 0.5009 |
+| realised cost | 0.7591 vs 0.7587 | 0.7591 vs **0.7174** |
+| attackers never caught | 9 vs 5 | **9 vs 3** |
+| hazard ratio | 0.65× | **0.52×** |
+| seeds where backoff is worse | 2 of 3 | **3 of 3** |
+| log-rank | p = 0.412 | **p = 0.198** |
+| late accuracy | +0.0006 | **−0.0028** |
 
-Censoring-aware test: **log-rank p = 0.412**, hazard ratio 0.651. Per-seed
-hazard ratios are 0.57×, 1.77×, 0.22× — backoff worse in 2 of 3 seeds, and
-the uniform arm's own between-seed hazard spans 0.0164–0.0556, a 3.4× spread
-against a 0.65× between-arm ratio. **Between-seed variance swamps the
-effect.** A power calculation on the caught-fraction gap gives ≥16 seeds per
-arm, so three more seeds will not settle it. Accuracy cannot settle it
-either: every cell lands at 0.49–0.51, a model with no headroom to be harmed.
+**Removing the confound made the gap larger, not smaller** — the direction I
+flagged as possible when the floor's sign was unknown. Two things make this
+conservative rather than flattering: the fixed-rate arm wins while spending
+**5.5% less** (0.7174 vs 0.7591 — the floor fires less often without backoff,
+so the solved `p` undershot), and it is now worse in **all three seeds**
+rather than two. Still **not significant**: log-rank p = 0.198, Fisher on
+never-caught 9/30 vs 3/30 p = 0.104, sign test p = 0.25 at n = 3. A power
+calculation gives ≥16 seeds per arm, so this is a sample-size problem, not a
+measurement one.
+
+The loss also grows with `s`, as the theory predicts — hazard ratios at
+matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
+`s`=0.5, 0.65× at `s`=1.0**.
 
 * **Detection is bimodal, not a per-check coin.** Of 70 backoff
   attacker-instances, 51 caught and **19 never caught in 500 rounds** (27%),
@@ -187,8 +196,13 @@ either: every cell lands at 0.49–0.51, a model with no headroom to be harmed.
   hazard statistic above confounds "what share is detectable at all" with
   "how fast the detectable ones fall". The right analysis is a mixture, which
   3 seeds cannot identify.
-* **The floor is where catches happen, and that is not evidence it causes
-  them.** Counting each attacker's own checks up to its flag, 48.9% came
+* **The floor helps detection — now measured, not inferred.** Giving the
+  fixed rate the same floor *raised* its catch rate (27 of 30 vs 25 of 30)
+  at lower cost, so the floor is doing detection work, and the confounded
+  comparison was flattering backoff. Earlier I reported the floor as
+  "roughly neutral" from a denominator that was ~84% honest clients who can
+  never be caught; against each attacker's own checks the roll is 48.9% of
+  checks but 31.4% of catches (16 of 51, binomial p = 0.009). Counting each attacker's own checks up to its flag, 48.9% came
   from the roll — but only 31.4% of catches did (16 of 51; binomial
   p = 0.009 against the roll's own share). Forced checks are
   over-represented. This is **not** a causal finding: a client is

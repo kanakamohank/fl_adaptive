@@ -61,6 +61,8 @@ def load():
             # Only meaningful for backoff; a uniform cell carries the default.
             "s": tavs["backoff_s"] if pol == "backoff" else None,
             "p": tavs.get("uniform_verify_p") if pol == "uniform" else None,
+            "floor": bool(tavs.get("uniform_apply_trust_floor"))
+                     if pol == "uniform" else True,
             "seed": int(path.split("seed")[-1].split("/")[0]),
             "rate": v / dec,
             "T": cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"],
@@ -90,7 +92,8 @@ def load():
 def group(cells):
     g: dict[tuple, list] = {}
     for c in cells:
-        key = ("backoff", c["s"]) if c["policy"] == "backoff" else ("uniform", c["p"])
+        key = (("backoff", c["s"], True) if c["policy"] == "backoff"
+               else ("uniform", c["p"], c["floor"]))
         g.setdefault(key, []).append(c)
     return g
 
@@ -148,22 +151,28 @@ def main() -> int:
 
     # Match each uniform cell back to the backoff s whose cost it was set from.
     back_rate = {s: sum(r["rate"] for r in rows) / len(rows)
-                 for (pol, s), rows in g.items() if pol == "backoff"}
+                 for (pol, s, _f), rows in g.items() if pol == "backoff"}
+    # Match on REALISED cost, not on the nominal p. A floor-enabled arm's p is
+    # a roll probability, not its total cost, so matching on p would attach it
+    # to the wrong backoff cell.
     matched = {}
-    for (pol, p), rows in g.items():
+    for (pol, p, f), rows in g.items():
         if pol != "uniform":
             continue
-        matched[p] = min(back_rate, key=lambda s: abs(back_rate[s] - p))
+        realised = sum(r["rate"] for r in rows) / len(rows)
+        matched[(p, f)] = min(back_rate,
+                              key=lambda s: abs(back_rate[s] - realised))
 
     print("=" * 78)
     print("CELLS  (policy keyed first: backoff_s on a uniform cell is a default,")
     print("        not a setting, so it is shown as '-')")
     print("=" * 78)
-    for (pol, key), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+    for (pol, key, f), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         seeds = sorted(r["seed"] for r in rows)
         m, lo, hi = agg(rows, "rate")
-        label = f"backoff s={key}" if pol == "backoff" else \
-                f"uniform  p={key} (matched to backoff s={matched[key]})"
+        label = f"backoff s={key}" if pol == "backoff" else (
+            f"uniform p={key}{'+floor' if f else ''}"
+            f" (vs s={matched[(key, f)]})")
         print(f"  {label:<46} seeds={seeds}"
               f"  cost={m:.4f} [{lo:.4f},{hi:.4f}]")
 
@@ -176,7 +185,7 @@ def main() -> int:
     print("  ratio. The roll-conditional rate -- P(verify | reached the roll)")
     print("  -- is the only rate the backoff rule governs, so it is the")
     print("  comparison. Both are printed; only the second is a finding.\n")
-    for (pol, s), rows in sorted(g.items()):
+    for (pol, s, _f), rows in sorted(g.items()):
         if pol != "backoff":
             continue
         T = rows[0]["T"]
@@ -193,7 +202,7 @@ def main() -> int:
         print(f"        checks forced before the roll (bootstrap + theta_low):"
               f" {sum(fr) / len(fr):.1%}")
     print("\n  Within-run cost trend, backoff (per 100 rounds, seed-averaged):")
-    for (pol, s), rows in sorted(g.items()):
+    for (pol, s, _f), rows in sorted(g.items()):
         if pol != "backoff":
             continue
         parts = []
@@ -212,22 +221,23 @@ def main() -> int:
     print("  and is therefore optimistic for whichever arm censors more.\n")
     rowfmt = "  {:<40} {:>8} {:>9} {:>11} {:>9}"
     print(rowfmt.format("cell", "cost", "flagged", "flag rate", "med delay"))
-    for (pol, key), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+    for (pol, key, fl), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         f = sum(r["flagged"] for r in rows)
         a = sum(r["attackers"] for r in rows)
         e = sum(r["exposure"] for r in rows)
         d = sorted(x for r in rows for x in r["delays"])
         m, _, _ = agg(rows, "rate")
-        label = f"backoff s={key}" if pol == "backoff" else \
-                f"uniform  p={key} (vs s={matched[key]})"
+        label = f"backoff s={key}" if pol == "backoff" else (
+            f"uniform p={key}{'+floor' if fl else ''}"
+            f" (vs s={matched[(key, fl)]})")
         print(rowfmt.format(
             label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
             f"{statistics.median(d):.1f}" if d else "-"))
 
     print("\n  PAIRED COMPARISONS at matched cost (same seeds, same budget):")
-    for p, s in sorted(matched.items(), key=lambda kv: kv[1]):
-        b = g[("backoff", s)]
-        u = g[("uniform", p)]
+    for (p, fl), s in sorted(matched.items(), key=lambda kv: (kv[1], kv[0][1])):
+        b = g[("backoff", s, True)]
+        u = g[("uniform", p, fl)]
         shared = sorted({r["seed"] for r in b} & {r["seed"] for r in u})
         if not shared:
             print(f"    s={s} vs p={p}: no shared seeds yet -- not comparable.")
@@ -242,7 +252,9 @@ def main() -> int:
         ud = sorted(x for r in uu for x in r["delays"])
         bcen = sum(r["attackers"] - r["flagged"] for r in bb)
         ucen = sum(r["attackers"] - r["flagged"] for r in uu)
-        print(f"\n    backoff s={s}  vs  uniform p={p}   seeds={shared}")
+        tag = "uniform+FLOOR (de-confounded: same floor as backoff)" if fl \
+              else "uniform, NO floor (confounded: backoff has a floor, this does not)"
+        print(f"\n    backoff s={s}  vs  {tag}, p={p}   seeds={shared}")
         print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
               f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
         print(f"      flag rate   backoff {bf:.4f}  uniform {uf:.4f}"
