@@ -196,6 +196,21 @@ matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
   hazard statistic above confounds "what share is detectable at all" with
   "how fast the detectable ones fall". The right analysis is a mixture, which
   3 seeds cannot identify.
+* **Why the floor fires, measured.** Trust is an EMA whose fixed point is
+  the client's mean behaviour score, so a client averaging below
+  `theta_low` = 0.3 is floored for good. Final trust at `s`=1, seed 1:
+  **noisy-honest clients end at 0.000, all 20 of 20 below the floor**;
+  clean-honest median 0.844 (9 of 20 still below); Byzantine median 0.880.
+  Splitting the floored checks, **99.5% are relapse and 0.5% are start-up**
+  (16 of ~2,900), so `initial_trust` = 0.25 is not the cause and lowering it
+  would only add start-up cost. `theta_low` and the noise fraction are the
+  only levers that matter.
+* **The trust signal does not separate attackers.** Byzantine clients end
+  with *higher* median trust (0.880) than clean-honest ones (0.844). The
+  floor is therefore not a de-facto attacker detector; it mostly pins
+  label-noise clients. Attackers that kept trust above the floor were caught
+  10 of 17 times, against 11 of 13 for those that fell below — consistent
+  with the floor doing detection work on low-trust clients only.
 * **The floor helps detection — now measured, not inferred.** Giving the
   fixed rate the same floor *raised* its catch rate (27 of 30 vs 25 of 30)
   at lower cost, so the floor is doing detection work, and the confounded
