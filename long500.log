@@ -1,72 +1,37 @@
-[17:22:48] campaign start -- budget 10h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+[16:45:03] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[16:45:03] campaign start -- budget 7h, 68 min/cell (measured), interpreter ./.venv/bin/python3
   device: mps
-[17:22:49] RUN backoff s=1.0 seed=2
-[17:22:51] DONE backoff s=1.0 seed=2 exit=0  0 min
-[17:22:51] RUN backoff s=1.0 seed=3
-[17:22:54] DONE backoff s=1.0 seed=3 exit=0  0 min
-[17:22:54] uniform arm matched to backoff s=1.0 at p=0.7591 (read from the runs)
-[17:22:54] RUN uniform p=0.7591 (matches s=1.0) seed=1
-[17:22:57] DONE uniform p=0.7591 (matches s=1.0) seed=1 exit=0  0 min
-[17:22:57] RUN uniform p=0.7591 (matches s=1.0) seed=2
-[17:22:59] DONE uniform p=0.7591 (matches s=1.0) seed=2 exit=0  0 min
-[17:22:59] RUN uniform p=0.7591 (matches s=1.0) seed=3
-[17:23:01] DONE uniform p=0.7591 (matches s=1.0) seed=3 exit=0  0 min
-[17:23:03] de-confounded uniform arm matched to backoff s=1.0: roll p=0.4120 plus the
-[17:23:03]   theta_low floor, solved so TOTAL cost matches. Verify the realised
-[17:23:03]   cost afterwards -- the floor population can differ between arms.
-[17:23:03] RUN uniform+floor p=0.4120 (matches s=1.0) seed=1
-[18:35:41] DONE uniform+floor p=0.4120 (matches s=1.0) seed=1 exit=0  75 min
-[18:35:41] RUN uniform+floor p=0.4120 (matches s=1.0) seed=2
-[19:43:15] DONE uniform+floor p=0.4120 (matches s=1.0) seed=2 exit=0  67 min
-[19:43:15] RUN uniform+floor p=0.4120 (matches s=1.0) seed=3
-[20:50:57] DONE uniform+floor p=0.4120 (matches s=1.0) seed=3 exit=0  67 min
-[20:50:57] RUN backoff s=0.5 seed=2
-[20:50:59] DONE backoff s=0.5 seed=2 exit=0  0 min
-[20:50:59] RUN backoff s=0.5 seed=3
-[20:51:01] DONE backoff s=0.5 seed=3 exit=0  0 min
-[20:51:02] uniform arm matched to backoff s=0.5 at p=0.8446 (read from the runs)
-[20:51:02] RUN uniform p=0.8446 (matches s=0.5) seed=1
-[20:51:04] DONE uniform p=0.8446 (matches s=0.5) seed=1 exit=0  0 min
-[20:51:04] RUN uniform p=0.8446 (matches s=0.5) seed=2
-[21:58:54] DONE uniform p=0.8446 (matches s=0.5) seed=2 exit=0  67 min
-[21:58:54] RUN uniform p=0.8446 (matches s=0.5) seed=3
-[23:06:34] DONE uniform p=0.8446 (matches s=0.5) seed=3 exit=0  67 min
-[23:06:34] RUN backoff s=0.25 seed=2
-[00:14:23] DONE backoff s=0.25 seed=2 exit=0  67 min
-[00:14:23] RUN backoff s=0.25 seed=3
-[01:22:07] DONE backoff s=0.25 seed=3 exit=0  67 min
-[01:22:09] uniform arm matched to backoff s=0.25 at p=0.9081 (read from the runs)
-[01:22:09] RUN uniform p=0.9081 (matches s=0.25) seed=1
-[02:29:57] DONE uniform p=0.9081 (matches s=0.25) seed=1 exit=0  67 min
-[02:29:57] STOPPING: 49 min left, a cell needs ~68 min.
-[02:29:57] Re-run this script to continue; finished cells are skipped.
-[02:29:57] ----- campaign stopped or complete; gate and analysis follow -----
+[16:45:04] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
+[17:52:17] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=0  67 min
+[17:52:17] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
+[18:59:51] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=0  67 min
+[18:59:51] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
+[20:07:01] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=0  67 min
+[20:07:03] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1
+[21:15:14] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1 exit=0  68 min
+[21:15:14] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2
+[22:23:24] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2 exit=0  68 min
+[22:23:24] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3
+[23:31:07] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3 exit=0  67 min
+[23:31:07] STOPPING: 13 min left, a cell needs ~68 min.
+[23:31:07] Re-run this script to continue; finished cells are skipped.
+[23:31:07] ----- campaign stopped or complete; gate and analysis follow -----
 }
 
-GATE on results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0908_naive/skip00/tavs_skip_seed1/pipeline_results.json
+GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0782_naive/skip00/tavs_skip_seed3/pipeline_results.json
   PASS  attacks executed > 0
   PASS  attackers at risk > 0
   PASS  censored fraction < 0.9
 
 (newest cell is policy 'uniform', so no matched-cost rate is printed; run with --rates for the backoff cells' rates.)
-[02:29:58] ----- analysis -----
-  uniform  p=0.7591 (vs s=1.0)               0.7587     25/30      0.0263       3.0
-  uniform  p=0.8446 (vs s=0.5)               0.8462     23/30      0.0224       2.0
-  uniform  p=0.9081 (vs s=0.25)              0.9108      8/10      0.0225       4.5
-
-  PAIRED COMPARISONS at matched cost (same seeds, same budget):
-
-    backoff s=0.25  vs  uniform p=0.9081   seeds=[1]
-      cost        backoff 0.9092  uniform 0.9108   (gap 0.0016 -- matched to 0.2%)
-      flag rate   backoff 0.0206  uniform 0.0225   backoff/uniform 0.92x
-      never caught backoff 2  uniform 2   (of 10 attackers each)
+[23:31:09] ----- analysis -----
       med delay   backoff 2.5  uniform 4.5  (flagged only)
       delays      backoff [1, 1, 1, 2, 3, 5, 78, 95]
                   uniform [1, 1, 1, 2, 7, 12, 34, 92]
       log-rank   z=+0.016  p=0.987   (censoring-aware; censored attackers contribute time at risk)
       late acc    backoff 0.5019  uniform 0.5015   delta +0.0004
 
-    backoff s=0.5  vs  uniform p=0.8446   seeds=[1, 2, 3]
+    backoff s=0.5  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.8446   seeds=[1, 2, 3]
       cost        backoff 0.8446  uniform 0.8462   (gap 0.0016 -- matched to 0.2%)
       flag rate   backoff 0.0207  uniform 0.0224   backoff/uniform 0.93x
       never caught backoff 8  uniform 7   (of 30 attackers each)
@@ -76,23 +41,33 @@ GATE on results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar
       log-rank   z=-0.129  p=0.898   (censoring-aware; censored attackers contribute time at risk)
       late acc    backoff 0.5055  uniform 0.5048   delta +0.0007
 
-    backoff s=1.0  vs  uniform p=0.412   seeds=[1, 2, 3]
-      cost        backoff 0.7591  uniform 0.7174   (gap 0.0417 -- matched to 5.5%)
-      flag rate   backoff 0.0171  uniform 0.0327   backoff/uniform 0.52x
-      never caught backoff 9  uniform 3   (of 30 attackers each)
-      med delay   backoff 2.0  uniform 3.0  (flagged only)
-      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
-                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 9, 9, 11, 35, 49, 51, 65, 66, 70, 96]
-      log-rank   z=-1.288  p=0.198   (censoring-aware; censored attackers contribute time at risk)
-      late acc    backoff 0.5015  uniform 0.5044   delta -0.0028
+    backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7817   seeds=[1, 2, 3]
+      cost        backoff 0.7704  uniform 0.7823   (gap 0.0119 -- matched to 1.5%)
+      flag rate   backoff 0.0166  uniform 0.0303   backoff/uniform 0.55x
+      never caught backoff 18  uniform 4   (of 60 attackers each)
+      med delay   backoff 2.5  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5, 7, 12, 12, 25, 32, 35, 37, 49, 55, 65, 66, 92, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 9, 10, 12, 12, 13, 14, 35, 57, 65, 78, 104]
+      log-rank   z=-1.397  p=0.163   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5232  uniform 0.5406   delta -0.0174
 
-    backoff s=1.0  vs  uniform p=0.7591   seeds=[1, 2, 3]
-      cost        backoff 0.7591  uniform 0.7587   (gap 0.0004 -- matched to 0.1%)
-      flag rate   backoff 0.0171  uniform 0.0263   backoff/uniform 0.65x
-      never caught backoff 9  uniform 5   (of 30 attackers each)
-      med delay   backoff 2.0  uniform 3.0  (flagged only)
-      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+    backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7591   seeds=[1, 2, 3]
+      cost        backoff 0.7704  uniform 0.7587   (gap 0.0117 -- matched to 1.5%)
+      flag rate   backoff 0.0166  uniform 0.0263   backoff/uniform 0.63x
+      never caught backoff 18  uniform 5   (of 60 attackers each)
+      med delay   backoff 2.5  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5, 7, 12, 12, 25, 32, 35, 37, 49, 55, 65, 66, 92, 92]
                   uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
-      log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
-      late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
-[02:30:00] full log: results/long500/campaign.log
+      log-rank   z=-1.200  p=0.230   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5232  uniform 0.5009   delta +0.0223
+
+    backoff s=1.0  vs  uniform+FLOOR (de-confounded: same floor as backoff), p=0.412   seeds=[1, 2, 3]
+      cost        backoff 0.7704  uniform 0.7174   (gap 0.0530 -- matched to 6.9%)
+      flag rate   backoff 0.0166  uniform 0.0327   backoff/uniform 0.51x
+      never caught backoff 18  uniform 3   (of 60 attackers each)
+      med delay   backoff 2.5  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5, 7, 12, 12, 25, 32, 35, 37, 49, 55, 65, 66, 92, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 9, 9, 11, 35, 49, 51, 65, 66, 70, 96]
+      log-rank   z=-1.745  p=0.081   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5232  uniform 0.5044   delta +0.0188
+[23:31:10] full log: results/long500/campaign.log
