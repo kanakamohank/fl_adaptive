@@ -147,15 +147,19 @@ plain_backoff_stage () {   # $1 = s, $2... = seeds
 plain_uniform_stage () {   # $1 = s matched, $2... = seeds
   local s="$1"; shift
   local p
+  # Match ONLY against the plain cells: theta_low=0 and this run's noise
+  # fraction. Without the filter the lookup would average the floored cells
+  # in too, and a floored cell's cost at the same s is far higher, so the
+  # fixed rate would match neither arm.
   p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
+      LONG500_THETA_LOW=0.0 LONG500_NOISE="$NOISE" \
       "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
   if [ -z "${p:-}" ]; then
-    say "SKIP plain uniform: no plain-backoff results to match against yet."
+    say "SKIP plain uniform: no PLAIN backoff results (theta_low=0,"
+    say "  noise=$NOISE) to match against yet."
     return 0
   fi
-  say "NOTE: --rates averages ALL backoff cells at this s, floored and plain"
-  say "  alike. Check the realised costs afterwards and re-match if they differ."
   for seed in "$@"; do
     run_cell "PLAIN uniform p=$p (no floor, vs s=$s)" "$seed" \
       --verification-policy uniform --uniform-verify-p "$p" || return 1
@@ -217,6 +221,7 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
 }
 
 plain_backoff_stage 1.0  1 2 3   && \
+plain_uniform_stage 1.0  1 2 3   && \
 backoff_stage 1.0  2 3           && \
 uniform_stage 1.0  1 2 3         && \
 uniform_floor_stage 1.0  1 2 3   && \

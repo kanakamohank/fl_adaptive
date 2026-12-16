@@ -74,6 +74,8 @@ def describe(path: str) -> dict:
         "backoff_s": tavs.get("backoff_s"),
         "backoff_p_min": tavs.get("backoff_p_min"),
         "num_rounds": cfg.get("num_rounds"),
+        "theta_low": float(tavs.get("theta_low", 0.3)),
+        "noise_fraction": float(cfg.get("label_noise_client_fraction") or 0.0),
         "attacks_attempted": ae.get("attempted"),
         "attacks_executed": ae.get("executed"),
         "attackers_at_risk": at_risk,
@@ -141,6 +143,13 @@ def main() -> int:
         # configuration. Averaging across different s would not be, so the
         # values stay separate by s. The spread over seeds goes to stderr so
         # a wide one is visible rather than hidden behind the mean.
+        # Filter to one configuration. Cells that differ in the trust floor
+        # or the noise fraction are DIFFERENT EXPERIMENTS and their costs
+        # must not be averaged together: a floorless cell and a floored one
+        # at the same s have very different rates, and matching a fixed rate
+        # to their mean would match neither.
+        want_tl = os.environ.get("LONG500_THETA_LOW")
+        want_nz = os.environ.get("LONG500_NOISE")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -148,7 +157,14 @@ def main() -> int:
             s, r = c["backoff_s"], c["verification_rate"]
             if s is None or r is None:
                 continue
+            if want_tl is not None and abs(c["theta_low"] - float(want_tl)) > 1e-9:
+                continue
+            if want_nz is not None and abs(c["noise_fraction"] - float(want_nz)) > 1e-9:
+                continue
             by_s.setdefault(s, []).append(r)
+        if (want_tl, want_nz) != (None, None):
+            print(f"# filtered to theta_low={want_tl} noise={want_nz}",
+                  file=sys.stderr)
         for s in sorted(by_s):
             rs = by_s[s]
             print(f"{s} {sum(rs) / len(rs):.4f}")
