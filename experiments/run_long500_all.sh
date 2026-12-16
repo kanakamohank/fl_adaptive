@@ -111,6 +111,40 @@ run_cell () {   # $1 = description, $2 = seed, $3... = policy flags
   return 0
 }
 
+# PLAIN BACKOFF: theta_low=0, so the floor is off and the backoff rule decides
+# every client-round that is not a first appearance. Measured at the default
+# floor of 0.3, the floor decides 57-58% of client-rounds and backoff only
+# 41-42%, because label-noise clients sit below it for 86.9% of their
+# appearances. This stage is the only one that measures the mechanism itself.
+plain_backoff_stage () {   # $1 = s, $2... = seeds
+  local s="$1"; shift
+  for seed in "$@"; do
+    run_cell "PLAIN backoff s=$s (no trust floor)" "$seed" \
+      --verification-policy backoff --backoff-s "$s" --backoff-p-min 0.05 \
+      --theta-low 0.0 || return 1
+  done
+}
+
+# Its matched comparator. Neither arm has a floor, so the fixed rate is set
+# to the plain-backoff cells' realised cost directly -- no floor solve needed.
+plain_uniform_stage () {   # $1 = s matched, $2... = seeds
+  local s="$1"; shift
+  local p
+  p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
+      "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+      | awk -v s="$s" '$1 == s {print $2}')
+  if [ -z "${p:-}" ]; then
+    say "SKIP plain uniform: no plain-backoff results to match against yet."
+    return 0
+  fi
+  say "NOTE: --rates averages ALL backoff cells at this s, floored and plain"
+  say "  alike. Check the realised costs afterwards and re-match if they differ."
+  for seed in "$@"; do
+    run_cell "PLAIN uniform p=$p (no floor, vs s=$s)" "$seed" \
+      --verification-policy uniform --uniform-verify-p "$p" || return 1
+  done
+}
+
 backoff_stage () {   # $1 = s, $2... = seeds
   local s="$1"; shift
   for seed in "$@"; do
@@ -165,6 +199,7 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
   done
 }
 
+plain_backoff_stage 1.0  1 2 3   && \
 backoff_stage 1.0  2 3           && \
 uniform_stage 1.0  1 2 3         && \
 uniform_floor_stage 1.0  1 2 3   && \
