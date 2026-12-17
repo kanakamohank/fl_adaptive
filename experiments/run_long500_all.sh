@@ -71,8 +71,12 @@ MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
 # awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
 # (HOURS=0.01 is how the budget-exhausted path is tested).
 DEADLINE=$(awk -v h="$HOURS" -v now="$(date +%s)" 'BEGIN{printf "%d", now + h*3600}')
-LOG="results/long500/campaign.log"
-mkdir -p results/long500
+# The log follows RESULTS_DIR. It used to be hardcoded to the main campaign
+# directory, so a side run such as the machine-check control wrote its
+# output into the real campaign's log -- confusing to read and easy to
+# mistake for campaign progress.
+LOG="${RESULTS_DIR:-results/long500}/campaign.log"
+mkdir -p "${RESULTS_DIR:-results/long500}"
 
 say () { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$LOG"; }
 
