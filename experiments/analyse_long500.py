@@ -89,6 +89,7 @@ def load():
                                        for r in doc["scheduling_history"]))),
             "roll_share": (sum(int(r.get("num_decoys") or 0)
                                for r in doc["scheduling_history"]) / max(1, v)),
+            "prov": doc.get("provenance") or {},
             "acc": doc["server_accuracies"][-20:],
             "sched": doc["scheduling_history"],
             "per": per,
@@ -190,6 +191,24 @@ def main() -> int:
                  f"uniform p={key}{'+floor' if f else ''} [{rung}]")
         print(f"  {label:<46} seeds={seeds}"
               f"  cost={m:.4f} [{lo:.4f},{hi:.4f}]")
+
+    # A comparison that spans machines or library versions is confounded.
+    # Cells written before provenance was recorded show as "unknown"; that is
+    # a gap to state, not one to paper over.
+    hosts = {}
+    for c in cells:
+        pr = c["prov"]
+        tag = (f"{pr.get('hostname', '?')} torch{pr.get('torch', '?')}"
+               f" flwr{pr.get('flwr', '?')}") if pr else "unknown (pre-provenance)"
+        hosts.setdefault(tag, 0)
+        hosts[tag] += 1
+    print("\n  PROVENANCE:")
+    for tag, n in sorted(hosts.items()):
+        print(f"    {n:>3} cells  {tag}")
+    if len(hosts) > 1:
+        print("    WARNING: cells come from more than one machine or library")
+        print("    version. Any comparison spanning them carries that as a")
+        print("    confound; check it with a repeated cell before trusting it.")
 
     print()
     print("=" * 78)
