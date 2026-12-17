@@ -159,32 +159,35 @@ the roll. Decomposing the non-monotone total rate (0.59 → 0.85 → 0.84 → 0.
 and a roll component that falls monotonically, 0.50 → 0.19. **The saving is
 real and is then drowned by a floor outside the law.**
 
-**4a-bis. ROOT CAUSE: the streak resets on ~97% of checks, so backoff can
-never back off (measured).** Rung 1 ran backoff with the trust floor off
-(`--theta-low 0.0`) and no label noise, so the rule decides 98.7% of
-client-rounds — bootstrap is the only other path. It did **worse**, not
-better:
+**4a-bis. ROOT CAUSE: the rescale window is mis-set, so the streak resets on
+~88% of checks and backoff can never back off (measured).** Rung 1 ran
+backoff with the trust floor off (`--theta-low 0.0`) and no label noise, so
+the rule decides 98.7% of client-rounds. It did **worse**, not better:
 
 | rung | forced before the roll | roll-conditional rate | vs the law |
 |---|---|---|---|
 | floor on, 40% noise | 77.8% | 0.412 | 3.02× |
 | **floor off, clean** | **1.3%** | **0.780** | **5.71×** |
 
-Given the whole budget, backoff skips only 22% of checks. The cause is not
-the schedule and not the floor: the clean streak resets whenever
-`behavior_score ≤ streak_score_cutoff` (0.8). With
-`--pretrain-loss-var-rescale 0.6,1.5` that is a threshold on the raw
-client-reported signal at **t\* = 0.780** (`algo1_tavs_scheduler.py:94-96`).
-Measured over the three clean cells, the raw signal falls below it on
-**97.5% / 98.5% / 96.8%** of verified client-rounds (median raw value 0.444
-against a 0.780 threshold), with no label noise and the detector flagging
-only 1.5% as outliers. A reset on ~97% of checks pins the mean streak near
-**0.28**, which gives exactly the measured p ≈ 0.78.
+Given the whole budget, backoff skips only 22% of checks. The cause is the
+trust signal's rescale window, not the schedule and not the floor. With
+`trust_signal = pretrain_loss_var`, the behaviour score is
+`1 − clip((raw − 0.6)/(1.5 − 0.6), 0, 1)` (`tavs_esp_strategy.py:1360-1380`),
+and the streak resets when that score ≤ `streak_score_cutoff` = 0.8, i.e.
+when **raw ≥ 0.780**. But the raw signal's median in these clean runs is
+**2.57** (p90 ≈ 5.0) — three to six times the top of the window — so `scaled`
+clips at 1.0 and the score is pinned near **0** for most clients. Measured
+reset rate: **88.5% / 88.0% / 87.4%** of verified client-rounds, with no
+label noise and the detector flagging only 1.5% as outliers. A reset on ~88%
+of checks holds the mean streak near 0.14, which is what produces the
+measured p ≈ 0.78.
 
-**So the mechanism never gets to run.** Every earlier cost number was
-measuring a schedule whose state variable is reset almost every time it is
-read. This is a property of how the trust signal is thresholded, not of
-`(j+1)^(−s)`, and it is the first thing a replication would have to fix.
+**So the mechanism never gets to run.** Every earlier cost number measured a
+schedule whose state variable is wiped almost every time it is read. The
+window `(0.6, 1.5)` is a run flag, not a default — the code's own default is
+`(0.5, 3.0)` — and neither reaches a median of 2.57. This is a calibration
+defect, not a property of `(j+1)^(−s)`, and it is the first thing a
+replication would have to fix.
 
 **4b. De-confounded, backoff detects worse — consistently, but still short
 of significance.** The fixed-rate arm originally had no `theta_low` floor
