@@ -46,6 +46,15 @@ HOURS="${HOURS:-10}"
 # source and isolates the schedule. Byzantine fraction is deliberately NOT
 # parameterised here: attackers are the events the statistics are built from,
 # so halving them roughly doubles the seeds needed.
+# Rescale window for the pretrain_loss_var trust signal. The behaviour score
+# is 1 - clip((raw - lo)/(hi - lo), 0, 1) and the streak resets at score
+# <= streak_score_cutoff, i.e. at raw >= lo + 0.2*(hi - lo). The shipped
+# (0.6, 1.5) puts that threshold at 0.780 while the signal's own median is
+# ~2.5, so the score pins near 0 and the streak resets on ~88% of checks --
+# the mechanism never runs. Predict any new value with
+#   python3 -I experiments/schedule_dryrun.py --rescale lo,hi --clean --theta-low 0.0
+# before spending a night on it.
+RESCALE="${RESCALE:-0.6,1.5}"
 NOISE="${NOISE:-0.4}"
 # The pilot rejects a half-zero noise config on purpose
 # (pilot_skip_comparison.py:104-113): one knob at zero would produce no flips
@@ -83,6 +92,7 @@ fi
 [ -f data/cifar10n/CIFAR-10_human.pt ] || {
   echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
 
+say "rescale window $RESCALE"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
@@ -106,7 +116,7 @@ common () {
 --cifar10n-label-set worst --cifar10n-path data/cifar10n/CIFAR-10_human.pt \
 --noisy-client-fraction $NOISE --label-noise-rate $NOISE_RATE --local-epochs 5 \
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
---pretrain-loss-var-rescale 0.6,1.5 --alpha-trust 0.7 \
+--pretrain-loss-var-rescale $RESCALE --alpha-trust 0.7 \
 --trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
 --attack-intensities 1.0 --no-adaptive-evasion --log-oracle-signals \
 --results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
