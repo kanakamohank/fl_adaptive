@@ -97,6 +97,9 @@ if ! PY="$(pick_python)"; then
 fi
 [ -f data/cifar10n/CIFAR-10_human.pt ] || {
   echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
+# Refuse to start a 7-hour campaign on an interpreter that cannot run a
+# Flower simulation. See experiments/_sim_preflight.py for why.
+"$PY" experiments/_sim_preflight.py || exit 1
 
 say "rescale window $RESCALE"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
