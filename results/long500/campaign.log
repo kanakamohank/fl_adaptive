@@ -315838,3 +315838,1739 @@ CELLS  (policy keyed first: backoff_s on a uniform cell is a default,
       log-rank   z=-1.745  p=0.081   (censoring-aware; censored attackers contribute time at risk)
       late acc    backoff 0.5232  uniform 0.5044   delta +0.0188
 [23:31:10] full log: results/long500/campaign.log
+[05:40:21] rescale window 0.5,20.0
+[05:40:21] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[05:40:21] campaign start -- budget 7h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+  device: mps
+[05:40:22] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
+2026-12-17 11:10:31,466 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:10:31,472 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:10:31,473 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 0 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:31,473 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:31,473 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:10:31,473 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.00
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:40:33] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=1  0 min
+[05:40:33]   WARNING: that cell failed; continuing with the rest.
+[05:40:33] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
+2026-12-17 11:10:37,673 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:10:37,679 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:10:37,679 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 0 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:37,680 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:37,680 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:10:37,680 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.00
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:40:38] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=1  0 min
+[05:40:38]   WARNING: that cell failed; continuing with the rest.
+[05:40:38] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
+2026-12-17 11:10:43,390 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:10:43,396 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:10:43,396 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 0 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:43,396 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:43,396 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:10:43,397 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.00
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:40:44] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=1  0 min
+[05:40:44]   WARNING: that cell failed; continuing with the rest.
+[05:40:47] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1
+2026-12-17 11:10:51,996 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:10:52,002 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:10:52,002 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:52,002 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:52,003 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:10:52,003 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:40:53] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1 exit=1  0 min
+[05:40:53]   WARNING: that cell failed; continuing with the rest.
+[05:40:53] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2
+2026-12-17 11:10:58,101 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:10:58,107 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:10:58,107 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:58,107 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:10:58,108 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:10:58,108 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:40:59] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2 exit=1  0 min
+[05:40:59]   WARNING: that cell failed; continuing with the rest.
+[05:40:59] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3
+2026-12-17 11:11:03,877 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:03,883 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:03,883 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:03,883 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:03,883 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:03,884 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:05] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3 exit=1  0 min
+[05:41:05]   WARNING: that cell failed; continuing with the rest.
+[05:41:05] RUN backoff s=1.0 seed=2
+2026-12-17 11:11:09,625 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:09,631 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:09,631 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:09,631 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:09,631 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:09,632 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:10] DONE backoff s=1.0 seed=2 exit=1  0 min
+[05:41:10]   WARNING: that cell failed; continuing with the rest.
+[05:41:10] RUN backoff s=1.0 seed=3
+2026-12-17 11:11:15,358 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:15,363 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:15,364 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:15,364 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:15,364 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:15,364 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:16] DONE backoff s=1.0 seed=3 exit=1  0 min
+[05:41:16]   WARNING: that cell failed; continuing with the rest.
+[05:41:19] uniform arm matched to backoff s=1.0 at p=0.7704 (read from the runs)
+[05:41:19] RUN uniform p=0.7704 (matches s=1.0) seed=1
+2026-12-17 11:11:24,019 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:24,025 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:24,026 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:24,026 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:24,026 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:24,027 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:25] DONE uniform p=0.7704 (matches s=1.0) seed=1 exit=1  0 min
+[05:41:25]   WARNING: that cell failed; continuing with the rest.
+[05:41:25] RUN uniform p=0.7704 (matches s=1.0) seed=2
+2026-12-17 11:11:30,097 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:30,102 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:30,103 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:30,103 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:30,103 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:30,103 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:31] DONE uniform p=0.7704 (matches s=1.0) seed=2 exit=1  0 min
+[05:41:31]   WARNING: that cell failed; continuing with the rest.
+[05:41:31] RUN uniform p=0.7704 (matches s=1.0) seed=3
+2026-12-17 11:11:36,394 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:36,400 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:36,400 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:36,400 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:36,401 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:36,401 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:37] DONE uniform p=0.7704 (matches s=1.0) seed=3 exit=1  0 min
+[05:41:37]   WARNING: that cell failed; continuing with the rest.
+[05:41:41] de-confounded uniform arm matched to backoff s=1.0: roll p=0.6719 plus the
+[05:41:41]   theta_low floor, solved so TOTAL cost matches. Verify the realised
+[05:41:42]   cost afterwards -- the floor population can differ between arms.
+[05:41:42] RUN uniform+floor p=0.6719 (matches s=1.0) seed=1
+2026-12-17 11:11:46,505 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:46,511 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:46,511 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:46,511 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:46,511 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:46,512 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:47] DONE uniform+floor p=0.6719 (matches s=1.0) seed=1 exit=1  0 min
+[05:41:47]   WARNING: that cell failed; continuing with the rest.
+[05:41:47] RUN uniform+floor p=0.6719 (matches s=1.0) seed=2
+2026-12-17 11:11:52,343 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:52,349 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:52,349 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:52,349 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:52,349 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:52,350 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:53] DONE uniform+floor p=0.6719 (matches s=1.0) seed=2 exit=1  0 min
+[05:41:53]   WARNING: that cell failed; continuing with the rest.
+[05:41:53] RUN uniform+floor p=0.6719 (matches s=1.0) seed=3
+2026-12-17 11:11:58,354 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:11:58,360 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:11:58,360 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:58,360 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:11:58,361 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:11:58,361 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:41:59] DONE uniform+floor p=0.6719 (matches s=1.0) seed=3 exit=1  0 min
+[05:41:59]   WARNING: that cell failed; continuing with the rest.
+[05:41:59] RUN backoff s=0.5 seed=2
+2026-12-17 11:12:04,148 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:04,174 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:04,188 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:04,188 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:04,189 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:04,209 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:05] DONE backoff s=0.5 seed=2 exit=1  0 min
+[05:42:05]   WARNING: that cell failed; continuing with the rest.
+[05:42:05] RUN backoff s=0.5 seed=3
+2026-12-17 11:12:09,910 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:09,916 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:09,916 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:09,916 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:09,916 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:09,917 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:11] DONE backoff s=0.5 seed=3 exit=1  0 min
+[05:42:11]   WARNING: that cell failed; continuing with the rest.
+[05:42:14] uniform arm matched to backoff s=0.5 at p=0.8446 (read from the runs)
+[05:42:14] RUN uniform p=0.8446 (matches s=0.5) seed=1
+2026-12-17 11:12:18,590 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:18,596 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:18,596 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:18,596 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:18,596 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:18,597 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:20] DONE uniform p=0.8446 (matches s=0.5) seed=1 exit=1  0 min
+[05:42:20]   WARNING: that cell failed; continuing with the rest.
+[05:42:20] RUN uniform p=0.8446 (matches s=0.5) seed=2
+2026-12-17 11:12:24,652 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:24,658 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:24,658 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:24,658 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:24,658 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:24,659 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:25] DONE uniform p=0.8446 (matches s=0.5) seed=2 exit=1  0 min
+[05:42:25]   WARNING: that cell failed; continuing with the rest.
+[05:42:25] RUN uniform p=0.8446 (matches s=0.5) seed=3
+2026-12-17 11:12:30,343 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:30,349 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:30,349 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:30,349 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:30,349 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:30,350 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:31] DONE uniform p=0.8446 (matches s=0.5) seed=3 exit=1  0 min
+[05:42:31]   WARNING: that cell failed; continuing with the rest.
+[05:42:31] RUN backoff s=0.25 seed=2
+2026-12-17 11:12:36,406 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:36,412 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:36,412 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:36,412 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:36,413 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:36,413 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:37] DONE backoff s=0.25 seed=2 exit=1  0 min
+[05:42:37]   WARNING: that cell failed; continuing with the rest.
+[05:42:37] RUN backoff s=0.25 seed=3
+2026-12-17 11:12:42,402 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:42,408 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:42,408 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:42,408 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:42,409 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:42,409 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:43] DONE backoff s=0.25 seed=3 exit=1  0 min
+[05:42:43]   WARNING: that cell failed; continuing with the rest.
+[05:42:46] uniform arm matched to backoff s=0.25 at p=0.9081 (read from the runs)
+[05:42:46] RUN uniform p=0.9081 (matches s=0.25) seed=1
+2026-12-17 11:12:51,115 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:51,121 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:51,121 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:51,121 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:51,122 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:51,122 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=1  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:52] DONE uniform p=0.9081 (matches s=0.25) seed=1 exit=1  0 min
+[05:42:52]   WARNING: that cell failed; continuing with the rest.
+[05:42:52] RUN uniform p=0.9081 (matches s=0.25) seed=2
+2026-12-17 11:12:57,100 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:12:57,106 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:12:57,106 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:57,106 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:12:57,107 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:12:57,107 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=2  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:42:58] DONE uniform p=0.9081 (matches s=0.25) seed=2 exit=1  0 min
+[05:42:58]   WARNING: that cell failed; continuing with the rest.
+[05:42:58] RUN uniform p=0.9081 (matches s=0.25) seed=3
+2026-12-17 11:13:02,934 - src.tavs_v2.end_to_end_pipeline - INFO - log_oracle_signals=True (trust_signal='pretrain_loss_var'): split each client's dataset 90/10 train/val for local noise-detection signal
+2026-12-17 11:13:02,940 - src.tavs_v2.end_to_end_pipeline - INFO - Server strategy: TavsEspStrategy
+2026-12-17 11:13:02,940 - src.tavs_v2.end_to_end_pipeline - INFO - Promotion feasible from round 2 of 500
+[93mWARNING [0m:   DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:13:02,940 - flwr - WARNING - DEPRECATED FEATURE: The `run_simulation` function is deprecated and will be removed in a future version of Flower. Please use `flwr run` in the CLI instead to run your simulation. Refer to the Flower Tutorials for more details: https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html
+
+            This is a deprecated feature. It will be removed
+            entirely in future versions of Flower.
+        
+2026-12-17 11:13:02,940 - flwr - DEBUG - backend_config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0}, 'init_args': {'ignore_reinit_error': True, 'include_dashboard': False}}
+[91mERROR [0m:     Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+2026-12-17 11:13:02,941 - flwr - ERROR - Exit Code: 701
+
+
+Extra dependencies required for simulation are missing.
+
+To use simulation with the Ray backend, add `flwr[simulation]` to the app's
+`pyproject.toml` dependencies, then install the dependencies manually unless
+automatic runtime dependency installation is enabled.
+
+
+For more information, visit: <https://flower.ai/docs/framework/1.46/en/ref-exit-codes/701.html>
+[preflight] trust_signal=pretrain_loss_var rescale=[0.50,20.00](inverted) midpoint_rescaled=0.50 projected_trust_after_pilot=0.500 theta_low=0.30
+
+======================================================================
+tavs_skip  seed=3  (rounds=500, skip_target=0.00)
+======================================================================
+Files already downloaded and verified
+Files already downloaded and verified
+[05:43:04] DONE uniform p=0.9081 (matches s=0.25) seed=3 exit=1  0 min
+[05:43:04]   WARNING: that cell failed; continuing with the rest.
+[05:43:04] ----- campaign stopped or complete; gate and analysis follow -----
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_tlow000_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.0,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 0,
+  "censored_fraction": 0.0,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3949,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7898,
+  "observed_skip_rate": 0.2102
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_tlow000_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.0,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 6,
+  "censored_fraction": 0.6,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3884,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7768,
+  "observed_skip_rate": 0.2232
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_tlow000_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.0,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3892,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7784,
+  "observed_skip_rate": 0.2216
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0782_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 0,
+  "censored_fraction": 0.0,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3907,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7814,
+  "observed_skip_rate": 0.2186
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0782_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3891,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7782,
+  "observed_skip_rate": 0.2218
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0782_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.0,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3936,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7872,
+  "observed_skip_rate": 0.2128
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs025_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.25,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4546,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.9092,
+  "observed_skip_rate": 0.0908
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs025_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.25,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4506,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.9012,
+  "observed_skip_rate": 0.0988
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs025_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.25,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4569,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.9138,
+  "observed_skip_rate": 0.0862
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs050_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.5,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4195,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.839,
+  "observed_skip_rate": 0.161
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs050_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.5,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4255,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.851,
+  "observed_skip_rate": 0.149
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs050_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 0.5,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 4,
+  "censored_fraction": 0.4,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4219,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.8438,
+  "observed_skip_rate": 0.1562
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3840,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.768,
+  "observed_skip_rate": 0.232
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3783,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7566,
+  "observed_skip_rate": 0.2434
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_byz020_atk-alie_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "backoff",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 4,
+  "censored_fraction": 0.4,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3764,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7528,
+  "observed_skip_rate": 0.2472
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0412_unif-tlow_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3577,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7154,
+  "observed_skip_rate": 0.2846
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0412_unif-tlow_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3682,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7364,
+  "observed_skip_rate": 0.2636
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0412_unif-tlow_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3502,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7004,
+  "observed_skip_rate": 0.2996
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0759_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3807,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7614,
+  "observed_skip_rate": 0.2386
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0759_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3755,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.751,
+  "observed_skip_rate": 0.249
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0759_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 3819,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.7638,
+  "observed_skip_rate": 0.2362
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0845_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4210,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.842,
+  "observed_skip_rate": 0.158
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0845_naive/skip00/tavs_skip_seed2/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1006,
+  "attackers_at_risk": 10,
+  "delays_censored": 1,
+  "censored_fraction": 0.1,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4272,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.8544,
+  "observed_skip_rate": 0.1456
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0845_naive/skip00/tavs_skip_seed3/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1037,
+  "attackers_at_risk": 10,
+  "delays_censored": 3,
+  "censored_fraction": 0.3,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4211,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.8422,
+  "observed_skip_rate": 0.1578
+}
+{
+  "path": "results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0908_naive/skip00/tavs_skip_seed1/pipeline_results.json",
+  "verification_policy": "uniform",
+  "backoff_s": 1.0,
+  "backoff_p_min": 0.05,
+  "num_rounds": 500,
+  "theta_low": 0.3,
+  "noise_fraction": 0.4,
+  "attacks_attempted": null,
+  "attacks_executed": 1015,
+  "attackers_at_risk": 10,
+  "delays_censored": 2,
+  "censored_fraction": 0.2,
+  "mean_delay_appearances": null,
+  "verified_client_rounds": 4554,
+  "decided_client_rounds": 5000,
+  "cohort_client_rounds": 5000,
+  "verification_rate": 0.9108,
+  "observed_skip_rate": 0.0892
+}
+
+GATE on results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0908_naive/skip00/tavs_skip_seed1/pipeline_results.json
+  PASS  attacks executed > 0
+  PASS  attackers at risk > 0
+  PASS  censored fraction < 0.9
+
+(newest cell is policy 'uniform', so no matched-cost rate is printed; run with --rates for the backoff cells' rates.)
+[05:43:07] ----- analysis -----
+==============================================================================
+CELLS  (policy keyed first: backoff_s on a uniform cell is a default,
+        not a setting, so it is shown as '-')
+==============================================================================
+  backoff s=0.25 [tlow=0.3 noise=0.4]            seeds=[1, 2, 3]  cost=0.9081 [0.9012,0.9138]
+  backoff s=0.5 [tlow=0.3 noise=0.4]             seeds=[1, 2, 3]  cost=0.8446 [0.8390,0.8510]
+  backoff s=1.0 [tlow=0.0 noise=0.0]             seeds=[1, 2, 3]  cost=0.7817 [0.7768,0.7898]
+  backoff s=1.0 [tlow=0.3 noise=0.4]             seeds=[1, 2, 3]  cost=0.7591 [0.7528,0.7680]
+  uniform p=0.412+floor [tlow=0.3 noise=0.4]     seeds=[1, 2, 3]  cost=0.7174 [0.7004,0.7364]
+  uniform p=0.7591 [tlow=0.3 noise=0.4]          seeds=[1, 2, 3]  cost=0.7587 [0.7510,0.7638]
+  uniform p=0.7817 [tlow=0.3 noise=0.0]          seeds=[1, 2, 3]  cost=0.7823 [0.7782,0.7872]
+  uniform p=0.8446 [tlow=0.3 noise=0.4]          seeds=[1, 2, 3]  cost=0.8462 [0.8420,0.8544]
+  uniform p=0.9081 [tlow=0.3 noise=0.4]          seeds=[1]  cost=0.9108 [0.9108,0.9108]
+
+==============================================================================
+1. COST -- measured vs the predicted T^(1/(1+s))
+==============================================================================
+  The ARM-WIDE rate is mechanism-independent: applied to the
+  fixed-rate arm, which contains no backoff, it returns the same
+  ratio. The roll-conditional rate -- P(verify | reached the roll)
+  -- is the only rate the backoff rule governs, so it is the
+  comparison. Both are printed; only the second is a finding.
+
+  s=0.25  [tlow=0.3 noise=0.4] arm-wide rate 0.9081 (1.92x model -- NOT a finding)
+        roll-conditional 0.7810 [0.7565,0.7958]  vs model 0.4721  = 1.65x the law, n=3 seeds
+        checks forced before the roll (bootstrap + theta_low): 63.8%
+  s=0.5   [tlow=0.3 noise=0.4] arm-wide rate 0.8446 (3.04x model -- NOT a finding)
+        roll-conditional 0.6223 [0.6087,0.6378]  vs model 0.2777  = 2.24x the law, n=3 seeds
+        checks forced before the roll (bootstrap + theta_low): 69.6%
+  s=1.0   [tlow=0.0 noise=0.0] arm-wide rate 0.7817 (5.73x model -- NOT a finding)
+        roll-conditional 0.7795 [0.7745,0.7877]  vs model 0.1364  = 5.71x the law, n=3 seeds
+        checks forced before the roll (bootstrap + theta_low): 1.3%
+  s=1.0   [tlow=0.3 noise=0.4] arm-wide rate 0.7591 (5.56x model -- NOT a finding)
+        roll-conditional 0.4121 [0.4029,0.4232]  vs model 0.1364  = 3.02x the law, n=3 seeds
+        checks forced before the roll (bootstrap + theta_low): 77.8%
+
+  Within-run cost trend, backoff (per 100 rounds, seed-averaged):
+    s=0.25  0.88 -> 0.97 -> 0.94 -> 0.88 -> 0.87
+    s=0.5   0.77 -> 0.94 -> 0.90 -> 0.82 -> 0.80
+    s=1.0   0.63 -> 0.90 -> 0.86 -> 0.79 -> 0.74
+    s=1.0   0.59 -> 0.85 -> 0.84 -> 0.77 -> 0.75
+
+==============================================================================
+2. DETECTION -- backoff vs its cost-matched fixed rate
+==============================================================================
+  flag rate = attackers ever flagged / attacker-appearances at risk.
+  This uses EVERY attacker, censored ones included, so it is the
+  comparison statistic. Median delay is over flagged attackers only
+  and is therefore optimistic for whichever arm censors more.
+
+  cell                                         cost   flagged   flag rate med delay
+  backoff s=0.25 [t0.3 n0.4]                 0.9081     25/30      0.0279       2.0
+  backoff s=0.5 [t0.3 n0.4]                  0.8446     22/30      0.0207       1.0
+  backoff s=1.0 [t0.0 n0.0]                  0.7817     21/30      0.0161       3.0
+  backoff s=1.0 [t0.3 n0.4]                  0.7591     21/30      0.0171       2.0
+  uniform p=0.412+fl [t0.3 n0.4]             0.7174     27/30      0.0327       3.0
+  uniform p=0.7591 [t0.3 n0.4]               0.7587     25/30      0.0263       3.0
+  uniform p=0.7817 [t0.3 n0.0]               0.7823     26/30      0.0303       3.0
+  uniform p=0.8446 [t0.3 n0.4]               0.8462     23/30      0.0224       2.0
+  uniform p=0.9081 [t0.3 n0.4]               0.9108      8/10      0.0225       4.5
+
+  PAIRED COMPARISONS at matched cost (same seeds, same budget):
+
+    [tlow=0.0 noise=0.0] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7817   seeds=[1, 2, 3]
+      cost        backoff 0.7817  uniform 0.7823   (gap 0.0006 -- matched to 0.1%)
+      flag rate   backoff 0.0161  uniform 0.0303   backoff/uniform 0.53x
+      never caught backoff 9  uniform 4   (of 30 attackers each)
+      med delay   backoff 3.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3, 3, 3, 5, 12, 12, 32, 55, 65, 66, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 9, 10, 12, 12, 13, 14, 35, 57, 65, 78, 104]
+      log-rank   z=-1.396  p=0.163   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5448  uniform 0.5406   delta +0.0042
+
+    [tlow=0.3 noise=0.4] backoff s=0.25  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.9081   seeds=[1]
+      cost        backoff 0.9092  uniform 0.9108   (gap 0.0016 -- matched to 0.2%)
+      flag rate   backoff 0.0206  uniform 0.0225   backoff/uniform 0.92x
+      never caught backoff 2  uniform 2   (of 10 attackers each)
+      med delay   backoff 2.5  uniform 4.5  (flagged only)
+      delays      backoff [1, 1, 1, 2, 3, 5, 78, 95]
+                  uniform [1, 1, 1, 2, 7, 12, 34, 92]
+      log-rank   z=+0.016  p=0.987   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5019  uniform 0.5015   delta +0.0004
+
+    [tlow=0.3 noise=0.4] backoff s=0.5  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.8446   seeds=[1, 2, 3]
+      cost        backoff 0.8446  uniform 0.8462   (gap 0.0016 -- matched to 0.2%)
+      flag rate   backoff 0.0207  uniform 0.0224   backoff/uniform 0.93x
+      never caught backoff 8  uniform 7   (of 30 attackers each)
+      med delay   backoff 1.0  uniform 2.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 5, 14, 39, 57, 89]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 5, 22, 35, 37, 46, 70, 87]
+      log-rank   z=-0.129  p=0.898   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5055  uniform 0.5048   delta +0.0007
+
+    [tlow=0.3 noise=0.4] backoff s=1.0  vs  uniform+FLOOR (de-confounded: same floor as backoff), p=0.412   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7174   (gap 0.0417 -- matched to 5.5%)
+      flag rate   backoff 0.0171  uniform 0.0327   backoff/uniform 0.52x
+      never caught backoff 9  uniform 3   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 9, 9, 11, 35, 49, 51, 65, 66, 70, 96]
+      log-rank   z=-1.288  p=0.198   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5044   delta -0.0028
+
+    [tlow=0.3 noise=0.4] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7591   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7587   (gap 0.0004 -- matched to 0.1%)
+      flag rate   backoff 0.0171  uniform 0.0263   backoff/uniform 0.65x
+      never caught backoff 9  uniform 5   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
+      log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
+[05:43:10] full log: results/long500/campaign.log
