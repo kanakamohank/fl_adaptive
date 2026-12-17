@@ -27,6 +27,27 @@ from src.utils.data_utils import (
 
 logger = logging.getLogger(__name__)
 
+def _provenance() -> Dict[str, Any]:
+    """Host and library versions, captured when a results object is built.
+
+    Best-effort: a missing library records the exception rather than raising,
+    because losing a run to a provenance probe would be absurd.
+    """
+    import platform
+    import socket
+    out = {
+        "hostname": socket.gethostname(),
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+    }
+    for name in ("torch", "flwr", "ray", "numpy"):
+        try:
+            out[name] = __import__(name).__version__
+        except Exception as exc:  # noqa: BLE001 - never fail a run over this
+            out[name] = f"unavailable: {type(exc).__name__}"
+    return out
+
+
 @dataclass
 class PipelineConfig:
     num_rounds: int = 100
@@ -245,6 +266,13 @@ class PipelineResults:
     # Without it, results/atk_a10_twagg looked like a defended run when in
     # fact no attack was ever attempted.
     attack_execution: Dict[str, Any] = field(default_factory=dict)
+    # Which machine and library versions produced this cell. Recorded because
+    # this project now runs on more than one machine and nothing in the
+    # results said which: a campaign silently moved between a host with
+    # torch 2.2.2 / flwr 1.23 and one with flwr 1.46, and the only way to
+    # tell was the shell prompt in a pasted terminal. Mixing machines inside
+    # one comparison is a confound, so it has to be visible in the data.
+    provenance: Dict[str, Any] = field(default_factory=_provenance)
     # Rounds from a client's first executed attack to its first flag.
     # Carries its own censoring rate; see
     # TavsEspStrategy.detection_delay_summary.
