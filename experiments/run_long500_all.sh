@@ -55,6 +55,8 @@ HOURS="${HOURS:-10}"
 #   python3 -I experiments/schedule_dryrun.py --rescale lo,hi --clean --theta-low 0.0
 # before spending a night on it.
 RESCALE="${RESCALE:-0.6,1.5}"
+FAILS=0
+MAX_FAILS="${MAX_FAILS:-3}"
 NOISE="${NOISE:-0.4}"
 # The pilot rejects a half-zero noise config on purpose
 # (pilot_skip_comparison.py:104-113): one knob at zero would produce no flips
@@ -133,8 +135,24 @@ run_cell () {   # $1 = description, $2 = seed, $3... = policy flags
   "$PY" experiments/pilot_skip_comparison.py --seeds "$seed" $(common) "$@" \
     >> "$LOG" 2>&1
   local rc=$?
-  say "DONE $desc seed=$seed exit=$rc  $(( ( $(date +%s) - t0 ) / 60 )) min"
-  [ "$rc" -eq 0 ] || say "  WARNING: that cell failed; continuing with the rest."
+  local mins=$(( ( $(date +%s) - t0 ) / 60 ))
+  say "DONE $desc seed=$seed exit=$rc  $mins min"
+  if [ "$rc" -eq 0 ]; then
+    FAILS=0
+  else
+    FAILS=$((FAILS + 1))
+    say "  WARNING: that cell failed after $mins min (failure $FAILS of $MAX_FAILS)."
+    # A cell that dies in under a minute did not train: it is almost always
+    # the environment, not this configuration, and every later cell will die
+    # the same way. Marching through the whole queue just buries the real
+    # error thousands of lines up the log.
+    if [ "$FAILS" -ge "$MAX_FAILS" ]; then
+      say "ABORTING: $FAILS cells failed in a row. This is an environment"
+      say "  problem, not a per-cell one. The error is above; fix it and"
+      say "  re-run (finished cells are skipped)."
+      return 1
+    fi
+  fi
   return 0
 }
 
@@ -163,6 +181,7 @@ plain_uniform_stage () {   # $1 = s matched, $2... = seeds
   # fixed rate would match neither arm.
   p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
       LONG500_THETA_LOW=0.0 LONG500_NOISE="$NOISE" \
+      LONG500_RESCALE="$RESCALE" \
       "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
   if [ -z "${p:-}" ]; then
@@ -198,7 +217,8 @@ uniform_floor_stage () {   # $1 = s to match, $2... = seeds
   # `continue`s, so forced checks add ON TOP of the roll rate: total =
   # f + (1-f)*p. Passing backoff's total rate here would overshoot the cost
   # this stage exists to match. --floor-rates solves for p instead.
-  p=$("$PY" -I experiments/long500_gate.py --floor-rates 2>/dev/null \
+  p=$(LONG500_THETA_LOW=0.3 LONG500_NOISE="$NOISE" LONG500_RESCALE="$RESCALE" \
+      "$PY" -I experiments/long500_gate.py --floor-rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
   if [ -z "${p:-}" ]; then
     say "SKIP uniform+floor matched to s=$s: no backoff results yet."
@@ -217,7 +237,8 @@ uniform_floor_stage () {   # $1 = s to match, $2... = seeds
 uniform_stage () {   # $1 = s to match, $2... = seeds
   local s="$1"; shift
   local p
-  p=$("$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+  p=$(LONG500_THETA_LOW=0.3 LONG500_NOISE="$NOISE" LONG500_RESCALE="$RESCALE" \
+      "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
   if [ -z "${p:-}" ]; then
     say "SKIP uniform matched to s=$s: no backoff results to match against yet."

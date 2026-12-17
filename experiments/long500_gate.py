@@ -76,6 +76,8 @@ def describe(path: str) -> dict:
         "num_rounds": cfg.get("num_rounds"),
         "theta_low": float(tavs.get("theta_low", 0.3)),
         "noise_fraction": float(cfg.get("label_noise_client_fraction") or 0.0),
+        "rescale": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5))},'
+                    f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0))}'),
         "attacks_attempted": ae.get("attempted"),
         "attacks_executed": ae.get("executed"),
         "attackers_at_risk": at_risk,
@@ -113,9 +115,18 @@ def main() -> int:
         # to match. Estimated from the backoff cells' own f; the floor
         # population can differ between arms, so the realised cost must be
         # checked afterwards and the cell re-run if it misses.
+        want_tl = os.environ.get("LONG500_THETA_LOW")
+        want_nz = os.environ.get("LONG500_NOISE")
+        want_rs = os.environ.get("LONG500_RESCALE")
         by_s: dict[float, list[tuple[float, float]]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff" or c["backoff_s"] is None:
+                continue
+            if want_tl is not None and abs(c["theta_low"] - float(want_tl)) > 1e-9:
+                continue
+            if want_nz is not None and abs(c["noise_fraction"] - float(want_nz)) > 1e-9:
+                continue
+            if want_rs is not None and c["rescale"] != want_rs:
                 continue
             doc = json.load(open(c["path"]))
             dec = sum(int(r.get("num_decoys") or 0)
@@ -150,6 +161,7 @@ def main() -> int:
         # to their mean would match neither.
         want_tl = os.environ.get("LONG500_THETA_LOW")
         want_nz = os.environ.get("LONG500_NOISE")
+        want_rs = os.environ.get("LONG500_RESCALE")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -160,6 +172,8 @@ def main() -> int:
             if want_tl is not None and abs(c["theta_low"] - float(want_tl)) > 1e-9:
                 continue
             if want_nz is not None and abs(c["noise_fraction"] - float(want_nz)) > 1e-9:
+                continue
+            if want_rs is not None and c["rescale"] != want_rs:
                 continue
             by_s.setdefault(s, []).append(r)
         if (want_tl, want_nz) != (None, None):
