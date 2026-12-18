@@ -188,15 +188,23 @@ plain_backoff_stage () {   # $1 = s, $2... = seeds
 plain_uniform_stage () {   # $1 = s matched, $2... = seeds
   local s="$1"; shift
   local p
-  # Match ONLY against the plain cells: theta_low=0 and this run's noise
-  # fraction. Without the filter the lookup would average the floored cells
-  # in too, and a floored cell's cost at the same s is far higher, so the
-  # fixed rate would match neither arm.
+  # MATCH_P pins the fixed rate. Without it the rate is recomputed from
+  # whatever backoff cells exist, so ADDING BACKOFF SEEDS MOVES IT: seeds
+  # 4-7 shifted the mean from 0.2178 to 0.2130, the tag changed from
+  # unif0218 to unif0213, --skip-completed no longer recognised the finished
+  # uniform cells, and three of them were re-run into a second directory.
+  # The arm forked and 3 of 8 cells were wasted. Pin it when extending an
+  # existing comparison:  MATCH_P=0.213
+  if [ -n "${MATCH_P:-}" ]; then
+    p="$MATCH_P"
+    say "matched rate PINNED to $p (MATCH_P set), not recomputed"
+  else
   p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
       LONG500_THETA_LOW=0.0 LONG500_NOISE="$NOISE" \
       LONG500_RESCALE="$RESCALE" \
       "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
       | awk -v s="$s" '$1 == s {print $2}')
+  fi
   if [ -z "${p:-}" ]; then
     say "SKIP plain uniform: no PLAIN backoff results (theta_low=0,"
     say "  noise=$NOISE) to match against yet."
