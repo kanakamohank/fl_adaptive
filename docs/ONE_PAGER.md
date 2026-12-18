@@ -111,11 +111,17 @@ ratio at `t = 50` is favourable; it is 1.10–1.59.)
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector
-achieves 14.2% recall (45/316) against a 10.7% false-positive rate
-(344/3202) — a 3.5 pp gap, **not significant** (z ≈ 1.7, p ≈ 0.09), and the
-316 checks cluster within ~10 attackers × 10 seeds, so the effective n is far
-smaller. A detector near its own false-positive rate cannot separate
-streaks, so attacker and honest skip rates coincide (47.5% vs 47.4%). This
+is real but barely so. **Updated on the 500-round clean cells** (674
+attacker client-rounds, 2593 honest — far more data than the 40-round arm
+this previously quoted): recall **17.8%** against a false-positive rate of
+**14.4%**, a **3.4 pp** gap with pooled z = 2.18, **p = 0.029**. So the
+earlier reading — "statistically indistinguishable from its own
+false-positive rate" (14.2% vs 10.7%, p ≈ 0.09) — was a small-sample
+artefact and is **withdrawn**: BVD does separate ALIE attackers, just
+by 3.4 points. A detector that flags attackers 17.8% of the time and
+honest clients 14.4% of the time has almost no discriminative power,
+so attacker and honest skip rates still coincide (47.5% vs 47.4%), and
+a schedule keyed on its verdict has almost nothing to key on. This
 follows from Result 1 and is reported as a corollary, not a finding.
 
 **Supporting negative result.** Stealth here is a *detector design* limit,
@@ -159,37 +165,46 @@ the roll. Decomposing the non-monotone total rate (0.59 → 0.85 → 0.84 → 0.
 and a roll component that falls monotonically, 0.50 → 0.19. **The saving is
 real and is then drowned by a floor outside the law.**
 
-**4a-bis. ROOT CAUSE: the rescale window is mis-set, so the streak resets on
-~88% of checks and backoff can never back off (measured).** Rung 1 ran
-backoff with the trust floor off (`--theta-low 0.0`) and no label noise, so
-the rule decides 98.7% of client-rounds. It did **worse**, not better:
+**4a-bis. The rescale window was the blocker; fixing it makes the cost law
+nearly hold (measured).** The behaviour score is
+`1 − clip((raw − lo)/(hi − lo), 0, 1)` (`tavs_esp_strategy.py:1360-1380`) and
+the streak resets at score ≤ 0.8, i.e. raw ≥ `lo + 0.2(hi − lo)`. At the
+shipped window `(0.6, 1.5)` that threshold is **0.780** while the signal's own
+median is **2.57**, so the score pins near 0 and the streak resets on ~88% of
+checks. Widening it to `(0.5, 20.0)` moves the threshold to 4.40. Measured at
+`s`=1, floor off, no noise, 3 seeds:
 
-| rung | forced before the roll | roll-conditional rate | vs the law |
-|---|---|---|---|
-| floor on, 40% noise | 77.8% | 0.412 | 3.02× |
-| **floor off, clean** | **1.3%** | **0.780** | **5.71×** |
+| window | streak reset | roll-conditional | vs the law | arm cost |
+|---|---|---|---|---|
+| (0.6, 1.5) | ~88% | 0.780 | 5.71× | 0.7817 |
+| **(0.5, 20.0)** | ~23% | **0.210** | **1.54×** | **0.2178** |
 
-Given the whole budget, backoff skips only 22% of checks. The cause is the
-trust signal's rescale window, not the schedule and not the floor. With
-`trust_signal = pretrain_loss_var`, the behaviour score is
-`1 − clip((raw − 0.6)/(1.5 − 0.6), 0, 1)` (`tavs_esp_strategy.py:1360-1380`),
-and the streak resets when that score ≤ `streak_score_cutoff` = 0.8, i.e.
-when **raw ≥ 0.780**. But the raw signal's median in these clean runs is
-**2.57** (p90 ≈ 5.0) — three to six times the top of the window — so `scaled`
-clips at 1.0 and the score is pinned near **0** for most clients. Measured
-reset rate: **88.5% / 88.0% / 87.4%** of verified client-rounds, with no
-label noise and the detector flagging only 1.5% as outliers. A reset on ~88%
-of checks holds the mean streak near 0.14, which is what produces the
-measured p ≈ 0.78.
+**The mechanism works once its state variable is allowed to advance.** The
+cost law was never refuted; it was never tested. Predictions from
+`experiments/schedule_dryrun.py`, committed before the run, were 0.233
+roll-conditional and 0.241 arm cost against 0.2099 and 0.2178 measured —
+a schedule-only simulator calibrated on the signal distribution predicts
+these runs to within ~10%, in seconds rather than a night.
 
-**So the mechanism never gets to run.** Every earlier cost number measured a
-schedule whose state variable is wiped almost every time it is read. The
-window `(0.6, 1.5)` is a run flag, not a default — the code's own default is
-`(0.5, 3.0)` — and neither reaches a median of 2.57. This is a calibration
-defect, not a property of `(j+1)^(−s)`, and it is the first thing a
-replication would have to fix.
+**4a-ter. Repeatability.** The same cell re-run on the same machine gives cost
+0.7866 against 0.7898 (**0.41%**) and late accuracy 0.5536 against 0.5502.
+That is the noise floor any claim has to clear. Runs are not bit-identical.
 
-**4b. De-confounded, backoff detects worse — consistently, but still short
+**4b. Backoff detects worse in every comparison, and in none of them
+significantly.** Five paired cost-matched comparisons now exist, hazard ratio
+backoff/fixed-rate: **0.92× (s=0.25), 0.93× (s=0.5), 0.65× (s=1 floorless),
+0.52× (s=1 with matched floor), 0.71× (s=1 clean, working rescale)**. All five
+point the same way; sign test one-sided p = 0.031, two-sided p = 0.063 — and
+they are **not independent** (shared seeds, one codebase, one dataset), so
+this is a direction, not a result. Individually none is significant: the
+clean working-rescale cell gives 6 of 30 attackers never caught against 3 of
+30, log-rank **p = 0.380**, Fisher on never-caught **p = 0.472**, worse in 2
+of 3 seeds, accuracy −0.0019. Its cost match is also the weakest so far —
+the fixed rate spent **4.4% more** (0.2274 vs 0.2178), which flatters the
+fixed rate rather than backoff, though a 4.4% budget gap cannot produce a
+41% hazard gap.
+
+**4b-prior. De-confounded, backoff detects worse — consistently, but still short
 of significance.** The fixed-rate arm originally had no `theta_low` floor
 while backoff took 78% of its checks from one, so cost was matched but
 composition was not. Re-running the fixed rate **with the same floor**

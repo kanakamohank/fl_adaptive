@@ -57,6 +57,12 @@ HOURS="${HOURS:-10}"
 RESCALE="${RESCALE:-0.6,1.5}"
 FAILS=0
 MAX_FAILS="${MAX_FAILS:-3}"
+# Seeds for the two PLAIN stages, space-separated. Separate from SEEDS
+# (comma-separated, passed to --seeds for one cell) because these are
+# iterated a cell at a time so the time budget is checked per cell.
+# --skip-completed means adding seeds re-runs nothing already finished:
+#   PLAIN_SEEDS="1 2 3 4 5 6 7"
+PLAIN_SEEDS="${PLAIN_SEEDS:-1 2 3}"
 NOISE="${NOISE:-0.4}"
 # The pilot rejects a half-zero noise config on purpose
 # (pilot_skip_comparison.py:104-113): one knob at zero would produce no flips
@@ -71,8 +77,12 @@ MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
 # awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
 # (HOURS=0.01 is how the budget-exhausted path is tested).
 DEADLINE=$(awk -v h="$HOURS" -v now="$(date +%s)" 'BEGIN{printf "%d", now + h*3600}')
-LOG="results/long500/campaign.log"
-mkdir -p results/long500
+# The log follows RESULTS_DIR. It used to be hardcoded to the main campaign
+# directory, so a side run such as the machine-check control wrote its
+# output into the real campaign's log -- confusing to read and easy to
+# mistake for campaign progress.
+LOG="${RESULTS_DIR:-results/long500}/campaign.log"
+mkdir -p "${RESULTS_DIR:-results/long500}"
 
 say () { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$LOG"; }
 
@@ -93,8 +103,11 @@ if ! PY="$(pick_python)"; then
 fi
 [ -f data/cifar10n/CIFAR-10_human.pt ] || {
   echo "ERROR: data/cifar10n/CIFAR-10_human.pt is missing." >&2; exit 1; }
+# Refuse to start a 7-hour campaign on an interpreter that cannot run a
+# Flower simulation. See experiments/_sim_preflight.py for why.
+"$PY" experiments/_sim_preflight.py || exit 1
 
-say "rescale window $RESCALE"
+say "rescale window $RESCALE; plain seeds: $PLAIN_SEEDS"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
@@ -251,8 +264,8 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
   done
 }
 
-plain_backoff_stage 1.0  1 2 3   && \
-plain_uniform_stage 1.0  1 2 3   && \
+plain_backoff_stage 1.0  $PLAIN_SEEDS   && \
+plain_uniform_stage 1.0  $PLAIN_SEEDS   && \
 backoff_stage 1.0  2 3           && \
 uniform_stage 1.0  1 2 3         && \
 uniform_floor_stage 1.0  1 2 3   && \
