@@ -1,100 +1,36 @@
-[05:40:21] rescale window 0.5,20.0
-[05:40:21] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
-[05:40:21] campaign start -- budget 7h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+[16:22:14] rescale window 0.5,20.0
+[16:22:14] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[16:22:14] campaign start -- budget 7h, 68 min/cell (measured), interpreter ./.venv/bin/python3
   device: mps
-[05:40:22] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
-[05:40:33] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=1  0 min
-[05:40:33]   WARNING: that cell failed; continuing with the rest.
-[05:40:33] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
-[05:40:38] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=1  0 min
-[05:40:38]   WARNING: that cell failed; continuing with the rest.
-[05:40:38] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
-[05:40:44] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=1  0 min
-[05:40:44]   WARNING: that cell failed; continuing with the rest.
-[05:40:47] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1
-[05:40:53] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=1 exit=1  0 min
-[05:40:53]   WARNING: that cell failed; continuing with the rest.
-[05:40:53] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2
-[05:40:59] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=2 exit=1  0 min
-[05:40:59]   WARNING: that cell failed; continuing with the rest.
-[05:40:59] RUN PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3
-[05:41:05] DONE PLAIN uniform p=0.7817 (no floor, vs s=1.0) seed=3 exit=1  0 min
-[05:41:05]   WARNING: that cell failed; continuing with the rest.
-[05:41:05] RUN backoff s=1.0 seed=2
-[05:41:10] DONE backoff s=1.0 seed=2 exit=1  0 min
-[05:41:10]   WARNING: that cell failed; continuing with the rest.
-[05:41:10] RUN backoff s=1.0 seed=3
-[05:41:16] DONE backoff s=1.0 seed=3 exit=1  0 min
-[05:41:16]   WARNING: that cell failed; continuing with the rest.
-[05:41:19] uniform arm matched to backoff s=1.0 at p=0.7704 (read from the runs)
-[05:41:19] RUN uniform p=0.7704 (matches s=1.0) seed=1
-[05:41:25] DONE uniform p=0.7704 (matches s=1.0) seed=1 exit=1  0 min
-[05:41:25]   WARNING: that cell failed; continuing with the rest.
-[05:41:25] RUN uniform p=0.7704 (matches s=1.0) seed=2
-[05:41:31] DONE uniform p=0.7704 (matches s=1.0) seed=2 exit=1  0 min
-[05:41:31]   WARNING: that cell failed; continuing with the rest.
-[05:41:31] RUN uniform p=0.7704 (matches s=1.0) seed=3
-[05:41:37] DONE uniform p=0.7704 (matches s=1.0) seed=3 exit=1  0 min
-[05:41:37]   WARNING: that cell failed; continuing with the rest.
-[05:41:41] de-confounded uniform arm matched to backoff s=1.0: roll p=0.6719 plus the
-[05:41:41]   theta_low floor, solved so TOTAL cost matches. Verify the realised
-[05:41:42]   cost afterwards -- the floor population can differ between arms.
-[05:41:42] RUN uniform+floor p=0.6719 (matches s=1.0) seed=1
-[05:41:47] DONE uniform+floor p=0.6719 (matches s=1.0) seed=1 exit=1  0 min
-[05:41:47]   WARNING: that cell failed; continuing with the rest.
-[05:41:47] RUN uniform+floor p=0.6719 (matches s=1.0) seed=2
-[05:41:53] DONE uniform+floor p=0.6719 (matches s=1.0) seed=2 exit=1  0 min
-[05:41:53]   WARNING: that cell failed; continuing with the rest.
-[05:41:53] RUN uniform+floor p=0.6719 (matches s=1.0) seed=3
-[05:41:59] DONE uniform+floor p=0.6719 (matches s=1.0) seed=3 exit=1  0 min
-[05:41:59]   WARNING: that cell failed; continuing with the rest.
-[05:41:59] RUN backoff s=0.5 seed=2
-[05:42:05] DONE backoff s=0.5 seed=2 exit=1  0 min
-[05:42:05]   WARNING: that cell failed; continuing with the rest.
-[05:42:05] RUN backoff s=0.5 seed=3
-[05:42:11] DONE backoff s=0.5 seed=3 exit=1  0 min
-[05:42:11]   WARNING: that cell failed; continuing with the rest.
-[05:42:14] uniform arm matched to backoff s=0.5 at p=0.8446 (read from the runs)
-[05:42:14] RUN uniform p=0.8446 (matches s=0.5) seed=1
-[05:42:20] DONE uniform p=0.8446 (matches s=0.5) seed=1 exit=1  0 min
-[05:42:20]   WARNING: that cell failed; continuing with the rest.
-[05:42:20] RUN uniform p=0.8446 (matches s=0.5) seed=2
-[05:42:25] DONE uniform p=0.8446 (matches s=0.5) seed=2 exit=1  0 min
-[05:42:25]   WARNING: that cell failed; continuing with the rest.
-[05:42:25] RUN uniform p=0.8446 (matches s=0.5) seed=3
-[05:42:31] DONE uniform p=0.8446 (matches s=0.5) seed=3 exit=1  0 min
-[05:42:31]   WARNING: that cell failed; continuing with the rest.
-[05:42:31] RUN backoff s=0.25 seed=2
-[05:42:37] DONE backoff s=0.25 seed=2 exit=1  0 min
-[05:42:37]   WARNING: that cell failed; continuing with the rest.
-[05:42:37] RUN backoff s=0.25 seed=3
-[05:42:43] DONE backoff s=0.25 seed=3 exit=1  0 min
-[05:42:43]   WARNING: that cell failed; continuing with the rest.
-[05:42:46] uniform arm matched to backoff s=0.25 at p=0.9081 (read from the runs)
-[05:42:46] RUN uniform p=0.9081 (matches s=0.25) seed=1
-[05:42:52] DONE uniform p=0.9081 (matches s=0.25) seed=1 exit=1  0 min
-[05:42:52]   WARNING: that cell failed; continuing with the rest.
-[05:42:52] RUN uniform p=0.9081 (matches s=0.25) seed=2
-[05:42:58] DONE uniform p=0.9081 (matches s=0.25) seed=2 exit=1  0 min
-[05:42:58]   WARNING: that cell failed; continuing with the rest.
-[05:42:58] RUN uniform p=0.9081 (matches s=0.25) seed=3
-[05:43:04] DONE uniform p=0.9081 (matches s=0.25) seed=3 exit=1  0 min
-[05:43:04]   WARNING: that cell failed; continuing with the rest.
-[05:43:04] ----- campaign stopped or complete; gate and analysis follow -----
+[16:22:15] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
+[17:30:06] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=0  67 min
+[17:30:06] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
+[18:37:57] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=0  67 min
+[18:37:57] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
+[19:44:44] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=0  66 min
+[19:44:46] RUN PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=1
+[20:52:08] DONE PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=1 exit=0  67 min
+[20:52:08] RUN PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=2
+[21:58:59] DONE PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=2 exit=0  66 min
+[21:58:59] RUN PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=3
+[23:05:01] DONE PLAIN uniform p=0.2178 (no floor, vs s=1.0) seed=3 exit=0  66 min
+[23:05:01] STOPPING: 17 min left, a cell needs ~68 min.
+[23:05:01] Re-run this script to continue; finished cells are skipped.
+[23:05:01] ----- campaign stopped or complete; gate and analysis follow -----
 }
 
-GATE on results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar10n-worst_trust-pretrain-loss-var_pv-rescale-06-15_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0908_naive/skip00/tavs_skip_seed1/pipeline_results.json
+GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0218_naive/skip00/tavs_skip_seed3/pipeline_results.json
   PASS  attacks executed > 0
   PASS  attackers at risk > 0
   PASS  censored fraction < 0.9
 
 (newest cell is policy 'uniform', so no matched-cost rate is printed; run with --rates for the backoff cells' rates.)
-[05:43:07] ----- analysis -----
-      med delay   backoff 3.0  uniform 3.0  (flagged only)
-      delays      backoff [1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3, 3, 3, 5, 12, 12, 32, 55, 65, 66, 92]
+[23:05:03] ----- analysis -----
+      med delay   backoff 4.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 10, 12, 12, 16, 19, 21, 22, 23, 26, 32, 39, 53, 55, 55, 65, 66, 83, 88, 92, 92]
                   uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 9, 10, 12, 12, 13, 14, 35, 57, 65, 78, 104]
-      log-rank   z=-1.396  p=0.163   (censoring-aware; censored attackers contribute time at risk)
-      late acc    backoff 0.5448  uniform 0.5406   delta +0.0042
+      log-rank   z=-1.502  p=0.133   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5589  uniform 0.5406   delta +0.0184
 
     [tlow=0.3 noise=0.4] backoff s=0.25  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.9081   seeds=[1]
       cost        backoff 0.9092  uniform 0.9108   (gap 0.0016 -- matched to 0.2%)
@@ -135,4 +71,4 @@ GATE on results/long500/r500/split-dirichlet_a1_N50_C10_noiseC40_R100_type-cifar
                   uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
       log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
       late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
-[05:43:10] full log: results/long500/campaign.log
+[23:05:05] full log: results/long500/campaign.log
