@@ -111,11 +111,17 @@ ratio at `t = 50` is favourable; it is 1.10–1.59.)
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector
-achieves 14.2% recall (45/316) against a 10.7% false-positive rate
-(344/3202) — a 3.5 pp gap, **not significant** (z ≈ 1.7, p ≈ 0.09), and the
-316 checks cluster within ~10 attackers × 10 seeds, so the effective n is far
-smaller. A detector near its own false-positive rate cannot separate
-streaks, so attacker and honest skip rates coincide (47.5% vs 47.4%). This
+is real but barely so. **Updated on the 500-round clean cells** (674
+attacker client-rounds, 2593 honest — far more data than the 40-round arm
+this previously quoted): recall **17.8%** against a false-positive rate of
+**14.4%**, a **3.4 pp** gap with pooled z = 2.18, **p = 0.029**. So the
+earlier reading — "statistically indistinguishable from its own
+false-positive rate" (14.2% vs 10.7%, p ≈ 0.09) — was a small-sample
+artefact and is **withdrawn**: BVD does separate ALIE attackers, just
+by 3.4 points. A detector that flags attackers 17.8% of the time and
+honest clients 14.4% of the time has almost no discriminative power,
+so attacker and honest skip rates still coincide (47.5% vs 47.4%), and
+a schedule keyed on its verdict has almost nothing to key on. This
 follows from Result 1 and is reported as a corollary, not a finding.
 
 **Supporting negative result.** Stealth here is a *detector design* limit,
