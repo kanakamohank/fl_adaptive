@@ -99,7 +99,7 @@ cost axis belongs to A.
 
 | strategy | defects | backoff vs fixed rate |
 |---|---|---|
-| **naive** | every round from the start | backoff wins — 3.3× lower delay at matched cost |
+| **naive** | every round from the start | backoff wins — 3.3× lower delay at matched cost **at `fpr` = 0 and `q` = 0**; with attackers active from the start and the measured false-positive rate, Result 4 measures backoff *losing* (hazard 0.65×) |
 | **on-off / strategic** | behaves honestly for `T`, then defects | **backoff loses; worst case 2.07–2.43× at `s`=1, 1.34–1.52× at `s`=0.5** |
 | **evasive** | stands down whenever told it is being verified | defeated by decoys: 69.6% of verified attacker-rounds were hidden checks |
 
