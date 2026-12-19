@@ -56,6 +56,7 @@ def load(**want):
             "tlow": float(tavs.get("theta_low", 0.3)),
             "noise": float(cfg.get("label_noise_client_fraction") or 0.0),
             "rs_hi": float(tavs.get("pretrain_loss_var_rescale_hi", 3.0)),
+            "detector": str(tavs.get("detector_mode") or "bvd"),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -103,10 +104,28 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
-RUNG1B_U = dict(policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
-RUNG1_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
-RUNG4_B = dict(policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
+RUNG1B_B = dict(detector="bvd", policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
+RUNG1B_U = dict(detector="bvd", policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
+RUNG1_B = dict(detector="bvd", policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
+RUNG4_B = dict(detector="bvd", policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
+DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, detector="synthetic")
+DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0, detector="synthetic")
+
+
+def attacker_budget_share(docs):
+    """Attacker share of verified client-rounds. Attackers are 20% of the
+    population, so above 0.20 means the schedule concentrates scrutiny."""
+    a = h = 0
+    for doc in docs:
+        byz = set(doc["byzantine_client_config_ids"])
+        cmap = doc["cid_to_client_config_id"]
+        for _rnd, row in doc["round_assignments"].items():
+            for cid in (row.get("verified") or []):
+                if cmap.get(cid) in byz:
+                    a += 1
+                else:
+                    h += 1
+    return a / (a + h) if a + h else float("nan")
 
 
 def claims():
@@ -140,6 +159,14 @@ def claims():
          lambda: (lambda ds: sum(sum(r["num_outliers"] for r in d["scheduling_history"]) for d in ds)
                   / sum(sum(r["num_verified"] for r in d["scheduling_history"]) for d in ds))(
              load(**RUNG1_B))),
+        ("det pair hazard ratio", "Result 5", 0.89, 0.02,
+         lambda: hazard(load(**DET_B)) / hazard(load(**DET_U))),
+        ("det pair backoff cost", "Result 5", 0.3155, 0.002,
+         lambda: statistics.mean(cost(d) for d in load(**DET_B))),
+        ("backoff targeting, strong detector", "Result 5a", 0.588, 0.005,
+         lambda: attacker_budget_share(load(**DET_B))),
+        ("backoff targeting, weak detector", "Result 5a", 0.200, 0.005,
+         lambda: attacker_budget_share(load(**RUNG1B_B))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(
              sum(r["num_decoys"] for r in d["scheduling_history"])
