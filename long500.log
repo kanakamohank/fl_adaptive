@@ -1,44 +1,51 @@
 /Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
   warnings.warn(
   simulation backend OK: flwr 1.33.0, ray 2.55.1
-[02:55:07] rescale window 0.5,20.0; plain seeds: 1 2 3 4 5 6 7
-[02:55:07] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
-[02:55:07] campaign start -- budget 10h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+[15:16:40] rescale window 0.5,20.0; plain seeds: 1 2 3 4 5 6 7
+[15:16:40] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[15:16:40] campaign start -- budget 4h, 68 min/cell (measured), interpreter ./.venv/bin/python3
   device: mps
-[02:55:08] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
-[02:55:10] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=0  0 min
-[02:55:10] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
-[02:55:12] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=0  0 min
-[02:55:12] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
-[02:55:14] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=0  0 min
-[02:55:14] RUN PLAIN backoff s=1.0 (no trust floor) seed=4
-[04:01:49] DONE PLAIN backoff s=1.0 (no trust floor) seed=4 exit=0  66 min
-[04:01:49] RUN PLAIN backoff s=1.0 (no trust floor) seed=5
-[05:09:43] DONE PLAIN backoff s=1.0 (no trust floor) seed=5 exit=0  67 min
-[05:09:43] RUN PLAIN backoff s=1.0 (no trust floor) seed=6
-[06:17:33] DONE PLAIN backoff s=1.0 (no trust floor) seed=6 exit=0  67 min
-[06:17:33] RUN PLAIN backoff s=1.0 (no trust floor) seed=7
-[07:25:13] DONE PLAIN backoff s=1.0 (no trust floor) seed=7 exit=0  67 min
-[07:25:15] RUN PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=1
-[08:32:24] DONE PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=1 exit=0  67 min
-[08:32:24] RUN PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=2
-[09:40:58] DONE PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=2 exit=0  68 min
-[09:40:58] RUN PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=3
-[10:48:41] DONE PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=3 exit=0  67 min
-[10:48:42] RUN PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=4
-[11:56:15] DONE PLAIN uniform p=0.2130 (no floor, vs s=1.0) seed=4 exit=0  67 min
-[11:56:15] STOPPING: 58 min left, a cell needs ~68 min.
-[11:56:15] Re-run this script to continue; finished cells are skipped.
-[11:56:15] ----- campaign stopped or complete; gate and analysis follow -----
+[15:16:41] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
+[15:16:43] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=0  0 min
+[15:16:43] RUN PLAIN backoff s=1.0 (no trust floor) seed=2
+[15:16:45] DONE PLAIN backoff s=1.0 (no trust floor) seed=2 exit=0  0 min
+[15:16:45] RUN PLAIN backoff s=1.0 (no trust floor) seed=3
+[15:16:47] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=0  0 min
+[15:16:47] RUN PLAIN backoff s=1.0 (no trust floor) seed=4
+[15:16:49] DONE PLAIN backoff s=1.0 (no trust floor) seed=4 exit=0  0 min
+[15:16:49] RUN PLAIN backoff s=1.0 (no trust floor) seed=5
+[15:16:51] DONE PLAIN backoff s=1.0 (no trust floor) seed=5 exit=0  0 min
+[15:16:51] RUN PLAIN backoff s=1.0 (no trust floor) seed=6
+[15:16:53] DONE PLAIN backoff s=1.0 (no trust floor) seed=6 exit=0  0 min
+[15:16:53] RUN PLAIN backoff s=1.0 (no trust floor) seed=7
+[15:16:55] DONE PLAIN backoff s=1.0 (no trust floor) seed=7 exit=0  0 min
+[15:16:55] matched rate PINNED to 0.213 (MATCH_P set), not recomputed
+[15:16:55] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=1
+[15:16:57] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=1 exit=0  0 min
+[15:16:57] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=2
+[15:16:59] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=2 exit=0  0 min
+[15:16:59] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=3
+[15:17:00] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=3 exit=0  0 min
+[15:17:01] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=4
+[15:17:02] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=4 exit=0  0 min
+[15:17:02] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=5
+[16:24:26] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=5 exit=0  67 min
+[16:24:26] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=6
+[17:32:42] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=6 exit=0  68 min
+[17:32:42] RUN PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=7
+[18:41:35] DONE PLAIN uniform p=0.213 (no floor, vs s=1.0) seed=7 exit=0  68 min
+[18:41:35] STOPPING: 34 min left, a cell needs ~68 min.
+[18:41:35] Re-run this script to continue; finished cells are skipped.
+[18:41:35] ----- campaign stopped or complete; gate and analysis follow -----
 }
 
-GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0213_naive/skip00/tavs_skip_seed4/pipeline_results.json
+GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0213_naive/skip00/tavs_skip_seed7/pipeline_results.json
   PASS  attacks executed > 0
   PASS  attackers at risk > 0
   PASS  censored fraction < 0.9
 
 (newest cell is policy 'uniform', so no matched-cost rate is printed; run with --rates for the backoff cells' rates.)
-[11:56:17] ----- analysis -----
+[18:41:38] ----- analysis -----
       med delay   backoff 2.5  uniform 4.5  (flagged only)
       delays      backoff [1, 1, 1, 2, 3, 5, 78, 95]
                   uniform [1, 1, 1, 2, 7, 12, 34, 92]
@@ -84,4 +91,4 @@ GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-los
                   uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
       log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
       late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
-[11:56:20] full log: results/long500/campaign.log
+[18:41:40] full log: results/long500/campaign.log

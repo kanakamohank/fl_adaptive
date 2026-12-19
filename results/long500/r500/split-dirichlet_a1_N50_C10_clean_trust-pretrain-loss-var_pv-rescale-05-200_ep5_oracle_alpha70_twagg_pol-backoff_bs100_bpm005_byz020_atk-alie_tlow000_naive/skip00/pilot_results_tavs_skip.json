@@ -577,13 +577,14 @@
       "total_verified": 1064,
       "total_promoted": 3936,
       "observed_skip_rate": 0.7872,
-      "elapsed_seconds": 4057.6570749282837,
+      "elapsed_seconds": 0.0,
       "noise_diagnostic": {
         "noise_injected": false,
         "n_noisy": 0,
         "strategy_class": "TavsEspStrategy",
         "diagnostic_meaningful": true
-      }
+      },
+      "cached": true
     }
   ]
 }
