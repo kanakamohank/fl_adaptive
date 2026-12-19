@@ -251,9 +251,16 @@ Corrections absorbed here: an earlier claim of "0.79× predicted, 0.65×
 measured, same direction" was computed on an inconsistent cost basis; the
 subsequent retraction, which said the theory predicts backoff *wins*, used
 the honest reset rate for the attacker. Both are superseded by the
-asymmetric treatment above. What remains genuinely open is the gap between
-the measured roll rate and the reset paths found so far — see the
-diagnostic counters now in `scheduling_history`.
+asymmetric treatment above. The gap between the measured roll rate
+and the known reset paths is **now closed**: a diagnostic cell with
+per-cause counters shows the streak resets on **14.82%** of verified
+client-rounds, **all of it `is_outlier`** — 0.00% from a low behaviour
+score and 0.00% from the missing-score default I had suspected. Inverting
+the chain at that rate predicts a roll-conditional rate of 0.207–0.226
+against 0.2121 measured, so the accounting reconciles. My earlier figure of
+"1.5% outliers" was the **rung 1** rate (175/11725) misapplied to rung 1b,
+whose true rate is **14.35%** (1070/7456) — the rescale change that let
+streaks grow also made BVD fire ten times more often.
 
 What survives is the direction, across five independent configurations —
 hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,
