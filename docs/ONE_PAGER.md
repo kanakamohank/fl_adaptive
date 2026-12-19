@@ -177,12 +177,12 @@ checks. Widening it to `(0.5, 20.0)` moves the threshold to 4.40. Measured at
 | window | streak reset | roll-conditional | vs the law | arm cost |
 |---|---|---|---|---|
 | (0.6, 1.5) | ~88% | 0.780 | 5.71× | 0.7817 |
-| **(0.5, 20.0)** | ~23% | **0.210** | **1.54×** | **0.2178** |
+| **(0.5, 20.0)** | ~23% | **0.205** | **1.50×** | **0.2130** |
 
 **The mechanism works once its state variable is allowed to advance.** The
 cost law was never refuted; it was never tested. Predictions from
 `experiments/schedule_dryrun.py`, committed before the run, were 0.233
-roll-conditional and 0.241 arm cost against 0.2099 and 0.2178 measured —
+roll-conditional and 0.241 arm cost against 0.205 and 0.213 measured —
 a schedule-only simulator calibrated on the signal distribution predicts
 these runs to within ~10%, in seconds rather than a night.
 
