@@ -64,6 +64,133 @@ client the detector never flags is never caught.
 (`results/atk_alie_v2_a10_twagg`, full_verify arm), so these are the delays
 our own detector actually produces: **~50 rounds at z=1, ~2 rounds at z=5**.
 
+### P0.1a Convergence, stated and proved
+
+P0.1 asserted convergence in one line. Written out, because the unrolling
+step needs it and the reset version in P0.4 needs it again.
+
+**Claim.** For `d ∈ (0, 1]`, `E_j = Σᵢ₌₀^∞ (1−d)ⁱ / p(j+i)` converges, and
+the unrolled series is the expected hitting time. At `d = 0` it diverges.
+
+**Proof.** Two cases, by whether the floor is active.
+
+*Case `p_min > 0`.* Every term obeys `1/p(k) ≤ 1/p_min`, so
+
+&nbsp;&nbsp;&nbsp;&nbsp;`E_j ≤ (1/p_min) Σᵢ (1−d)ⁱ = 1/(d·p_min) < ∞.`
+
+Geometric domination. The bound is uniform in `j`, which is used below.
+
+*Case `p_min = 0`.* Then `p(k) = (k+1)^(−s)` exactly, so the terms are
+`(1−d)ⁱ (j+i+1)^s`. The ratio of successive terms is
+`(1−d)·((j+i+2)/(j+i+1))^s → (1−d) < 1`, so the ratio test gives
+convergence for every `s ≥ 0` and `d > 0`. Polynomial growth loses to
+geometric decay.
+
+*Case `d = 0`.* Every term is `1/p(j+i) ≥ 1` and the sum diverges. Correct:
+a client the detector never flags is never caught. `delay_backoff` returns
+`inf` for this case explicitly rather than looping.
+
+**Why the unrolling is legitimate.** The recurrence `E_j = 1/p(j) + (1−d)
+E_{j+1}` iterated `n` times leaves a remainder `(1−d)ⁿ E_{j+n}`. With
+`p_min > 0`, `E_{j+n} ≤ 1/(d·p_min)` is bounded, so the remainder vanishes
+geometrically. With `p_min = 0`, `E_{j+n}` grows only polynomially in `n`
+(it is dominated by `Σᵢ (1−d)ⁱ (j+n+i+1)^s`), which `(1−d)ⁿ` beats. In both
+cases the remainder tends to 0, so the series is the minimal non-negative
+solution — the standard characterisation of expected hitting times for an
+absorbing chain. That is a textbook result, not a contribution; the point
+of writing it down is that P0.4 changes the chain and the same check has
+to be redone.
+
+### P0.4 The chain with streak resets — the one we actually run
+
+P0.1 assumes the streak only ever advances. The scheduler resets it
+whenever the detector fires or the behaviour score falls below the cutoff
+(`algo1_tavs_scheduler.py:489`). That is a different chain, not a
+perturbation: at the measured reset rate the expected delay roughly halves.
+
+Let `r = P(reset | checked, not detected)`. From streak `j`, wait
+Geometric(`p(j)`) for the next check, then absorb with probability `d`,
+drop to streak 0 with probability `(1−d)r`, or advance with probability
+`(1−d)(1−r)`:
+
+```
+E_j = 1/p(j) + (1-d) [ (1-r) E_{j+1} + r E_0 ]
+```
+
+Write `b = (1−d)(1−r)` and treat `c = (1−d) r E_0` as a constant. Then
+`E_j = 1/p(j) + b E_{j+1} + c`, and unrolling from `j = 0`:
+
+```
+E_0 = SUM_i b^i ( 1/p(i) + c )  =  S + c/(1-b),   S = SUM_i b^i / p(i)
+```
+
+Substituting `c = (1−d) r E_0` and solving:
+
+```
+E_0 [ 1 - (1-d) r / (1-b) ] = S
+```
+
+The bracket simplifies exactly, because
+
+```
+(1-b) - (1-d) r = 1 - (1-d)(1-r) - (1-d) r = 1 - (1-d) = d
+```
+
+giving the closed form
+
+```
+E_0 = S * (1-b) / d,    b = (1-d)(1-r)
+```
+
+At `r = 0` this is `b = 1−d` and `(1−b)/d = 1`, recovering P0.1 exactly.
+
+**Convergence.** `b = (1−d)(1−r) ≤ 1−d < 1` for `d > 0`, so both cases of
+P0.1a apply verbatim with `(1−d)` replaced by `b`. Resets make `b` smaller,
+so the series converges *faster* and `E_0` is *smaller*: keeping the streak
+low keeps checks frequent. That is the opposite of the intuition that a
+reset is a setback, which is why it is a test
+(`src/tests/test_delay_with_resets.py::test_resets_shorten_the_expected_delay`).
+
+**Only from streak 0.** The `E_0` term couples every state, so the unrolled
+form is valid at `j = 0`; a non-zero start needs the full linear solve.
+`delay_with_resets` raises `NotImplementedError` rather than returning a
+plausible wrong number.
+
+**Validated** against Monte Carlo of the same chain, four settings plus the
+`r = 0` reduction, agreeing within 1.4%
+(`src/tests/test_delay_with_resets.py`, 5 tests).
+
+### P0.5 Which `r` goes where — the asymmetry that decides the sign
+
+`r` is not one number. The **honest** clients' reset rate sets the arm's
+**cost**: their false positives knock streaks down, so the schedule spends
+more than the reset-free law predicts. The **attacker's** reset rate sets
+the **delay** in P0.4 — and before its first flag an attacker is by
+definition unflagged, so in these runs its measured score-based reset rate
+is **0.000**. It slides down the backoff curve unimpeded.
+
+Using the honest `r` on both sides predicts backoff *wins*; using the
+asymmetric pair predicts it loses, which is what the runs show. This is the
+mechanism behind Result 4b and it is the step that was wrong in two earlier
+versions of the analysis.
+
+### P0.6 What is NOT established
+
+Stated so the thesis does not imply more than it has.
+
+* **No variance or tail bound.** Everything above is an expectation. There
+  is no concentration result for the hitting time, which is exactly why the
+  empirical comparison needs many seeds rather than being settled on paper.
+* **The cost law `T^(1/(1+s))` is an approximation, not a theorem with
+  error bounds.** It comes from an integral approximation to `Σ (n+1)^s`.
+  With false positives included, the fitted exponents run near 1.0, so the
+  asymptotic regime is not reached at the horizons we run.
+* **`r` is treated as constant.** In the runs it depends on the detector's
+  behaviour, which drifts as the model trains; P0.4 assumes a fixed rate.
+* **Convergence of the P0.4 solve is proved, uniqueness is inherited.**
+  The minimal-non-negative-solution argument carries over, but it is cited,
+  not reproved for the reset chain.
+
 ### P0.2 Cost — a sandwich, not a closed form
 
 Reaching the n-th check takes `SUM_{j<n} 1/p_j` appearance-rounds in

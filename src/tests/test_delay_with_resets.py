@@ -73,3 +73,27 @@ def test_nonzero_start_is_refused_rather_than_silently_wrong():
     except NotImplementedError:
         return
     raise AssertionError("expected NotImplementedError for streak != 0")
+
+
+def test_bound_from_the_convergence_proof_holds():
+    """docs/ANALYSIS.md P0.1a bounds E_j by 1/(d*p_min) when the floor is
+    active. Asserting a bound in prose and never checking it is how the
+    earlier analysis errors happened, so it is checked here."""
+    for s in (0.25, 0.5, 1.0):
+        for p_min in (0.05, 0.1, 0.2):
+            for d in (0.05, 0.163, 0.5, 0.9):
+                got = delay_with_resets(0, s, p_min, d, 0.0)
+                bound = 1.0 / (d * p_min)
+                assert got <= bound + 1e-9, (
+                    f"s={s} p_min={p_min} d={d}: {got:.3f} exceeds the "
+                    f"proof's bound {bound:.3f}")
+
+
+def test_reset_form_is_never_slower_than_the_no_reset_form():
+    """P0.4: b = (1-d)(1-r) <= 1-d, so the reset series converges faster and
+    E_0 is smaller. Checked across the grid rather than at one point."""
+    for s in (0.25, 0.5, 1.0):
+        for d in (0.1, 0.163, 0.5):
+            base = delay_with_resets(0, s, 0.05, d, 0.0)
+            for r in (0.01, 0.15, 0.5, 0.9):
+                assert delay_with_resets(0, s, 0.05, d, r) <= base + 1e-9

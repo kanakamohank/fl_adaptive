@@ -25,7 +25,7 @@ continuous sampling plans, which already price relaxation against outgoing
 defect rate. **None of them tests whether it beats checking at a fixed
 rate.** That is the question here.
 
-**Result 1 — a cost/delay analysis, exact for a false-positive-free detector (derived, validated).** Because
+**Result 1 — a cost/delay analysis, exact for a false-positive-free detector (derived, validated; full derivations and the convergence proof in `docs/ANALYSIS.md` P0.1–P0.6).** Because
 the streak advances only on a check, the chain solves in closed form:
 
 &nbsp;&nbsp;&nbsp;&nbsp;`E[appearance-rounds to detection] = Σᵢ (1−d)ⁱ · min(1/p_min, (j+i+1)^s)`
