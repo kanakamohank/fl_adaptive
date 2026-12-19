@@ -213,6 +213,19 @@ and the 7-seed estimate is the better one. A power calculation at the
 *attenuated* effect size needs **15 seeds per arm** (~34 h), not the 7 I
 projected from the 4-seed figure.
 
+**4b-bis. The measured effect matches the closed-form prediction.** Result 1
+gives `E[appearances to detection] = Σᵢ (1−d)ⁱ / p(j+i)`. Evaluated at this
+run's own measured operating point — `d` = 0.1629 (243 of 1492 attacker
+verifications flagged), matched rate `p` = 0.2130, `s` = 1, `p_min` = 0.05 —
+it predicts **36.6** appearances for backoff against **28.8** for the fixed
+rate, i.e. a hazard ratio of **0.79×**. Measured: **0.65×**. Same direction,
+same order, and the parameters were measured independently rather than
+fitted. So this is not a pattern found by looking: the analysis predicted a
+penalty before the runs existed, and the runs show one slightly larger than
+predicted. The residual gap is unexplained and worth naming — the closed
+form assumes no false-positive streak resets, while ~23% of checks reset
+here, which should push the ratio *towards* 1, not away.
+
 What survives is the direction, across five independent configurations —
 hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,
 which is both the most meaningful measure and the closest to significance.
