@@ -1,0 +1,52 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[09:30:12] rescale window 0.5,20.0; plain seeds: 1 2 3
+[09:30:12] DETECTOR PAIR mode: synthetic recall 0.9 fpr 0.05
+[09:30:12] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[09:30:12] campaign start -- budget 8h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+  device: mps
+[09:30:12] RUN DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=1
+[10:37:35] DONE DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=1 exit=0  67 min
+[10:37:35] RUN DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=2
+[11:44:59] DONE DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=2 exit=0  67 min
+[11:44:59] RUN DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=3
+[12:52:34] DONE DET backoff s=1.0 (recall 0.9 fpr 0.05) seed=3 exit=0  67 min
+[12:52:37] DET uniform arm matched to DET backoff s=1.0 at p=0.3155
+[12:52:37] RUN DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=1
+[14:00:51] DONE DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=1 exit=0  68 min
+[14:00:51] RUN DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=2
+[15:08:46] DONE DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=2 exit=0  67 min
+[15:08:46] RUN DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=3
+[16:17:27] DONE DET uniform p=0.3155 (recall 0.9 fpr 0.05) seed=3 exit=0  68 min
+[16:17:27] ----- detector pair stopped or complete -----
+
+    [tlow=0.0 noise=0.0 rs=0.6,1.5] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7817   seeds=[1, 2, 3]
+      cost        backoff 0.7817  uniform 0.7823   (gap 0.0006 -- matched to 0.1%)
+      flag rate   backoff 0.0161  uniform 0.0303   backoff/uniform 0.53x
+      never caught backoff 9  uniform 4   (of 30 attackers each)
+      med delay   backoff 3.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3, 3, 3, 5, 12, 12, 32, 55, 65, 66, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 9, 10, 12, 12, 13, 14, 35, 57, 65, 78, 104]
+      log-rank   z=-1.396  p=0.163   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5448  uniform 0.5406   delta +0.0042
+
+    [tlow=0.3 noise=0.4 rs=0.6,1.5] backoff s=1.0  vs  uniform+FLOOR (de-confounded: same floor as backoff), p=0.412   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7174   (gap 0.0417 -- matched to 5.5%)
+      flag rate   backoff 0.0171  uniform 0.0327   backoff/uniform 0.52x
+      never caught backoff 9  uniform 3   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 9, 9, 11, 35, 49, 51, 65, 66, 70, 96]
+      log-rank   z=-1.288  p=0.198   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5044   delta -0.0028
+
+    [tlow=0.3 noise=0.4 rs=0.6,1.5] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7591   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7587   (gap 0.0004 -- matched to 0.1%)
+      flag rate   backoff 0.0171  uniform 0.0263   backoff/uniform 0.65x
+      never caught backoff 9  uniform 5   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
+      log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
