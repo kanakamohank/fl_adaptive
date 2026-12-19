@@ -362,6 +362,54 @@ matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
   established:* that backoff detects worse at matched cost, and whether the
   trust floor helps or hurts.
 
+**Result 5 — the strong-detector pair: the prediction failed, and the
+failure is the finding (measured).** Three seeds per arm with a synthetic
+detector at recall 0.9, false-positive rate 0.05, cost matched to 1.6%
+(0.3155 vs 0.3205). **Predicted before the run: hazard ratio 5.54×, backoff
+winning decisively. Measured: 0.89×** — a tie.
+
+**Why the prediction failed is more useful than the prediction.** At `d` =
+0.9 every attacker is caught almost immediately in *both* arms — **30/30
+caught, median delay 1.0 appearance, zero never-caught**. There is no
+headroom left for a schedule to win or lose in. The experiment hit a
+ceiling, exactly the risk flagged when it was proposed.
+
+The cost prediction failed too, and diagnostically: predicted 0.1624,
+measured **0.3155**. The model assumed honest clients reset at the
+false-positive rate of 0.05; the instrumented counters show backoff's
+realised reset rate is **55.5%**. That is not a modelling slip in the
+chain — it is the population changing underneath it:
+
+| | attacker share of the verification budget | reset rate |
+|---|---|---|
+| uniform (population-proportional) | **20.3%** | 22.3% |
+| **backoff** | **58.8%** | **55.5%** |
+
+**Backoff spends 59% of its budget on the 20% of clients who are
+attackers — a 2.9× targeting advantage.** It concentrates scrutiny on
+clients that keep failing checks, which is precisely what the mechanism is
+for, and nothing in the closed form anticipates it because the chain models
+one client in isolation.
+
+**Result 5a — and with a weak detector it targets nothing.** The same
+measurement on the BVD cells:
+
+| detector | backoff's attacker share | uniform's | targeting |
+|---|---|---|---|
+| BVD, `d` = 0.163 | **20.0%** | 20.4% | **0.98× — none** |
+| synthetic, `d` = 0.9 | **58.8%** | 20.3% | **2.90×** |
+
+**A schedule can only target what its detector can see.** With a weak
+detector backoff backs off indiscriminately, which is why it loses at
+matched cost (Result 4b); with a strong one it targets sharply, but the
+detector is then good enough that targeting buys nothing. **The value of
+backing off is contingent on detector quality, and budget concentration
+measures that contingency directly rather than inferring it from delay.**
+
+The untested regime is the interesting one: a detector strong enough to
+support targeting but weak enough to leave headroom — roughly `d` ∈
+[0.3, 0.6]. Neither run so far sits there.
+
 **Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
 backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a
 trust floor outside it; the detection comparison is **undecided and
