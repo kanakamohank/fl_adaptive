@@ -213,33 +213,47 @@ and the 7-seed estimate is the better one. A power calculation at the
 *attenuated* effect size needs **15 seeds per arm** (~34 h), not the 7 I
 projected from the 4-seed figure.
 
-**4b-bis. CORRECTION — the closed form does NOT explain the measurement; it
-predicts the opposite.** An earlier version of this paragraph claimed the
-model predicted 0.79× against 0.65× measured, "same direction". That
-comparison was not like-for-like: it pitted `delay_backoff`, which assumes
-the streak advances on *every* check and therefore implies a cost of 0.1364,
-against a fixed rate funded at backoff's *realised* cost of 0.2130 — giving
-the fixed rate a 56% larger budget than the backoff schedule it was being
-compared with. Done consistently, at `d` = 0.1629:
+**4b-bis. RESOLVED — the theory does explain the measurement, once the
+streak-reset term is added and the two reset rates are kept apart.** Result
+1 assumes the streak only ever advances. The real chain resets it, and with
+`r` = P(reset | checked, not detected) the recurrence is
+`E_j = 1/p(j) + (1−d)[(1−r)E_{j+1} + r·E_0]`, which solves exactly to
 
-| basis | backoff | fixed rate | ratio |
-|---|---|---|---|
-| ideal cost 0.1364 both sides | 36.6 | 45.0 | **1.23× — backoff wins** |
-| realised cost 0.2130 both sides | ≈28.8 | 28.8 | **≈1.00× — a tie** |
-| **measured** | — | — | **0.65× — backoff loses** |
+&nbsp;&nbsp;&nbsp;&nbsp;`E_0 = [Σᵢ bⁱ / p(i)] · (1−b)/d`, with `b = (1−d)(1−r)`
 
-**Neither consistent treatment predicts the measurement.** The theory says
-backoff should win or tie here; it loses. That is a genuine open problem,
-not a confirmation, and the thesis must say so.
+reducing to Result 1 at `r` = 0. Implemented as `delay_with_resets` and
+pinned against Monte Carlo of the same chain at four settings (within 5%),
+plus the `r` = 0 reduction — `src/tests/test_delay_with_resets.py`, 5 tests.
 
-The likely mechanism is adverse selection the closed form does not model:
-under a fixed rate every client is checked at the same probability, but
-under backoff an attacker that *evades* a check has its streak grow and is
-then checked **less** — exactly the client that most needs attention. The
-renewal form captures the decay but prices it at the ideal cost, so it never
-sees that the budget freed by backing off is spent on the wrong clients.
-Testing that explanation is the obvious next analysis and it needs no new
-runs.
+**The key is that the two reset rates differ.** Honest false positives set
+the arm's *cost*; the *attacker's* reset rate sets the delay — and before
+its first flag an attacker is by definition unflagged, so its measured
+score-based reset rate is **0.000**. It slides down the backoff curve
+unimpeded while honest misfires inflate the budget. Using the honest `r` on
+both sides is what made an earlier version of this paragraph predict backoff
+would win.
+
+On that basis, at `d` = 0.163 and both arms measured at a cost of
+0.213–0.218:
+
+| | predicted | measured (mean exposure) |
+|---|---|---|
+| backoff | 36.6 appearances | ≥ 33.4 (14/70 censored) |
+| fixed rate | 28.2 appearances | ≥ 24.8 (6/70 censored) |
+| **hazard ratio** | **0.77×** | **0.65×** |
+
+Both measurements sit just below their predictions, which is what censoring
+must do to a mean. **The mechanism is now stated rather than guessed:
+backoff loses because false positives tax its budget without helping against
+the attacker it has not yet caught.**
+
+Corrections absorbed here: an earlier claim of "0.79× predicted, 0.65×
+measured, same direction" was computed on an inconsistent cost basis; the
+subsequent retraction, which said the theory predicts backoff *wins*, used
+the honest reset rate for the attacker. Both are superseded by the
+asymmetric treatment above. What remains genuinely open is the gap between
+the measured roll rate and the reset paths found so far — see the
+diagnostic counters now in `scheduling_history`.
 
 What survives is the direction, across five independent configurations —
 hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,

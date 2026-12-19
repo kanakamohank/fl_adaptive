@@ -78,6 +78,56 @@ def delay_backoff(streak, s, p_min, d, q=0.0, tol=1e-12, cap=5_000_000):
     return total
 
 
+def delay_with_resets(streak, s, p_min, d, r, q=0.0, tol=1e-14, cap=5_000_000):
+    r"""E[appearance-rounds to first detection] when the streak can RESET.
+
+    delay_backoff assumes the streak only ever advances, which is the chain
+    with no false positives. The real scheduler resets it whenever the
+    detector fires or the behaviour score falls below the cutoff
+    (algo1_tavs_scheduler.py:489). With r = P(reset | checked, not
+    detected), the recurrence from streak j is
+
+        E_j = 1/p(j) + (1-d)[(1-r) E_{j+1} + r E_0]
+
+    i.e. wait Geometric(p(j)) for the check, then either absorb with
+    probability d, drop back to streak 0 with probability (1-d)r, or
+    advance with probability (1-d)(1-r). Writing b = (1-d)(1-r) and
+    unrolling gives E_0 = S + (1-d) r E_0 / (1-b) with S = sum_i b^i / p(i),
+    and since (1-b) - (1-d)r = d exactly,
+
+        E_0 = S * (1-b) / d
+
+    At r = 0 this reduces to delay_backoff, as it must.
+
+    WHICH r TO USE. The honest-client reset rate sets the arm's COST; the
+    ATTACKER's reset rate sets this delay, and the two differ. Before its
+    first flag an attacker is by definition unflagged, so in these runs its
+    measured score-based reset rate is 0.000 -- it slides down the backoff
+    curve unimpeded while honest false positives inflate the budget. Using
+    the honest r here is the error that made an earlier comparison predict
+    backoff would win when it loses.
+
+    Only implemented from streak 0 for r > 0: the E_0 term couples every
+    state, so a non-zero starting streak needs the full linear solve.
+    """
+    if d <= 0.0:
+        return float("inf")
+    if r <= 0.0:
+        return delay_backoff(streak, s, p_min, d, q=q, tol=tol, cap=cap)
+    if streak != 0:
+        raise NotImplementedError(
+            "delay_with_resets is derived for streak 0; a non-zero start "
+            "couples through E_0 and needs the full linear solve.")
+    b = (1.0 - d) * (1.0 - r)
+    total, w = 0.0, 1.0
+    for i in range(cap):
+        total += w / p_backoff(i, s, p_min, q)
+        w *= b
+        if w < tol:
+            break
+    return total * (1.0 - b) / d
+
+
 def match_fixed_rate(cost, T):
     """The fixed rate p whose expected cost over T equals `cost`."""
     return min(1.0, max(1e-9, cost / T))
