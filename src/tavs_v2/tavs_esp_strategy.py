@@ -1492,10 +1492,38 @@ class TavsEspStrategy(Strategy):
                 _d["flagged"] = True
                 _d["first_flag_round"] = server_round
 
+        # Count WHY each streak reset. The measured roll-conditional rate
+        # implies a reset rate the known paths did not account for, and the
+        # gap could not be closed by reading the code: a verified client
+        # absent from behavior_scores silently takes the 0.0 default, which
+        # is <= streak_score_cutoff and therefore resets its streak just as
+        # a detector hit would. Whether that happens, and how often, is a
+        # measurement, not something to reason about.
+        _cut = float(getattr(self.scheduler, "streak_score_cutoff", 0.8))
+        _rs = {"missing_score": 0, "outlier": 0, "low_score": 0, "kept": 0}
+        _streaks_before = []
         for cid in V_ids:
-            self.scheduler.update_trust(cid, behavior_score=behavior_scores.get(cid, 0.0),
+            _have = cid in behavior_scores
+            _score = behavior_scores.get(cid, 0.0)
+            _streaks_before.append(self.scheduler.clean_streaks.get(cid, 0))
+            if not _have:
+                _rs["missing_score"] += 1
+            elif cid in outliers:
+                _rs["outlier"] += 1
+            elif _score <= _cut:
+                _rs["low_score"] += 1
+            else:
+                _rs["kept"] += 1
+            self.scheduler.update_trust(cid, behavior_score=_score,
                                         was_verified=True, is_outlier=cid in outliers,
                                         round_num=server_round)
+        self._streak_diag = {
+            f"reset_{k}": v for k, v in _rs.items()}
+        self._streak_diag["streak_mean_before"] = (
+            sum(_streaks_before) / len(_streaks_before)) if _streaks_before else 0.0
+        self._streak_diag["streak_mean_after"] = (
+            sum(self.scheduler.clean_streaks.get(c, 0) for c in V_ids) / len(V_ids)
+        ) if V_ids else 0.0
         for cid in P_ids:
             self.scheduler.update_trust(cid, behavior_score=0.0, was_verified=False,
                                         round_num=server_round)
@@ -1763,6 +1791,8 @@ class TavsEspStrategy(Strategy):
             # last_verified_round set to the current round, so is_stale() is
             # false for all of them by construction.
             "num_forced_stale": self._forced_stale.get(server_round, 0),
+            # Why streaks reset this round, and the streak level either side.
+            **(getattr(self, "_streak_diag", None) or {}),
             # Detector diagnostics: the statistic the threshold acts on, and the
             # denominator that sets its scale. Empty when detection is disabled.
             **{f"det_{k}": v for k, v in
