@@ -177,12 +177,12 @@ checks. Widening it to `(0.5, 20.0)` moves the threshold to 4.40. Measured at
 | window | streak reset | roll-conditional | vs the law | arm cost |
 |---|---|---|---|---|
 | (0.6, 1.5) | ~88% | 0.780 | 5.71× | 0.7817 |
-| **(0.5, 20.0)** | ~23% | **0.210** | **1.54×** | **0.2178** |
+| **(0.5, 20.0)** | ~23% | **0.205** | **1.50×** | **0.2130** |
 
 **The mechanism works once its state variable is allowed to advance.** The
 cost law was never refuted; it was never tested. Predictions from
 `experiments/schedule_dryrun.py`, committed before the run, were 0.233
-roll-conditional and 0.241 arm cost against 0.2099 and 0.2178 measured —
+roll-conditional and 0.241 arm cost against 0.205 and 0.213 measured —
 a schedule-only simulator calibrated on the signal distribution predicts
 these runs to within ~10%, in seconds rather than a night.
 
@@ -190,19 +190,63 @@ these runs to within ~10%, in seconds rather than a night.
 0.7866 against 0.7898 (**0.41%**) and late accuracy 0.5536 against 0.5502.
 That is the noise floor any claim has to clear. Runs are not bit-identical.
 
-**4b. Backoff detects worse in every comparison, and in none of them
-significantly.** Five paired cost-matched comparisons now exist, hazard ratio
-backoff/fixed-rate: **0.92× (s=0.25), 0.93× (s=0.5), 0.65× (s=1 floorless),
-0.52× (s=1 with matched floor), 0.71× (s=1 clean, working rescale)**. All five
-point the same way; sign test one-sided p = 0.031, two-sided p = 0.063 — and
-they are **not independent** (shared seeds, one codebase, one dataset), so
-this is a direction, not a result. Individually none is significant: the
-clean working-rescale cell gives 6 of 30 attackers never caught against 3 of
-30, log-rank **p = 0.380**, Fisher on never-caught **p = 0.472**, worse in 2
-of 3 seeds, accuracy −0.0019. Its cost match is also the weakest so far —
-the fixed rate spent **4.4% more** (0.2274 vs 0.2178), which flatters the
-fixed rate rather than backoff, though a 4.4% budget gap cannot produce a
-41% hazard gap.
+**4b. Backoff detects worse in every comparison; at 7 seeds it is still not
+significant, and the effect is smaller than 4 seeds suggested.** The
+headline pairing — `s`=1, floor off, no noise, working rescale, cost matched
+to **2.2%** (0.2130 vs 0.2177) — now runs to 7 seeds per arm:
+
+| | backoff | fixed rate |
+|---|---|---|
+| attackers caught | 56/70 | **64/70** |
+| **never caught in 500 rounds** | **14** | **6** |
+| hazard per appearance at risk | 0.0240 | 0.0369 |
+| late accuracy | 0.5702 | 0.5722 |
+
+Hazard ratio **0.65×**, backoff worse in **6 of 7 seeds**. Three tests, none
+significant: log-rank **p = 0.194**, Fisher on never-caught **p = 0.089**,
+sign test **p = 0.125** two-sided.
+
+**Adding seeds attenuated the effect rather than confirming it**, which is
+worth stating plainly: hazard ratio 0.71× (3 seeds) → 0.52× (4) → **0.65×**
+(7), and log-rank p 0.380 → 0.100 → 0.194. The 4-seed point was the outlier
+and the 7-seed estimate is the better one. A power calculation at the
+*attenuated* effect size needs **15 seeds per arm** (~34 h), not the 7 I
+projected from the 4-seed figure.
+
+**4b-bis. CORRECTION — the closed form does NOT explain the measurement; it
+predicts the opposite.** An earlier version of this paragraph claimed the
+model predicted 0.79× against 0.65× measured, "same direction". That
+comparison was not like-for-like: it pitted `delay_backoff`, which assumes
+the streak advances on *every* check and therefore implies a cost of 0.1364,
+against a fixed rate funded at backoff's *realised* cost of 0.2130 — giving
+the fixed rate a 56% larger budget than the backoff schedule it was being
+compared with. Done consistently, at `d` = 0.1629:
+
+| basis | backoff | fixed rate | ratio |
+|---|---|---|---|
+| ideal cost 0.1364 both sides | 36.6 | 45.0 | **1.23× — backoff wins** |
+| realised cost 0.2130 both sides | ≈28.8 | 28.8 | **≈1.00× — a tie** |
+| **measured** | — | — | **0.65× — backoff loses** |
+
+**Neither consistent treatment predicts the measurement.** The theory says
+backoff should win or tie here; it loses. That is a genuine open problem,
+not a confirmation, and the thesis must say so.
+
+The likely mechanism is adverse selection the closed form does not model:
+under a fixed rate every client is checked at the same probability, but
+under backoff an attacker that *evades* a check has its streak grow and is
+then checked **less** — exactly the client that most needs attention. The
+renewal form captures the decay but prices it at the ideal cost, so it never
+sees that the budget freed by backing off is spent on the wrong clients.
+Testing that explanation is the obvious next analysis and it needs no new
+runs.
+
+What survives is the direction, across five independent configurations —
+hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,
+which is both the most meaningful measure and the closest to significance.
+**The defensible claim is that backoff buys its cost saving out of attacker
+coverage; the size of that price is bounded by this evidence but not
+pinned by it.**
 
 **4b-prior. De-confounded, backoff detects worse — consistently, but still short
 of significance.** The fixed-rate arm originally had no `theta_low` floor

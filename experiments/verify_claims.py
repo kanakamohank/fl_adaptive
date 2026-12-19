@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Recompute every headline number in docs/ONE_PAGER.md from the raw runs.
+
+WHY THIS EXISTS. Across this campaign the analysis errors were not
+arithmetic slips; every one of them was a DEFINITION error -- a number
+computed on a basis that did not match the thing it was compared against:
+
+  * an arm-wide cost rate compared to a model of the backoff rule only
+    (the fixed-rate arm scored the same on it, so it measured nothing);
+  * attacker catches compared to the all-client check mix, a denominator
+    84% composed of clients that can never be caught;
+  * small_loss_fraction measured when the configured signal was
+    pretrain_loss_var;
+  * an idealised backoff delay compared to a fixed rate funded at
+    backoff's realised -- and 56% larger -- budget;
+  * a grouping key missing theta_low, noise and the rescale window, which
+    merged two different experiments into one arm;
+  * mean streak inferred as 1/p - 1 when p is averaged over appearances.
+
+None of these is caught by a unit test, because each component was
+correct in isolation. They are caught by recomputing the published number
+from the raw data, with the basis written down. That is all this does.
+
+Every claim names: where the number lives in the one-pager, the files it
+comes from, the filter that selects them, and the exact denominator. A
+claim that cannot be expressed that way does not belong in the document.
+
+Run:  python3 -I experiments/verify_claims.py
+Exit: 0 if every claim reproduces within tolerance, 1 otherwise.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import statistics
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+GLOB = "results/long500/**/pipeline_results.json"
+
+
+def load(**want):
+    """Cells matching an exact configuration. Every filter is explicit:
+    a claim that does not state its filter cannot be checked."""
+    out = []
+    for path in sorted(glob.glob(GLOB, recursive=True)):
+        doc = json.load(open(path))
+        cfg, tavs = doc["config"], doc["config"]["tavs_config"]
+        got = {
+            "policy": tavs["verification_policy"],
+            "s": tavs.get("backoff_s"),
+            "p": tavs.get("uniform_verify_p"),
+            "tlow": float(tavs.get("theta_low", 0.3)),
+            "noise": float(cfg.get("label_noise_client_fraction") or 0.0),
+            "rs_hi": float(tavs.get("pretrain_loss_var_rescale_hi", 3.0)),
+        }
+        if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
+               for k, v in want.items()):
+            out.append(doc)
+    return out
+
+
+def cost(doc):
+    """Verified over DECIDED client-rounds: num_verified + num_promoted,
+    matching pilot_skip_comparison.py:640-643. NOT cohort_size."""
+    s = doc["scheduling_history"]
+    v = sum(r["num_verified"] for r in s)
+    p = sum(r["num_promoted"] for r in s)
+    return v / (v + p)
+
+
+def roll_rate(doc):
+    """P(verify | the client reached the backoff roll). Decoy is the roll
+    path; bootstrap and the theta_low floor add to V before it."""
+    s = doc["scheduling_history"]
+    d = sum(r["num_decoys"] for r in s)
+    p = sum(r["num_promoted"] for r in s)
+    return d / (d + p)
+
+
+def caught(docs):
+    """Attackers ever flagged, over ALL attackers -- censored included."""
+    f = n = 0
+    for doc in docs:
+        per = doc["detection_delay"]["per_client"]
+        n += len(per)
+        f += sum(1 for c in per.values() if c.get("flagged"))
+    return f, n
+
+
+def hazard(docs):
+    """Flags over attacker-appearances AT RISK. The denominator is exposure,
+    not attacker count, so an arm that leaves attackers uncaught is not
+    rewarded by having fewer of them to average over."""
+    f = e = 0
+    for doc in docs:
+        for c in doc["detection_delay"]["per_client"].values():
+            f += 1 if c.get("flagged") else 0
+            e += c["exposure_appearances"]
+    return f / e
+
+
+RUNG1B_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
+RUNG1B_U = dict(policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
+RUNG1_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
+RUNG4_B = dict(policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
+
+
+def claims():
+    """(label, where in the one-pager, expected, tolerance, compute)."""
+    return [
+        ("rung 1b backoff cost", "4a-bis table", 0.2130, 0.001,
+         lambda: statistics.mean(cost(d) for d in load(**RUNG1B_B))),
+        ("rung 1b backoff roll-conditional", "4a-bis table", 0.205, 0.002,
+         lambda: statistics.mean(roll_rate(d) for d in load(**RUNG1B_B))),
+        ("rung 1 backoff roll-conditional", "4a-bis table", 0.780, 0.002,
+         lambda: statistics.mean(roll_rate(d) for d in load(**RUNG1_B))),
+        ("rung 4 backoff roll-conditional", "4a-bis context", 0.4121, 0.002,
+         lambda: statistics.mean(roll_rate(d) for d in load(**RUNG4_B))),
+        ("rung 1b uniform cost", "4b table", 0.2177, 0.001,
+         lambda: statistics.mean(cost(d) for d in load(**RUNG1B_U))),
+        ("rung 1b backoff caught", "4b table", 56, 0,
+         lambda: caught(load(**RUNG1B_B))[0]),
+        ("rung 1b uniform caught", "4b table", 64, 0,
+         lambda: caught(load(**RUNG1B_U))[0]),
+        ("rung 1b backoff never caught", "4b table", 14, 0,
+         lambda: (lambda f, n: n - f)(*caught(load(**RUNG1B_B)))),
+        ("rung 1b uniform never caught", "4b table", 6, 0,
+         lambda: (lambda f, n: n - f)(*caught(load(**RUNG1B_U)))),
+        ("rung 1b hazard ratio", "4b text", 0.65, 0.02,
+         lambda: hazard(load(**RUNG1B_B)) / hazard(load(**RUNG1B_U))),
+        ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
+         lambda: 1 - statistics.mean(
+             sum(r["num_decoys"] for r in d["scheduling_history"])
+             / sum(r["num_verified"] for r in d["scheduling_history"])
+             for d in load(**RUNG4_B))),
+    ]
+
+
+def main() -> int:
+    rows = claims()
+    bad = 0
+    print(f"{'claim':<36} {'where':<18} {'expected':>9} {'actual':>9}  ok")
+    print("-" * 80)
+    for label, where, expected, tol, fn in rows:
+        try:
+            got = fn()
+        except Exception as exc:  # noqa: BLE001
+            print(f"{label:<36} {where:<18} {expected:>9} {'ERROR':>9}  "
+                  f"{type(exc).__name__}: {exc}")
+            bad += 1
+            continue
+        ok = abs(got - expected) <= tol
+        if not ok:
+            bad += 1
+        gs = f"{got:.4f}" if isinstance(got, float) else str(got)
+        es = f"{expected:.4f}" if isinstance(expected, float) else str(expected)
+        print(f"{label:<36} {where:<18} {es:>9} {gs:>9}  "
+              f"{'ok' if ok else 'MISMATCH'}")
+    print("-" * 80)
+    if bad:
+        print(f"{bad} of {len(rows)} claims do not reproduce. The document is "
+              f"wrong, or this file is -- do not publish either until they agree.")
+    else:
+        print(f"all {len(rows)} claims reproduce from the raw runs.")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
