@@ -151,10 +151,36 @@ low keeps checks frequent. That is the opposite of the intuition that a
 reset is a setback, which is why it is a test
 (`src/tests/test_delay_with_resets.py::test_resets_shorten_the_expected_delay`).
 
-**Only from streak 0.** The `E_0` term couples every state, so the unrolled
-form is valid at `j = 0`; a non-zero start needs the full linear solve.
-`delay_with_resets` raises `NotImplementedError` rather than returning a
-plausible wrong number.
+**From any streak, not only 0.** An earlier version of this section claimed
+the `E_0` term made a non-zero start intractable. It does not: `E_0` is the
+only unknown and is solved above, so `c = (1−d) r E_0` is a constant and the
+same unrolling gives
+
+```
+E_j = SUM_i b^i / p(j+i) + c/(1-b)
+```
+
+verified against simulation at `j` = 2, 3, 5, 10 (within 0.4%). This matters
+because an **on-off adversary defects at a non-zero streak**, which is the
+case the threat model cares about most, and the earlier refusal made exactly
+that case uncomputable.
+
+**Resets shorten the delay — proved, not just observed.** Writing
+`P(I = i) = (1−b) bⁱ`, the solution is
+
+```
+E_0 = E[ 1/p(I) ] / d,    I ~ Geometric(continuation b)
+```
+
+since `E_0 = (1−b) Σᵢ bⁱ/p(i) / d`. More resets mean smaller `b`, so `I` is
+stochastically smaller; `1/p` is non-decreasing, so `E[1/p(I)]` falls and
+with it `E_0`. The sanity check falls out: with `p` constant, `E[1/p(I)] =
+1/p` regardless of `I`, so `E_0 = 1/(pd)` and `r` drops out entirely — the
+`r`-dependence comes **only** from `p` varying.
+
+**A closed identity that pins the implementation.** At `s = 1` with no
+floor, `E_0 = Σᵢ (1−d)ⁱ (i+1) = 1/d²` exactly — 49.59 at `d` = 0.142, which
+is the P0.1 table's first row.
 
 **Validated** against Monte Carlo of the same chain, four settings plus the
 `r = 0` reduction, agreeing within 1.4%

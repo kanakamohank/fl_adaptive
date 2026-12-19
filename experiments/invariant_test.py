@@ -114,18 +114,29 @@ def delay_with_resets(streak, s, p_min, d, r, q=0.0, tol=1e-14, cap=5_000_000):
         return float("inf")
     if r <= 0.0:
         return delay_backoff(streak, s, p_min, d, q=q, tol=tol, cap=cap)
-    if streak != 0:
-        raise NotImplementedError(
-            "delay_with_resets is derived for streak 0; a non-zero start "
-            "couples through E_0 and needs the full linear solve.")
     b = (1.0 - d) * (1.0 - r)
-    total, w = 0.0, 1.0
-    for i in range(cap):
-        total += w / p_backoff(i, s, p_min, q)
-        w *= b
-        if w < tol:
-            break
-    return total * (1.0 - b) / d
+
+    def _series(j0):
+        total, w = 0.0, 1.0
+        for i in range(cap):
+            total += w / p_backoff(j0 + i, s, p_min, q)
+            w *= b
+            if w < tol:
+                break
+        return total
+
+    e0 = _series(0) * (1.0 - b) / d
+    if streak == 0:
+        return e0
+    # Any streak, not just 0. Once E_0 is known, c = (1-d) r E_0 is a
+    # constant, so the same unrolling applies from j:
+    #     E_j = sum_i b^i / p(j+i) + c/(1-b)
+    # An earlier version raised NotImplementedError here, on the view that
+    # the E_0 term made a non-zero start intractable. It does not: E_0 is
+    # the only unknown and it is already solved. This matters because an
+    # on-off adversary defects at a NON-ZERO streak, which is the case the
+    # threat model cares about most.
+    return _series(streak) + (1.0 - d) * r * e0 / (1.0 - b)
 
 
 def match_fixed_rate(cost, T):
