@@ -132,6 +132,14 @@ def claims():
          lambda: (lambda f, n: n - f)(*caught(load(**RUNG1B_U)))),
         ("rung 1b hazard ratio", "4b text", 0.65, 0.02,
          lambda: hazard(load(**RUNG1B_B)) / hazard(load(**RUNG1B_U))),
+        ("rung 1b outlier rate (= reset rate)", "4b-bis text", 0.1435, 0.002,
+         lambda: (lambda ds: sum(sum(r["num_outliers"] for r in d["scheduling_history"]) for d in ds)
+                  / sum(sum(r["num_verified"] for r in d["scheduling_history"]) for d in ds))(
+             load(**RUNG1B_B))),
+        ("rung 1 outlier rate", "4b-bis text", 0.0149, 0.002,
+         lambda: (lambda ds: sum(sum(r["num_outliers"] for r in d["scheduling_history"]) for d in ds)
+                  / sum(sum(r["num_verified"] for r in d["scheduling_history"]) for d in ds))(
+             load(**RUNG1_B))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(
              sum(r["num_decoys"] for r in d["scheduling_history"])
