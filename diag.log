@@ -1,0 +1,67 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[04:16:30] rescale window 0.5,20.0; plain seeds: 1
+[04:16:30] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[04:16:30] campaign start -- budget 2h, 68 min/cell (measured), interpreter ./.venv/bin/python3
+  device: mps
+[04:16:31] RUN PLAIN backoff s=1.0 (no trust floor) seed=1
+[05:22:58] DONE PLAIN backoff s=1.0 (no trust floor) seed=1 exit=0  66 min
+[05:22:58] STOPPING: 53 min left, a cell needs ~68 min.
+[05:22:58] Re-run this script to continue; finished cells are skipped.
+[05:22:58] ----- campaign stopped or complete; gate and analysis follow -----
+}
+
+GATE on results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-uniform_bs100_bpm005_byz020_atk-alie_unif0213_naive/skip00/tavs_skip_seed7/pipeline_results.json
+  PASS  attacks executed > 0
+  PASS  attackers at risk > 0
+  PASS  censored fraction < 0.9
+
+(newest cell is policy 'uniform', so no matched-cost rate is printed; run with --rates for the backoff cells' rates.)
+[05:23:01] ----- analysis -----
+      med delay   backoff 2.5  uniform 4.5  (flagged only)
+      delays      backoff [1, 1, 1, 2, 3, 5, 78, 95]
+                  uniform [1, 1, 1, 2, 7, 12, 34, 92]
+      log-rank   z=+0.016  p=0.987   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5019  uniform 0.5015   delta +0.0004
+
+    [tlow=0.3 noise=0.4 rs=0.6,1.5] backoff s=0.5  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.8446   seeds=[1, 2, 3]
+      cost        backoff 0.8446  uniform 0.8462   (gap 0.0016 -- matched to 0.2%)
+      flag rate   backoff 0.0207  uniform 0.0224   backoff/uniform 0.93x
+      never caught backoff 8  uniform 7   (of 30 attackers each)
+      med delay   backoff 1.0  uniform 2.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 5, 14, 39, 57, 89]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 5, 22, 35, 37, 46, 70, 87]
+      log-rank   z=-0.129  p=0.898   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5055  uniform 0.5048   delta +0.0007
+
+    [tlow=0.0 noise=0.0 rs=0.6,1.5] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7817   seeds=[1, 2, 3]
+      cost        backoff 0.7817  uniform 0.7823   (gap 0.0006 -- matched to 0.1%)
+      flag rate   backoff 0.0161  uniform 0.0303   backoff/uniform 0.53x
+      never caught backoff 9  uniform 4   (of 30 attackers each)
+      med delay   backoff 3.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3, 3, 3, 5, 12, 12, 32, 55, 65, 66, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 9, 10, 12, 12, 13, 14, 35, 57, 65, 78, 104]
+      log-rank   z=-1.396  p=0.163   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5448  uniform 0.5406   delta +0.0042
+
+    [tlow=0.3 noise=0.4 rs=0.6,1.5] backoff s=1.0  vs  uniform+FLOOR (de-confounded: same floor as backoff), p=0.412   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7174   (gap 0.0417 -- matched to 5.5%)
+      flag rate   backoff 0.0171  uniform 0.0327   backoff/uniform 0.52x
+      never caught backoff 9  uniform 3   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 9, 9, 11, 35, 49, 51, 65, 66, 70, 96]
+      log-rank   z=-1.288  p=0.198   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5044   delta -0.0028
+
+    [tlow=0.3 noise=0.4 rs=0.6,1.5] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.7591   seeds=[1, 2, 3]
+      cost        backoff 0.7591  uniform 0.7587   (gap 0.0004 -- matched to 0.1%)
+      flag rate   backoff 0.0171  uniform 0.0263   backoff/uniform 0.65x
+      never caught backoff 9  uniform 5   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 25, 35, 37, 49, 92]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5, 9, 11, 20, 37, 41, 45, 61, 61, 104]
+      log-rank   z=-0.820  p=0.412   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5015  uniform 0.5009   delta +0.0006
+[05:23:03] full log: results/streak_diag/campaign.log
