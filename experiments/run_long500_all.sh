@@ -55,6 +55,12 @@ HOURS="${HOURS:-10}"
 #   python3 -I experiments/schedule_dryrun.py --rescale lo,hi --clean --theta-low 0.0
 # before spending a night on it.
 RESCALE="${RESCALE:-0.6,1.5}"
+# Strong-detector pair (DETECTOR_PAIR=1). Defined here with the other config
+# so the startup banner can print them: set -u makes a forward reference
+# fatal, and the banner runs long before the stage functions.
+DET_RECALL="${DET_RECALL:-0.9}"
+DET_FPR="${DET_FPR:-0.05}"
+DET_FLAGS="--detector synthetic --detector-recall $DET_RECALL --detector-fpr $DET_FPR"
 FAILS=0
 MAX_FAILS="${MAX_FAILS:-3}"
 # Seeds for the two PLAIN stages, space-separated. Separate from SEEDS
@@ -108,6 +114,7 @@ fi
 "$PY" experiments/_sim_preflight.py || exit 1
 
 say "rescale window $RESCALE; plain seeds: $PLAIN_SEEDS"
+[ "${DETECTOR_PAIR:-0}" = "1" ] && say "DETECTOR PAIR mode: synthetic recall $DET_RECALL fpr $DET_FPR"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
@@ -167,6 +174,55 @@ run_cell () {   # $1 = description, $2 = seed, $3... = policy flags
     fi
   fi
   return 0
+}
+
+# STRONG-DETECTOR PAIR. The real detector (BVD) flags ALIE attackers 17.8%
+# of the time and honest clients 14.4% -- 3.4 points of separation, which is
+# almost no discriminative power. So when backoff loses at matched cost we
+# cannot tell whether the SCHEDULE is a bad idea or whether no schedule can
+# help on a detector this weak. This stage substitutes a synthetic detector
+# of known quality (default recall 0.9, false-positive rate 0.05) and runs
+# the same backoff-vs-fixed-rate comparison, which separates the two.
+#
+# The synthetic detector reads ground truth, so it is an experimental
+# CONTROL and not a deployable system; the claim it supports is conditional
+# -- "at detector quality d, backoff wins or loses" -- which is the same
+# shape as the analytical result. Runs are tagged det-synthetic-rNNN-fNNN,
+# so they cannot collide with the BVD cells.
+det_backoff_stage () {   # $1 = s, $2... = seeds
+  local s="$1"; shift
+  for seed in "$@"; do
+    run_cell "DET backoff s=$s (recall $DET_RECALL fpr $DET_FPR)" "$seed" \
+      --verification-policy backoff --backoff-s "$s" --backoff-p-min 0.05 \
+      --theta-low 0.0 $DET_FLAGS || return 1
+  done
+}
+
+det_uniform_stage () {   # $1 = s matched, $2... = seeds
+  local s="$1"; shift
+  local p
+  # Match on the DET backoff cells only: same theta_low, noise, rescale AND
+  # detector. A cell run against a different detector is a different
+  # experiment and its cost must not be averaged in.
+  if [ -n "${MATCH_P:-}" ]; then
+    p="$MATCH_P"
+    say "matched rate PINNED to $p"
+  else
+    p=$(LONG500_GLOB="${RESULTS_DIR:-results/long500}/**/pipeline_results.json" \
+        LONG500_THETA_LOW=0.0 LONG500_NOISE="$NOISE" LONG500_RESCALE="$RESCALE" \
+        LONG500_DETECTOR="synthetic" \
+        "$PY" -I experiments/long500_gate.py --rates 2>/dev/null \
+        | awk -v s="$s" '$1 == s {print $2}')
+  fi
+  if [ -z "${p:-}" ]; then
+    say "SKIP DET uniform: no DET backoff results to match against yet."
+    return 0
+  fi
+  say "DET uniform arm matched to DET backoff s=$s at p=$p"
+  for seed in "$@"; do
+    run_cell "DET uniform p=$p (recall $DET_RECALL fpr $DET_FPR)" "$seed" \
+      --verification-policy uniform --uniform-verify-p "$p" $DET_FLAGS || return 1
+  done
 }
 
 # PLAIN BACKOFF: theta_low=0, so the floor is off and the backoff rule decides
@@ -271,6 +327,16 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
       --verification-policy uniform --uniform-verify-p "$p" || return 1
   done
 }
+
+if [ "${DETECTOR_PAIR:-0}" = "1" ]; then
+  # Only the detector pair; the BVD stages below are a different experiment
+  # and would silently consume the budget.
+  det_backoff_stage 1.0  $PLAIN_SEEDS   && \
+  det_uniform_stage 1.0  $PLAIN_SEEDS
+  say "----- detector pair stopped or complete -----"
+  "$PY" -I experiments/analyse_long500.py 2>&1 | tee -a "$LOG" | tail -30
+  exit 0
+fi
 
 plain_backoff_stage 1.0  $PLAIN_SEEDS   && \
 plain_uniform_stage 1.0  $PLAIN_SEEDS   && \

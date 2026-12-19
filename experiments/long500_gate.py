@@ -36,6 +36,23 @@ RESULTS_GLOB = os.environ.get(
 MAX_CENSORED_FRACTION = 0.9
 
 
+def _rescale_eq(stored: str, wanted: str) -> bool:
+    """Compare rescale windows NUMERICALLY, not as strings.
+
+    "0.5,20" and "0.5,20.0" are the same experiment, but a string compare
+    calls them different and the caller then reports "no results to match
+    against" -- a silent skip that looks like missing data rather than a
+    typo. Anything unparseable falls back to the string compare rather than
+    matching everything.
+    """
+    try:
+        a = [float(x) for x in str(stored).split(",")]
+        b = [float(x) for x in str(wanted).split(",")]
+    except (TypeError, ValueError):
+        return str(stored) == str(wanted)
+    return len(a) == len(b) and all(abs(x - y) < 1e-9 for x, y in zip(a, b))
+
+
 def verification_rate(doc: dict) -> tuple[int, int, int]:
     """Verified client-rounds over decided client-rounds, from the round log.
 
@@ -76,6 +93,7 @@ def describe(path: str) -> dict:
         "num_rounds": cfg.get("num_rounds"),
         "theta_low": float(tavs.get("theta_low", 0.3)),
         "noise_fraction": float(cfg.get("label_noise_client_fraction") or 0.0),
+        "detector": str(tavs.get("detector_mode") or "bvd"),
         "rescale": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5))},'
                     f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0))}'),
         "attacks_attempted": ae.get("attempted"),
@@ -126,7 +144,7 @@ def main() -> int:
                 continue
             if want_nz is not None and abs(c["noise_fraction"] - float(want_nz)) > 1e-9:
                 continue
-            if want_rs is not None and c["rescale"] != want_rs:
+            if want_rs is not None and not _rescale_eq(c["rescale"], want_rs):
                 continue
             doc = json.load(open(c["path"]))
             dec = sum(int(r.get("num_decoys") or 0)
@@ -162,6 +180,9 @@ def main() -> int:
         want_tl = os.environ.get("LONG500_THETA_LOW")
         want_nz = os.environ.get("LONG500_NOISE")
         want_rs = os.environ.get("LONG500_RESCALE")
+        # A cell run against a different detector is a different
+        # experiment; its cost must not be averaged into the match.
+        want_dt = os.environ.get("LONG500_DETECTOR")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -173,7 +194,9 @@ def main() -> int:
                 continue
             if want_nz is not None and abs(c["noise_fraction"] - float(want_nz)) > 1e-9:
                 continue
-            if want_rs is not None and c["rescale"] != want_rs:
+            if want_rs is not None and not _rescale_eq(c["rescale"], want_rs):
+                continue
+            if want_dt is not None and c["detector"] != want_dt:
                 continue
             by_s.setdefault(s, []).append(r)
         if (want_tl, want_nz) != (None, None):
