@@ -94,6 +94,12 @@ def describe(path: str) -> dict:
         "theta_low": float(tavs.get("theta_low", 0.3)),
         "noise_fraction": float(cfg.get("label_noise_client_fraction") or 0.0),
         "detector": str(tavs.get("detector_mode") or "bvd"),
+        # Two synthetic cells at different recalls are different
+        # experiments. Keying on detector_mode alone would let a recall-0.3
+        # cell set the matched rate for a recall-0.5 arm, which is the
+        # arm-forking failure that cost 3 cells earlier in this campaign.
+        "det_recall": float(tavs.get("synthetic_detector_recall", 1.0)),
+        "det_fpr": float(tavs.get("synthetic_detector_fpr", 0.0)),
         "rescale": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5))},'
                     f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0))}'),
         "attacks_attempted": ae.get("attempted"),
@@ -183,6 +189,8 @@ def main() -> int:
         # A cell run against a different detector is a different
         # experiment; its cost must not be averaged into the match.
         want_dt = os.environ.get("LONG500_DETECTOR")
+        want_dr = os.environ.get("LONG500_DET_RECALL")
+        want_df = os.environ.get("LONG500_DET_FPR")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -197,6 +205,10 @@ def main() -> int:
             if want_rs is not None and not _rescale_eq(c["rescale"], want_rs):
                 continue
             if want_dt is not None and c["detector"] != want_dt:
+                continue
+            if want_dr is not None and abs(c["det_recall"] - float(want_dr)) > 1e-9:
+                continue
+            if want_df is not None and abs(c["det_fpr"] - float(want_df)) > 1e-9:
                 continue
             by_s.setdefault(s, []).append(r)
         if (want_tl, want_nz) != (None, None):
