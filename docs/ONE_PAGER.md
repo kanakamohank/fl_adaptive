@@ -213,18 +213,33 @@ and the 7-seed estimate is the better one. A power calculation at the
 *attenuated* effect size needs **15 seeds per arm** (~34 h), not the 7 I
 projected from the 4-seed figure.
 
-**4b-bis. The measured effect matches the closed-form prediction.** Result 1
-gives `E[appearances to detection] = Σᵢ (1−d)ⁱ / p(j+i)`. Evaluated at this
-run's own measured operating point — `d` = 0.1629 (243 of 1492 attacker
-verifications flagged), matched rate `p` = 0.2130, `s` = 1, `p_min` = 0.05 —
-it predicts **36.6** appearances for backoff against **28.8** for the fixed
-rate, i.e. a hazard ratio of **0.79×**. Measured: **0.65×**. Same direction,
-same order, and the parameters were measured independently rather than
-fitted. So this is not a pattern found by looking: the analysis predicted a
-penalty before the runs existed, and the runs show one slightly larger than
-predicted. The residual gap is unexplained and worth naming — the closed
-form assumes no false-positive streak resets, while ~23% of checks reset
-here, which should push the ratio *towards* 1, not away.
+**4b-bis. CORRECTION — the closed form does NOT explain the measurement; it
+predicts the opposite.** An earlier version of this paragraph claimed the
+model predicted 0.79× against 0.65× measured, "same direction". That
+comparison was not like-for-like: it pitted `delay_backoff`, which assumes
+the streak advances on *every* check and therefore implies a cost of 0.1364,
+against a fixed rate funded at backoff's *realised* cost of 0.2130 — giving
+the fixed rate a 56% larger budget than the backoff schedule it was being
+compared with. Done consistently, at `d` = 0.1629:
+
+| basis | backoff | fixed rate | ratio |
+|---|---|---|---|
+| ideal cost 0.1364 both sides | 36.6 | 45.0 | **1.23× — backoff wins** |
+| realised cost 0.2130 both sides | ≈28.8 | 28.8 | **≈1.00× — a tie** |
+| **measured** | — | — | **0.65× — backoff loses** |
+
+**Neither consistent treatment predicts the measurement.** The theory says
+backoff should win or tie here; it loses. That is a genuine open problem,
+not a confirmation, and the thesis must say so.
+
+The likely mechanism is adverse selection the closed form does not model:
+under a fixed rate every client is checked at the same probability, but
+under backoff an attacker that *evades* a check has its streak grow and is
+then checked **less** — exactly the client that most needs attention. The
+renewal form captures the decay but prices it at the ideal cost, so it never
+sees that the budget freed by backing off is spent on the wrong clients.
+Testing that explanation is the obvious next analysis and it needs no new
+runs.
 
 What survives is the direction, across five independent configurations —
 hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,
