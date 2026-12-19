@@ -25,7 +25,7 @@ continuous sampling plans, which already price relaxation against outgoing
 defect rate. **None of them tests whether it beats checking at a fixed
 rate.** That is the question here.
 
-**Result 1 — a cost/delay analysis, exact for a false-positive-free detector (derived, validated).** Because
+**Result 1 — a cost/delay analysis, exact for a false-positive-free detector (derived, validated; full derivations and the convergence proof in `docs/ANALYSIS.md` P0.1–P0.6).** Because
 the streak advances only on a check, the chain solves in closed form:
 
 &nbsp;&nbsp;&nbsp;&nbsp;`E[appearance-rounds to detection] = Σᵢ (1−d)ⁱ · min(1/p_min, (j+i+1)^s)`
@@ -67,7 +67,12 @@ economic case for backing off is that cost grows as `T^(1/(1+s))` rather
 than `T`. That law assumes the detector never misfires. Fitted growth
 exponents over T = 250…2000 at `p_min = 0.05`:
 
-| s | fpr = 0 | fpr = 0.107 (measured) | law predicts |
+(Both columns use `fpr` = 0.107, measured on the 40-round arm. The
+rung-1b runs operate at **14.35%**, so these rows understate the
+false-positive effect at the current operating point; recomputing them at
+the operating rate is outstanding.)
+
+| s | fpr = 0 | fpr = 0.107 (measured, 40-round arm) | law predicts |
 |---|---|---|---|
 | 0.5 | 0.670 | **0.974** | 0.667 |
 | 1.0 | 0.772 | **0.890** | 0.500 |
@@ -202,6 +207,16 @@ to **2.2%** (0.2130 vs 0.2177) — now runs to 7 seeds per arm:
 | hazard per appearance at risk | 0.0240 | 0.0369 |
 | late accuracy | 0.5702 | 0.5722 |
 
+**The accuracy difference is below the noise floor and must not be read as
+a security consequence.** −0.0020 against a repeat-run noise floor of
+0.0034 (4a-ter): a rerun of the *same* configuration moves accuracy more
+than the two arms differ. Worse, the thesis has no measurement showing
+that detection timing affects the model at all — there is no no-attack
+baseline, no attack-without-defence baseline, and no measure of damage
+done before detection. Until those exist, **detection delay is a proxy for
+a harm whose size is unknown**, and the honest statement is that backoff
+catches fewer attackers, not that it costs accuracy.
+
 Hazard ratio **0.65×**, backoff worse in **6 of 7 seeds**. Three tests, none
 significant: log-rank **p = 0.194**, Fisher on never-caught **p = 0.089**,
 sign test **p = 0.125** two-sided.
@@ -262,8 +277,14 @@ against 0.2121 measured, so the accounting reconciles. My earlier figure of
 whose true rate is **14.35%** (1070/7456) — the rescale change that let
 streaks grow also made BVD fire ten times more often.
 
-What survives is the direction, across five independent configurations —
-hazard ratios 0.92×, 0.93×, 0.65×, 0.52×, 0.71× — and the never-caught gap,
+What survives is the direction. **Correction: these five comparisons are
+NOT independent**, as an earlier version of this line claimed — 0.71× is
+the 3-seed subset of the 7-seed cell that gives 0.65×, so they share
+backoff cells outright, and all five share one codebase and one dataset.
+A sign test over them is therefore invalid and is withdrawn. What is left
+is five hazard ratios all below 1 — 0.92×, 0.93×, 0.65×, 0.52×, 0.71× —
+which is a consistent direction and not a significance claim. The
+never-caught gap,
 which is both the most meaningful measure and the closest to significance.
 **The defensible claim is that backoff buys its cost saving out of attacker
 coverage; the size of that price is bounded by this evidence but not
@@ -300,7 +321,9 @@ matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
 `s`=0.5, 0.65× at `s`=1.0**.
 
 * **Detection is bimodal, not a per-check coin.** Of 70 backoff
-  attacker-instances, 51 caught and **19 never caught in 500 rounds** (27%),
+  attacker-instances **in the noisy floored cells (rung 4, s ∈ {0.5, 1.0},
+  3 seeds each plus s=0.25)**, 51 caught and **19 never caught** (27%) —
+  a different cell set from 4b's 14 of 70, which is rung 1b at 7 seeds;
   most catches inside 5 appearance-rounds. That is a plateau in the survival
   curve — a cure-rate problem, not proportional hazards — so the single
   hazard statistic above confounds "what share is detectable at all" with
@@ -321,16 +344,12 @@ matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
   label-noise clients. Attackers that kept trust above the floor were caught
   10 of 17 times, against 11 of 13 for those that fell below — consistent
   with the floor doing detection work on low-trust clients only.
-* **The floor helps detection — now measured, not inferred.** Giving the
-  fixed rate the same floor *raised* its catch rate (27 of 30 vs 25 of 30)
-  at lower cost, so the floor is doing detection work, and the confounded
-  comparison was flattering backoff. Earlier I reported the floor as
-  "roughly neutral" from a denominator that was ~84% honest clients who can
-  never be caught; against each attacker's own checks the roll is 48.9% of
-  checks but 31.4% of catches (16 of 51, binomial p = 0.009). Counting each attacker's own checks up to its flag, 48.9% came
-  from the roll — but only 31.4% of catches did (16 of 51; binomial
-  p = 0.009 against the roll's own share). Forced checks are
-  over-represented. This is **not** a causal finding: a client is
+* **The floor is strongly associated with detection; its causal sign is
+  unmeasured.** Giving the fixed rate the same floor raised its catch rate
+  (27 of 30 vs 25 of 30) at lower cost. Counting each attacker's own checks
+  up to its flag, the roll supplies 48.9% of checks but only 31.4% of
+  catches (16 of 51; binomial p = 0.009), so forced checks are
+  over-represented. This is **association, not cause**: a client is
   floor-forced *because* its trust already fell below `theta_low`, so the
   floor selects exactly the clients about to be flagged. Also unresolved:
   16 of 21 catches at `s`=1 land in rounds 1–100, where the floor is least
