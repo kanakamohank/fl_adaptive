@@ -869990,3 +869990,14 @@ Plot: None
 JSON: results/long500/r500/split-dirichlet_a1_N50_C10_clean_trust-pretrain-loss-var_pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_tlow000/skip00/pilot_results.json
 [12:35:52] DONE PLAIN backoff s=1.0 (no trust floor) seed=3 exit=0  66 min
 [12:35:52] ----- control stopped or complete (gate skipped: no attackers by design) -----
+[16:44:36] rescale window 0.6,1.5; plain seeds: 8 9 10
+[16:44:36] noise: fraction 0.4 rate 1.0 (0.4/1.0 default; 0/0 isolates the schedule)
+[16:44:36] detector: stock (reference centre from VERIFIED clients only)
+[16:44:36] campaign start -- budget 10h, 68 min/cell (measured), interpreter python3.13
+  device: cpu
+[16:44:38] PLAIN_ONLY=1: rung-1b backoff + matched uniform, seeds 8 9 10, then stop.
+[16:44:38] REFUSING: PLAIN_ONLY needs MATCH_P pinned. Adding backoff seeds moves
+[16:44:38]   the recomputed matched rate, which changes the uniform tag, so
+[16:44:38]   --skip-completed stops recognising the finished uniform cells and
+[16:44:38]   the arm forks. Seeds 4-7 already did this once and wasted 3 cells.
+[16:44:38]   Pass MATCH_P=0.213 to match the committed unif0213 cells.

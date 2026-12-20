@@ -424,6 +424,33 @@ if [ "${DETECTOR_PAIR:-0}" = "1" ]; then
   exit 0
 fi
 
+# PLAIN_ONLY: run just the two rung-1b stages and stop. Use it to ADD SEEDS
+# to an existing rung-1b arm. Without it the chain continues into the
+# theta_low=0.3 / rung-4 stages, which under NOISE=0.0 RESCALE=0.5,20.0
+# describe configs that are NOT on disk -- so --skip-completed would not skip
+# them and the job would start cells nobody asked for. Bounding the work with
+# HOURS instead is fragile: MIN_PER_CELL=68 is a median, and one slow cell
+# would push the LAST wanted cell past the budget check and silently drop it.
+if [ "${PLAIN_ONLY:-0}" = "1" ]; then
+  say "PLAIN_ONLY=1: rung-1b backoff + matched uniform, seeds $PLAIN_SEEDS, then stop."
+  if [ -z "${MATCH_P:-}" ]; then
+    say "REFUSING: PLAIN_ONLY needs MATCH_P pinned. Adding backoff seeds moves"
+    say "  the recomputed matched rate, which changes the uniform tag, so"
+    say "  --skip-completed stops recognising the finished uniform cells and"
+    say "  the arm forks. Seeds 4-7 already did this once and wasted 3 cells."
+    say "  Pass MATCH_P=0.213 to match the committed unif0213 cells."
+    exit 2
+  fi
+  if plain_backoff_stage 1.0 $PLAIN_SEEDS && plain_uniform_stage 1.0 $PLAIN_SEEDS; then
+    say "----- PLAIN_ONLY COMPLETE: every seed written -----"
+  else
+    say "----- PLAIN_ONLY INCOMPLETE: a cell failed or the budget ran out -----"
+    say "    count the seeds on disk before analysing."
+  fi
+  "$PY" -I experiments/analyse_long500.py 2>&1 | tee -a "$LOG" | tail -30
+  exit 0
+fi
+
 plain_backoff_stage 1.0  $PLAIN_SEEDS   && \
 plain_uniform_stage 1.0  $PLAIN_SEEDS   && \
 backoff_stage 1.0  2 3           && \

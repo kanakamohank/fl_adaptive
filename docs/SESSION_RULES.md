@@ -180,4 +180,13 @@ the general gate stays portable.
 `verify_auc.py`, `verify_attack_damage.py`,
 `verify_targeting_decomposition.py`, `analyse_long500.py`.
 
+**Testing the campaign runner writes to the live log.** `run_long500_all.sh`
+sets `LOG="${RESULTS_DIR:-results/long500}/campaign.log"`, so *any* dry-run or
+guard test appends to the committed log. Always pass
+`RESULTS_DIR=/tmp/<scratch>` when exercising the runner for anything other
+than a real campaign. Happened three times: twice overwriting summary files
+(restored), once appending 11 lines of a guard test. The log is append-only so
+nothing was destroyed, but it is still Part 4's rule being broken by the
+person who wrote it.
+
 **Never commit or push unless asked.** Develop on the session's named branch.
