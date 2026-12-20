@@ -441,14 +441,19 @@ if [ "${PLAIN_ONLY:-0}" = "1" ]; then
     say "  Pass MATCH_P=0.213 to match the committed unif0213 cells."
     exit 2
   fi
+  _plain_rc=0
   if plain_backoff_stage 1.0 $PLAIN_SEEDS && plain_uniform_stage 1.0 $PLAIN_SEEDS; then
     say "----- PLAIN_ONLY COMPLETE: every seed written -----"
   else
     say "----- PLAIN_ONLY INCOMPLETE: a cell failed or the budget ran out -----"
     say "    count the seeds on disk before analysing."
+    _plain_rc=1
   fi
   "$PY" -I experiments/analyse_long500.py 2>&1 | tee -a "$LOG" | tail -30
-  exit 0
+  # Exit non-zero on an incomplete arm. Exiting 0 regardless hid a missing
+  # cell from anything chaining off this -- you would discover a 5-seed arm
+  # only when analysing it. CLEAN_CONTROL already behaves this way.
+  exit "$_plain_rc"
 fi
 
 plain_backoff_stage 1.0  $PLAIN_SEEDS   && \
