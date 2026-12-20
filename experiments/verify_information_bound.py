@@ -296,6 +296,54 @@ def main() -> int:
         print("   FALSIFIED prediction: reset-on-flag was predicted to RE-TARGET")
         print("   the noisy cohort. Measured, noisy-honest is flagged LEAST.")
 
+        # ---- 5. THE SAME OPERATING POINT ON THESE CELLS.
+        # Block 1 measures the clean cells (RUNG1B_B, noise = 0.0). The
+        # configuration the thesis actually describes has 40% label noise,
+        # and the flag statistic is NOT the same there. Reporting only the
+        # clean row made the flag look far less informative than it is on
+        # the cells the rest of the write-up talks about.
+        print("\n== 5. OPERATING POINT ON THE 40%-NOISE CELLS ==")
+        a_ck, a_fl = c4["attacker"]
+        h_ck = c4["clean"][0] + c4["noisy"][0]
+        h_fl = c4["clean"][1] + c4["noisy"][1]
+        d4, f4 = a_fl / a_ck, h_fl / h_ck
+        kl4 = kl_bernoulli(d4, f4)
+        print("   attacker checks %5d  flags %4d   recall d = %.4f" % (a_ck, a_fl, d4))
+        print("   honest   checks %5d  flags %4d   FPR    f = %.4f" % (h_ck, h_fl, f4))
+        print("   LLR of one flag                  %+.4f nats" % math.log(d4 / f4))
+        print("   KL(attacker || honest) per check  %.6f nats" % kl4)
+        print("   that is %.2fx the clean-cell KL (%.6f)" % (kl4 / kl, kl))
+        print("   Pinsker at j=100 checks: TV <= %.3f" % math.sqrt(100 * kl4 / 2))
+        print("   So the flag is MORE informative where the thesis lives, and")
+        print("   the clean-cell figure must not be quoted as 'the' operating")
+        print("   point.")
+
+        for label, got, want, tol in (("noisy d", d4, 0.0437, 0.0005),
+                                      ("noisy f", f4, 0.0211, 0.0005),
+                                      ("noisy KL", kl4, 0.009469, 0.00005)):
+            mark = "OK " if abs(got - want) <= tol else "FAIL"
+            if mark == "FAIL":
+                ok = False
+            print("   %s %-9s got %.6f  expected %.6f" % (mark, label, got, want))
+
+    # ---- 6. what the Pinsker bound PERMITS, which is the step that was
+    # missing when this was wrongly read as an impossibility result.
+    print("\n== 6. WHAT THE BOUND PERMITS (the step that was missing) ==")
+    print("   Pinsker is an UPPER bound on total variation, so it caps how")
+    print("   well any rule can separate -- it does not pin the budget share.")
+    print("   A rule with TV separation t can be realised as TPR - FPR = t.")
+    print("   Attacker share of the budget = pi*TPR / (pi*TPR + (1-pi)*FPR),")
+    print("   with pi = 0.20 the population base rate.")
+    tv = math.sqrt(100 * kl / 2.0)
+    print("   At the clean cells, TV <= %.3f after 100 checks:" % tv)
+    for fpr in (0.05, 0.10, 0.20):
+        tpr = min(1.0, fpr + tv)
+        share = 0.20 * tpr / (0.20 * tpr + 0.80 * fpr)
+        print("      honest flag rate %.2f -> TPR %.3f -> share <= %.1f%%"
+              % (fpr, tpr, 100 * share))
+    print("   Base rate is 20.0%. The bound therefore PERMITS 2-3x targeting,")
+    print("   which is why it cannot support an impossibility claim.")
+
     print("\n%s" % ("ALL ANCHORS REPRODUCED" if ok else "SOME ANCHORS FAILED"))
     return 0 if ok else 1
 

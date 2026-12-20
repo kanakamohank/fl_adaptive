@@ -75,7 +75,12 @@ Targeting requires that a flag carry information. We measured how much
 | **40% label noise** | **0.0437** | **0.0211** | **+0.7279 nats** | **0.009469** |
 
 Denominators: 1,492 attacker checks and 5,964 honest checks on the clean
-cells; 1,809 and 9,578 on the noisy ones.
+cells; 1,809 and 9,578 on the noisy ones. Both rows are printed by
+`verify_information_bound.py` (blocks 1 and 5) and anchored there.
+
+**The flag is more informative where the thesis actually lives.** The old
+version of this page quoted the clean row alone, which understated the
+statistic on the configuration it was describing by a factor of 4.
 
 In plain words: **on the clean cells a flag moves your belief that a client
 is an attacker from 20.0% to 22.7%.** That is a weak statistic, and it is
@@ -89,7 +94,9 @@ the KL into a Pinsker bound and claimed no schedule could ever target. That
 inference was wrong twice over, and §9 gives the arithmetic. The honest
 statement is descriptive: *at this operating point the flag is a weak
 statistic, and the measured targeting is at the base rate.* It is not a
-statement about all possible policies.
+statement about all possible policies. `verify_information_bound.py`
+block 6 now prints what the bound actually permits, so the mistake
+cannot be made again from this data.
 
 ---
 
@@ -218,11 +225,24 @@ denominators and exits non-zero if an anchor stops reproducing.
 | 4 | the dose-response curve | `python3 -I experiments/verify_auc.py` |
 | 5 | accuracy damage with CIs | `python3 -I experiments/verify_attack_damage.py` |
 
-**Measured vs inferred.** Measured: every number in §§2–5 and in §6.
-Inferred: the signal-to-noise reading in §4 (the dose curve is measured; the
-"below the heterogeneity floor" explanation is the best available
-interpretation, not a proof), and the cause of the clean-vs-noisy flag gap
-in §5.
+**Measured vs inferred.** Measured, and printed by the script named on its
+row: every number in §§2–5 and §6 **except the four listed next**.
+
+**Quoted here but printed by no script** — each is traceable but none is
+reproduced by a command above, which by §9's own rule means it is not yet a
+result:
+
+| number | § | where it comes from |
+|---|---|---|
+| ~17.5% of the update norm | 4 | median `alie_perturbation_ratio` 0.1748, from `verify_dc.py` on a *different* result set (the 40-round ALIE runs) |
+| 0.0034 repeat-run noise floor | 6.4 | an earlier control re-run (0.7866 vs 0.7898); the −0.0020 it is compared against *is* printed |
+| ~450 s per proof | 6.6 | `docs/THREAT_MODEL.md`, from the zkFL literature, not from our runs |
+| 40.4–66.2% permitted share | 9.1 | **now printed** by `verify_information_bound.py` §6, with the derivation stated |
+
+**Inferred, not measured:** the signal-to-noise reading in §4 (the dose
+curve is measured; "below the heterogeneity floor" is the best available
+interpretation, not a proof), the cause of the clean-vs-noisy flag gap in
+§5, and the d_eff figures in §9.3 (see the caveat there).
 
 ---
 
@@ -251,9 +271,14 @@ Every item was verified against our own code or data before being accepted.
    clients (`tavs_esp_strategy.py:1185-1193`: `V_ids = returned - P_ids`,
    and projections are built only for `V_ids`). At our measured cost of
    0.2130 a pair is co-**verified** 500 × (10/50)² × 0.213² ≈ **0.91**
-   times. The gain is ~0.95×, and the requirement it was meant to relax
-   rises from d_eff ≳ 1,300 to **≳ 30,900** — into the dead region of its
-   own table. The direction closes on our own measured cost.
+   times. The gain is ~0.95×, so the requirement it was meant to relax
+   rises from d_eff ≳ 1,300 to **≳ 30,900**. **Caveat on those three
+   figures:** they all rest on a 28,000 per-round d_eff threshold that came
+   from an uncommitted synthetic sweep, against a d_eff that was never
+   measured. The arithmetic is right (28,000/0.91 ≈ 30,900, on the same law
+   that gives 28,000/4.5² ≈ 1,300) but the base is not a measured number,
+   so read this item as "the gain evaporates", which **is** measured, not
+   as a threshold.
 4. **"BVD measures exactly the quantity ALIE controls."** False on the code
    twice (see §4), and falsified outright by the dose-response curve.
    Replaced with the signal-to-noise account.
@@ -264,11 +289,13 @@ Every item was verified against our own code or data before being accepted.
 6. **Four numbers quoted before a script existed.** δ 0.0771 → **0.0811**;
    "~1,549 appearances" → **~1,192**, and on the correct post-selection
    basis the shortfall is **55×**, not 12×; KL multiples 355×/1015× were
-   right but their basis (f = 0.05) was unstated; flag rates
+   right to within rounding -- the script prints **354x** and **1014x** --
+   but their basis (f = 0.05) was unstated; flag rates
    .0425/.0349/.0118 → **.0437/.0337/.0125**.
 7. **Pinsker's *j* was read against appearances, not checks.** KL is per
    check; a client gets ~21 checks here, not 100.
-8. **`analyse_long500.py` had a grouping bug** — its cell key omitted the
+8. **`analyse_long500.py` had a grouping bug** (the **fourth** documented
+   key addition in that file, after policy/floor, tlow+noise, and rescale) — its cell key omitted the
    detector, so synthetic-detector cells pooled into the real-BVD arm and it
    printed 16-of-150 and p = 0.134 where `verify_claims` printed 14-of-70.
    Caught because two of our own scripts disagreed. This was the **fifth**
@@ -285,10 +312,13 @@ was treated as a stop sign rather than rounded over.
 ## 10. What the thesis can honestly claim today
 
 - A **measured map** of when trust-adaptive scheduling beats a fixed rate as
-  a function of detector quality, with the sign change located between
-  recall 0.16 and 0.5, and the saturation point above it. Three regimes,
-  cost-matched, seed-paired, with one significant result (p = 0.008) and the
-  ground-truth caveat stated.
+  a function of detector quality: three regimes, cost-matched, seed-paired,
+  with one significant result (p = 0.008) and the ground-truth caveat
+  stated. **The sign change is bracketed, not located.** There is no
+  significant row below recall 0.5, and the recall-0.3 cell was run for
+  backoff only -- it has no uniform partner, so no pair exists inside the
+  bracket. Saying the sign "changes between 0.16 and 0.5" would contradict
+  this page's own §2.
 - A **measured dose-response curve** showing detectability of a
   variance-envelope attack is a signal-to-noise question, not a structural
   blind spot.

@@ -262,12 +262,17 @@ def main() -> int:
             continue
         T = rows[0]["T"]
         m, lo, hi = agg(rows, "rate")
-        rc = [r["roll_rate"] for r in rows]
-        rcm = sum(rc) / len(rc)
+        # NOT `rc`: that name holds the detector recall unpacked above, and
+        # shadowing it made the arm label below unprintable.
+        rolls = [r["roll_rate"] for r in rows]
+        rcm = sum(rolls) / len(rolls)
         pred = honest_cost(s, P_MIN, T) / T
-        print(f"  s={s:<5} [tlow={tl} noise={nz} rs={rs}] arm-wide rate {m:.4f}"
+        dtag = det if det == "bvd" else f"{det}-r{rc:g} GROUND-TRUTH"
+        print(f"  s={s:<5} [tlow={tl} noise={nz} rs={rs} det={dtag}]"
+              f" arm-wide rate {m:.4f}"
               f" ({m / pred:.2f}x model -- NOT a finding)")
-        print(f"        roll-conditional {rcm:.4f} [{min(rc):.4f},{max(rc):.4f}]"
+        print(f"        roll-conditional {rcm:.4f}"
+              f" [{min(rolls):.4f},{max(rolls):.4f}]"
               f"  vs model {pred:.4f}  = {rcm / pred:.2f}x the law,"
               f" n={len(rows)} seeds")
         fr = [1 - r["roll_share"] for r in rows]
@@ -282,7 +287,8 @@ def main() -> int:
         for st in range(0, len(rows[0]["sched"]), BUCKET):
             vs = [cost(r["sched"][st:st + BUCKET]) for r in rows]
             parts.append(f"{sum(v / d for v, d in vs) / len(vs):.2f}")
-        print(f"    s={s:<5} " + " -> ".join(parts))
+        dtag = det if det == "bvd" else f"{det}-r{rc:g} GROUND-TRUTH"
+        print(f"    s={s:<5} [n{nz} r{rs} {dtag}] " + " -> ".join(parts))
 
     print()
     print("=" * 78)
@@ -346,8 +352,11 @@ def main() -> int:
               f"  vs  {tag}, p={p}   seeds={shared}")
         print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
               f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
+        # A zero uniform flag count used to blank this line out entirely,
+        # silently dropping the headline statistic for that pair.
+        ratio = f"{bf / uf:.2f}x" if uf else "n/a (uniform never flagged)"
         print(f"      flag rate   backoff {bf:.4f}  uniform {uf:.4f}"
-              f"   backoff/uniform {bf / uf:.2f}x" if uf else "")
+              f"   backoff/uniform {ratio}")
         print(f"      never caught backoff {bcen}  uniform {ucen}"
               f"   (of {sum(r['attackers'] for r in bb)} attackers each)")
         if bd and ud:
