@@ -2,6 +2,99 @@
 
 ### Two impossibility results, one explained failure, and the single measurement that decides what comes next
 
+> ## ⚠ UNDER REVISION — do not cite this page yet
+>
+> An expert review panel (ML systems, security, statistics, adversarial)
+> was run against this document on 2026-12-20. **Two reviews have landed
+> and both found disqualifying defects. Two are still outstanding.**
+>
+> Already established, and already corrected below:
+> - **§4's mechanism claim was false** and is rewritten. The dose-response
+>   curve (AUC 0.5555 → 0.8486 → 0.9881 across z = 1/5/10) falsifies it.
+>   The real mechanism is signal-to-noise, not mis-measurement.
+> - **§2's δ is post-selection** — the score is recorded almost only where
+>   the client was already verified (21.8% coverage).
+>
+> Established and **not yet fixed below**:
+> - **The attack this whole document is anchored to does no measurable
+>   damage.** Seed-paired vs the no-attack control: ALIE **−0.0126**, 95%
+>   CI **[−0.0301, +0.0048]** — includes zero, 7/10 seeds worse. A crude
+>   `sign_flip` does **−0.0656** (CI excludes zero, 10/10 seeds).
+>   `python3 -I experiments/verify_attack_damage.py`. "The detector cannot
+>   see it" is not a security claim until "it" is shown to cost something.
+> - **§3's bound covers only flag-based policies.** The KL is between two
+>   Bernoulli *flag* distributions, so it says nothing about policies
+>   reading the continuous score or cross-client structure — which is
+>   exactly the §5 direction this page calls open. §1 and §3 are in tension
+>   until scoped.
+> - **TV ≤ 0.342 is not zero.** It permits balanced accuracy up to 0.671,
+>   so calling the measured 20.0% an "information floor" conflates a
+>   measurement with a bound that does not bind at 20%.
+> - **§1/§3 were measured with no noisy clients at all** (`RUNG1B_B` has
+>   `noise = 0.0`), while §7 and §9's "20 noisy vs 10 attackers" narrative
+>   comes from `RUNG4_B` (`noise = 0.4`). The two halves are not one
+>   system.
+> - **§6's Gur-Ari citation points the opposite way.** The paper finds the
+>   top subspace holds most gradient norm and is explicitly silent on the
+>   bulk — which is a prior that consensus deflation *works*, not a prior
+>   against us.
+> - **§6's table contradicts its own thresholds** and has no committed
+>   script, so by this page's own closing rule it is not yet a result.
+>
+> **Three further kills, each verified independently against our own code
+> and data. Together they remove the headline.**
+>
+> 1. **The bound does not bind at 20%.** Pinsker gives an *upper* bound on
+>    total variation, and TV ≤ 0.342 is permissive, not prohibitive.
+>    Converting it into this page's own targeting metric (prior 0.200):
+>
+>    | honest flag rate | permitted attacker budget share at TV = 0.342 |
+>    |---|---|
+>    | 0.05 | **66.2%** |
+>    | 0.10 | **52.5%** |
+>    | 0.20 | **40.4%** |
+>
+>    Base rate is 20.0%. The bound therefore permits **2.0–3.3×**
+>    targeting — *more* than the 45.7% this page attributes to the d = 0.5
+>    "phase transition". **"20.0% is the information floor" is false.** The
+>    measured 20.0% and the bound are two unconnected facts, and §9's
+>    second claimed contribution does not survive.
+>
+> 2. **On the thesis's actual configuration the bound is vacuous.** §1/§3
+>    use `RUNG1B_B`, which has **zero noisy clients**. On `RUNG4_B`
+>    (noise = 0.4, the configuration §7 and §9 describe):
+>
+>    | cells | d | f | LLR | KL | Pinsker @ j=100 |
+>    |---|---|---|---|---|---|
+>    | rung 1b, noise 0.0 | 0.1629 | 0.1387 | +0.1609 | 0.002342 | 0.342 |
+>    | **rung 4, noise 0.4** | 0.0437 | 0.0211 | **+0.7279** | **0.009469** | **0.688** |
+>
+>    KL is **4.04× larger** where the thesis actually lives. The "near-zero
+>    information" story is a property of one no-noise cell set.
+>
+> 3. **§6's accumulation gain is ~0.95×, not 4.5× — which closes the one
+>    open direction.** Verified in `tavs_esp_strategy.py:1185-1193`:
+>    `V_ids = returned - P_ids`, and `projected_updates` is built **only
+>    for `V_ids`**. BVD never sees a promoted client. So a pair is not
+>    co-*sampled* ~20 times, it is co-**verified** 500 × (10/50)² × 0.213²
+>    ≈ **0.91** times at our measured cost of 0.2130. The √20 gain
+>    evaporates, and §6's accumulated requirement rises from d_eff ≳ 1,300
+>    to **≳ 30,900** — into the dead region of its own table.
+>
+> Also measured and not yet in the body: **77.3% of all flags in rung 1b
+> are honest clients** (827 honest vs 243 attacker), and **71.9% in rung 4**
+> (202 vs 79). The defence down-weights roughly three honest clients per
+> attacker.
+>
+> The word "impossibility" in the title and §§1, 3, 9 is contested by every
+> reviewer and does not survive; "information ceiling" is also too strong
+> given kill 1.
+>
+> **The fourth review (statistics / information theory) did not finish — it
+> hit the account's 5-hour rate limit mid-run.** It was working on exactly
+> the Pinsker-to-budget-share question that kill 1 settles, so its verdict
+> is still outstanding and may sharpen or soften that item.
+
 **Status 2026-12-20.** This page is the consolidated answer to one question:
 *backoff only beats a fixed rate in controlled experiments — what would it
 take to make it work on a real detector?* Three independent research lines
@@ -107,24 +200,60 @@ sides of it plus the bound that separates them.
 
 ---
 
-## 4. Why BVD was always going to fail on this attack
+## 4. Why BVD fails on this attack — corrected
 
-The mechanism, stated plainly:
+**An earlier version of this section was wrong, and the correction matters
+more than the original claim.** It said:
 
-> **ALIE constrains per-coordinate marginals. BVD measures per-coordinate
+> ~~ALIE constrains per-coordinate marginals. BVD measures per-coordinate
 > marginals. We built a detector that measures exactly the quantity the
-> attack is designed to control.**
+> attack is designed to control.~~
 
-Evidence (`experiments/verify_auc.py`, 20 result files under
-`results/atk_alie_v2_a10_twagg/`): BVD `max_z` separates armed attackers
-from honest clients with **AUC = 0.5555** (482 armed z = 1 attacker-rounds
-vs 4,885 honest client-rounds). Near chance — and now *explained*, not
-merely observed. This is the strongest form the negative result can take:
-not "the detector underperformed" but "the detector measures the wrong
-object, and here is the number".
+That is **false on two counts, both checkable in our own code.**
 
-**What the attack does not constrain** is the *inner product between two
-clients' updates*. Nothing in ALIE's construction bounds it.
+1. **BVD does not measure per-coordinate marginals.**
+   `algo3_bvd_aggregation.py:60-103` computes, per block, the **squared L2
+   distance to a leave-one-out median of the other verified clients**, on
+   **ESP-projected** blocks, divided by an EMA of the cohort median
+   distance, then takes the **max over blocks**. That is a cross-client
+   distance statistic in a projected space, not a marginal one.
+2. **ALIE here does not control BVD's denominator.** σ̂ is the attacker's
+   **own within-client mini-batch** spread
+   (`projection_independent.py:257-290`), not the cross-client honest
+   spread. It cannot be shaped to match the cohort statistic BVD
+   standardises by.
+
+**And the dose-response falsifies the claim outright.** Same detector, same
+honest pool, same perturbation shape — only the amplitude changes
+(`python3 -I experiments/verify_auc.py`):
+
+| ALIE dose | n | AUC | reading |
+|---|---|---|---|
+| z = 1 | 482 | **0.5555** | near chance |
+| z = 5 | 422 | **0.8486** | clearly separable |
+| z = 10 | 449 | **0.9881** | almost perfect |
+
+Honest pool n = 4,885, shared across all three rows.
+
+**A detector measuring the wrong object cannot reach AUC 0.988 by scaling
+the same perturbation.** The z = 10 row kills the wrong-object story.
+
+**The correct mechanism is signal-to-noise.** At z = 1 the perturbation is
+~17.5% of the update norm, which sits **under** the honest heterogeneity
+floor produced by Dirichlet α = 1 partitioning plus 40% label noise. Raise
+the dose and it clears the floor. BVD is not blind to ALIE's structure; it
+is blind to *small* ALIE.
+
+This is a weaker and more honest claim than the one it replaces. It also
+changes what to do next: if the failure is SNR rather than mis-measurement,
+then **reducing the honest noise floor** (better centring, per-phase
+normalisation) competes with **finding a new signal**, and the one-pager
+previously considered only the second.
+
+**What the attack still does not obviously constrain** is the *inner
+product between two clients' updates* — but note this is now a hypothesis
+about where additional signal might live, not a consequence of a proven
+mis-measurement.
 
 ---
 

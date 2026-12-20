@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+r"""Does the attack the thesis is built on actually DO anything?
+
+Every detection result in this project measures whether the defence can
+SEE the attack. None of them measured whether the attack HURTS. A security
+claim needs both: "the detector cannot see it" has no security content
+until "it" is shown to cost something.
+
+This script answers that, seed-paired against the no-attack control.
+
+METHOD, stated explicitly because every choice changes the answer:
+  - metric: experiment_summary.json -> final_metrics.accuracy (final-round
+    clean test accuracy on the server model).
+  - arm: tavs_skip only. Comparing across policies would confound the
+    attack's damage with the scheduler's cost.
+  - pairing: by SEED. The three arms share an identical config string apart
+    from the attack, so seed s is the same data split and init in all
+    three. Paired differencing removes the between-seed variance, which is
+    large here.
+  - interval: Student t, two-sided 95%, df = n-1 (t = 2.262 at n = 10). Set
+    explicitly rather than taken from a library default.
+
+COVERAGE, and it is the point of the whole script: these cells are
+R100 / noiseC40 (100 rounds, 40% label noise). The information-bound
+results in docs/DETECTOR_LIMITS.md use R500 CLEAN cells, and there is
+**no no-attack long500 baseline at all**. So this script measures the
+closest configuration that has a control, not the configuration the bound
+uses. That gap is itself the finding.
+
+Run:  python3 experiments/verify_attack_damage.py
+Exit 0 if the two anchors reproduce, 1 otherwise.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+import re
+import statistics
+import sys
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+T_975_DF9 = 2.262  # two-sided 95%, df = 9. Stated, not defaulted.
+
+ARMS = {
+    "clean (no attack)": "results/clean_a10_twagg",
+    "ALIE": "results/atk_alie_v2_a10_twagg",
+    "sign_flip": "results/atk_sign_flip_a10_twagg",
+}
+
+
+def accuracy_by_seed(root):
+    """Final clean accuracy per seed, tavs_skip arm only."""
+    out = {}
+    pattern = os.path.join(_ROOT, root, "**", "experiment_summary.json")
+    for path in glob.glob(pattern, recursive=True):
+        if "tavs_skip" not in path:
+            continue
+        m = re.search(r"seed(\d+)", path)
+        if not m:
+            continue
+        doc = json.load(open(path))
+        acc = (doc.get("final_metrics") or {}).get("accuracy")
+        if acc is None:
+            continue
+        out[int(m.group(1))] = float(acc)
+    return out
+
+
+def paired(control, treated):
+    """Seed-paired difference, treated minus control, with a 95% t interval."""
+    seeds = sorted(set(control) & set(treated))
+    diffs = [treated[s] - control[s] for s in seeds]
+    mean = statistics.mean(diffs)
+    sd = statistics.stdev(diffs)
+    se = sd / math.sqrt(len(diffs))
+    half = T_975_DF9 * se
+    worse = sum(1 for d in diffs if d < 0)
+    return dict(n=len(diffs), seeds=seeds, mean=mean, sd=sd,
+                lo=mean - half, hi=mean + half, worse=worse,
+                control_mean=statistics.mean([control[s] for s in seeds]),
+                treated_mean=statistics.mean([treated[s] for s in seeds]))
+
+
+def main() -> int:
+    ok = True
+    acc = {name: accuracy_by_seed(root) for name, root in ARMS.items()}
+    control = acc["clean (no attack)"]
+
+    print("== ACCURACY DAMAGE, seed-paired vs the no-attack control ==")
+    print("   cells: R100, noiseC40, cifar10n-worst, tavs_skip, backoff")
+    print("   control: %s, %d seeds, mean accuracy %.4f\n"
+          % ("results/clean_a10_twagg", len(control),
+             statistics.mean(control.values())))
+
+    results = {}
+    for name in ("ALIE", "sign_flip"):
+        r = paired(control, acc[name])
+        results[name] = r
+        sig = "EXCLUDES zero" if r["hi"] < 0 or r["lo"] > 0 else "INCLUDES zero"
+        print("   %-10s n=%2d   delta %+.4f   95%% CI [%+.4f, %+.4f]  -> %s"
+              % (name, r["n"], r["mean"], r["lo"], r["hi"], sig))
+        print("              worse in %d of %d seeds;  clean %.4f -> attacked %.4f"
+              % (r["worse"], r["n"], r["control_mean"], r["treated_mean"]))
+
+    ratio = results["sign_flip"]["mean"] / results["ALIE"]["mean"]
+    print("\n   sign_flip does %.1fx the damage of ALIE." % ratio)
+    print("   ALIE's damage is NOT distinguishable from zero at n = %d."
+          % results["ALIE"]["n"])
+    print("   Consequence for the thesis: the information-ceiling result is")
+    print("   anchored to an attack arm with no demonstrated cost. 'The")
+    print("   detector cannot see it' is not yet a security claim.")
+    print("\n   NOT MEASURED, and needed: (a) the same comparison on the R500")
+    print("   cells the bound uses -- there is no no-attack long500 baseline;")
+    print("   (b) damage accumulated BEFORE first detection, per attacker;")
+    print("   (c) at least one arm where the attack demonstrably hurts, so")
+    print("   the ceiling is anchored to a consequential adversary.")
+
+    print("\n== ANCHORS ==")
+    for name, want, tol in (("ALIE", -0.0126, 0.0005),
+                            ("sign_flip", -0.0656, 0.0005)):
+        got = results[name]["mean"]
+        mark = "OK " if abs(got - want) <= tol else "FAIL"
+        if mark == "FAIL":
+            ok = False
+        print("   %s %-10s delta got %+.4f  expected %+.4f (+/-%.4f)"
+              % (mark, name, got, want, tol))
+
+    print("\n%s" % ("ALL ANCHORS REPRODUCED" if ok else "SOME ANCHORS FAILED"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
