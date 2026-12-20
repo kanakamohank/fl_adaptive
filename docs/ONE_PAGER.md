@@ -410,6 +410,39 @@ The untested regime is the interesting one: a detector strong enough to
 support targeting but weak enough to leave headroom — roughly `d` ∈
 [0.3, 0.6]. Neither run so far sits there.
 
+**Result 5b — at recall 0.5 the predicted reversal happens, and it is
+significant (measured).** Three seeds per arm, cost matched to 3.2%
+(0.2317 vs 0.2392). Predictions were committed before the run.
+
+| | predicted | measured |
+|---|---|---|
+| backoff targeting | 46.8% | **45.7%** |
+| uniform targeting | ~20% | **20.4%** |
+| hazard ratio | 1.81× | **1.93×** |
+| attackers caught | 30/30 both | **30/30 both** |
+
+**log-rank z = +2.632, p = 0.0085** — the first significant detection
+result in the campaign, and it favours **backoff**. Late accuracy 0.5782
+vs 0.5796, still inside the 0.0034 noise floor, so this is a detection
+claim and not an accuracy one.
+
+The three-point targeting curve is now measured end to end:
+
+| detector | backoff targeting | hazard ratio |
+|---|---|---|
+| BVD, `d` = 0.163 | 20.0% | 0.65× (loses) |
+| synthetic, `d` = 0.5 | **45.7%** | **1.93× (wins, p = 0.0085)** |
+| synthetic, `d` = 0.9 | 58.8% | 0.89× (tie, ceiling) |
+
+**The sign changes with detector quality, and the middle is where backing
+off pays.** Too weak and the schedule has nothing to steer by; too strong
+and there is nothing left to win. Both ends were measured before the
+middle, which is why the result looked like a flat negative for so long.
+
+Recall 0.3 is **incomplete** — 2 backoff seeds, no uniform arm — so no
+pair and no claim. Its targeting so far is 35.6% against a predicted
+34.7%.
+
 **Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
 backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a
 trust floor outside it; the detection comparison is **undecided and
