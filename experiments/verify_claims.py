@@ -57,6 +57,11 @@ def load(**want):
             "noise": float(cfg.get("label_noise_client_fraction") or 0.0),
             "rs_hi": float(tavs.get("pretrain_loss_var_rescale_hi", 3.0)),
             "detector": str(tavs.get("detector_mode") or "bvd"),
+            # Recall too: two synthetic cells at different recalls are
+            # different experiments. Leaving it out pooled the recall-0.5
+            # cells into the Result 5 claims the moment they landed, which
+            # is what this file exists to catch.
+            "det_recall": float(tavs.get("synthetic_detector_recall", 1.0)),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -104,12 +109,18 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(detector="bvd", policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
-RUNG1B_U = dict(detector="bvd", policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
-RUNG1_B = dict(detector="bvd", policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
-RUNG4_B = dict(detector="bvd", policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
-DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, detector="synthetic")
-DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0, detector="synthetic")
+RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
+RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
+RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
+RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
+DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
+             detector="synthetic", det_recall=0.9)
+DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
+             detector="synthetic", det_recall=0.9)
+DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
+              detector="synthetic", det_recall=0.5)
+DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
+              detector="synthetic", det_recall=0.5)
 
 
 def attacker_budget_share(docs):
@@ -167,6 +178,10 @@ def claims():
          lambda: attacker_budget_share(load(**DET_B))),
         ("backoff targeting, weak detector", "Result 5a", 0.200, 0.005,
          lambda: attacker_budget_share(load(**RUNG1B_B))),
+        ("recall-0.5 targeting", "Result 5b", 0.457, 0.005,
+         lambda: attacker_budget_share(load(**DET5_B))),
+        ("recall-0.5 hazard ratio", "Result 5b", 1.93, 0.03,
+         lambda: hazard(load(**DET5_B)) / hazard(load(**DET5_U))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(
              sum(r["num_decoys"] for r in d["scheduling_history"])
