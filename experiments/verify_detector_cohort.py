@@ -154,6 +154,66 @@ def main() -> int:
     print("   not what the data shows; see verify_auc.py for where the z=1")
     print("   weakness actually lives (signal-to-noise, AUC 0.9881 at z=10).")
 
+    # ---- 4. the question that decides what the repair is FOR
+    print("\n== 4. DOES A BIGGER COHORT MAKE BVD SEPARATE BETTER? ==")
+    print("   Recall and FPR both rise with cohort size (block 3), which looks")
+    print("   like a stronger detector. AUC asks whether the SEPARATION")
+    print("   improves or only the threshold moves.")
+
+    atk_z = defaultdict(list)
+    hon_z = defaultdict(list)
+    for doc in docs:
+        nv = {i + 1: int(r.get("num_verified") or 0)
+              for i, r in enumerate(doc["scheduling_history"])}
+        byz_cfg = set(doc["byzantine_client_config_ids"])
+        byz = {c for c, v in doc["cid_to_client_config_id"].items()
+               if v in byz_cfg}
+        # NOT `hist`: that name holds the cohort-size histogram built above,
+        # and shadowing it broke the anchor block below.
+        osh = (doc.get("final_trust_state") or {}).get(
+            "oracle_signal_history") or {}
+        for rnd, clients in osh.items():
+            n = nv.get(int(rnd), 0)
+            for cid, rec in clients.items():
+                if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
+                    continue
+                (atk_z if cid in byz else hon_z)[n].append(
+                    float(rec["bvd_max_z"]))
+
+    def _auc(pos, neg):
+        if not pos or not neg:
+            return float("nan")
+        n = 0.0
+        for x in pos:
+            n += sum(1 for y in neg if x > y) + 0.5 * sum(1 for y in neg if x == y)
+        return n / (len(pos) * len(neg))
+
+    def _pool(d, pred):
+        return [x for k in d if pred(k) for x in d[k]]
+
+    small = _auc(_pool(atk_z, lambda k: k < 3), _pool(hon_z, lambda k: k < 3))
+    big = _auc(_pool(atk_z, lambda k: k >= 5), _pool(hon_z, lambda k: k >= 5))
+    full = _auc(atk_z.get(10, []), hon_z.get(10, []))
+    allz = _auc(_pool(atk_z, lambda k: True), _pool(hon_z, lambda k: True))
+    print("   AUC, cohort < 3 : %.4f" % small)
+    print("   AUC, cohort >= 5: %.4f" % big)
+    print("   AUC, cohort = 10: %.4f  (full verification -- no rationing at all)" % full)
+    print("   AUC, all        : %.4f" % allz)
+    print("   FLAT. Separation does not improve with cohort size, so cohort")
+    print("   starvation moves BVD's threshold, not its discriminative power.")
+    print()
+    print("   CONSEQUENCE FOR THE REPAIR: widening the reference is a")
+    print("   CORRECTNESS fix -- it removes 963 structurally unflaggable")
+    print("   client-rounds and the cohort-3 minimum-as-centre -- but it")
+    print("   should NOT be expected to improve detection. If a validation")
+    print("   run shows AUC jumping materially above ~0.53, treat that as a")
+    print("   bug in the change, not as a win.")
+    print()
+    print("   CONSEQUENCE FOR THE DESIGN: a peer-comparison detector needs")
+    print("   peers, and the scheduler exists to remove them -- but fixing")
+    print("   that does not help, because the statistic does not separate at")
+    print("   any cohort size. The problem is the score, not the cohort.")
+
     print("\n== ANCHORS ==")
     checks = [("mean cohort", mean, 2.13, 0.01),
               ("frac below %d" % LOO_MIN_COHORT, below / rounds, 0.663, 0.002),
@@ -162,7 +222,10 @@ def main() -> int:
                0.1292, 0.0005),
               ("cohort-1 rows with max_z==0", zero, 963, 0),
               ("cohort-1 attacker flags", atk[1][1], 0, 0),
-              ("cohort-1 honest flags", hon[1][1], 0, 0)]
+              ("cohort-1 honest flags", hon[1][1], 0, 0),
+              ("AUC cohort<3", small, 0.5263, 0.0005),
+              ("AUC cohort>=5", big, 0.5469, 0.0005),
+              ("AUC all", allz, 0.5265, 0.0005)]
     for label, got, want, tol in checks:
         mark = "OK " if abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":
