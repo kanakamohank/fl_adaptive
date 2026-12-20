@@ -81,6 +81,24 @@ if [ "$(awk -v n="$NOISE" 'BEGIN{print (n>0)?1:0}')" = "1" ]; then
 else
   NOISE="0"; NOISE_RATE="0"
 fi
+# Attack vs no-attack. BYZ=0 produces the NO-ATTACK CONTROL: the attack flags
+# are dropped entirely rather than passed as zero, because
+# pilot_skip_comparison._config_tag only appends the byz/atk segments when
+# byzantine_fraction > 0 -- so a control lands in its own directory and cannot
+# collide with an attacked cell. Everything else (rounds, rescale, theta_low,
+# noise, detector, policy) stays identical, which is the whole point of a
+# control: it must differ in exactly one setting.
+#
+# Why this is an env var and not a second script: the control has to run
+# through the SAME code path as the arms it controls for. A hand-made copy
+# would be a different experiment wearing the same name.
+BYZ="${BYZ:-0.2}"
+if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
+  ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types alie --attack-intensities 1.0"
+else
+  ATTACK_FLAGS="--byzantine-fraction 0"
+fi
+
 MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed
 # awk, not bc: bc is not guaranteed everywhere, and HOURS may be fractional
 # (HOURS=0.01 is how the budget-exhausted path is tested).
@@ -141,8 +159,8 @@ common () {
 --noisy-client-fraction $NOISE --label-noise-rate $NOISE_RATE --local-epochs 5 \
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
 --pretrain-loss-var-rescale $RESCALE --alpha-trust 0.7 \
---trust-weighted-aggregation --byzantine-fraction 0.2 --attack-types alie \
---attack-intensities 1.0 --no-adaptive-evasion --log-oracle-signals \
+--trust-weighted-aggregation $ATTACK_FLAGS --no-adaptive-evasion \
+--log-oracle-signals \
 --results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
 }
 
@@ -333,6 +351,27 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
       --verification-policy uniform --uniform-verify-p "$p" || return 1
   done
 }
+
+# NO-ATTACK CONTROL. Runs ONLY the plain-backoff stage, with BYZ forced to 0,
+# so the result differs from the rung-1b backoff arm in exactly one setting:
+# whether attackers exist. That is what makes it a control.
+#
+# It deliberately skips long500_gate.py. The gate asserts
+# attack_execution.executed > 0 and attackers_at_risk > 0, which a clean run
+# cannot satisfy by construction -- running it here would report a failure
+# that means "this run had no attackers", which is the intent, not a fault.
+if [ "${CLEAN_CONTROL:-0}" = "1" ]; then
+  if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
+    say "CLEAN_CONTROL=1 forces BYZ=0; got BYZ=$BYZ -- refusing to run an"
+    say "attacked campaign under a control name."
+    exit 2
+  fi
+  say "NO-ATTACK CONTROL: plain backoff s=1.0, byz=0, noise=$NOISE,"
+  say "rescale=$RESCALE, theta_low=0, detector=${DETECTOR:-bvd}, seeds $PLAIN_SEEDS"
+  plain_backoff_stage 1.0 $PLAIN_SEEDS
+  say "----- control stopped or complete (gate skipped: no attackers by design) -----"
+  exit 0
+fi
 
 if [ "${DETECTOR_PAIR:-0}" = "1" ]; then
   # Only the detector pair; the BVD stages below are a different experiment
