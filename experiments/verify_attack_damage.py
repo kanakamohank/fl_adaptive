@@ -20,12 +20,27 @@ METHOD, stated explicitly because every choice changes the answer:
   - interval: Student t, two-sided 95%, df = n-1 (t = 2.262 at n = 10). Set
     explicitly rather than taken from a library default.
 
-COVERAGE, and it is the point of the whole script: these cells are
-R100 / noiseC40 (100 rounds, 40% label noise). The information-bound
-results in docs/DETECTOR_LIMITS.md use R500 CLEAN cells, and there is
-**no no-attack long500 baseline at all**. So this script measures the
-closest configuration that has a control, not the configuration the bound
-uses. That gap is itself the finding.
+COVERAGE, and it is the point of the whole script. The directory names
+say "R100". The CONFIG says num_rounds = 40, and server_accuracies has
+41 entries, in all three arms. These are 40-ROUND runs. Read the setting
+where it is defined, never off the path.
+
+So this control differs from the 500-round campaign on SIX settings:
+    setting        here        long500
+    rounds         40          500
+    label noise    0.4         0.0
+    theta_low      0.3         0.0
+    rescale lo/hi  0.6 / 1.5   0.5 / 20.0
+    detector       bvd         synthetic (recall 0.3/0.5/0.9)
+    policy         backoff     backoff   <- the ONE that matches
+
+It is a real no-attack backoff baseline and it is what the -0.0126
+figure comes from. It is NOT a control for any long500 comparison, and
+40 rounds is 8% of that horizon, so it cannot settle whether damage
+accumulates over 500. There is no no-attack long500 cell at all -- all
+21 are ALIE, and none carries a full_verify arm. That gap is the
+finding; this script measures the closest configuration that has a
+control.
 
 Run:  python3 experiments/verify_attack_damage.py
 Exit 0 if the two anchors reproduce, 1 otherwise.
@@ -90,7 +105,8 @@ def main() -> int:
     control = acc["clean (no attack)"]
 
     print("== ACCURACY DAMAGE, seed-paired vs the no-attack control ==")
-    print("   cells: R100, noiseC40, cifar10n-worst, tavs_skip, backoff")
+    print("   cells: 40 ROUNDS (dirname says R100 -- it lies), noiseC40,")
+    print("          cifar10n-worst, tavs_skip, backoff, theta_low 0.3")
     print("   control: %s, %d seeds, mean accuracy %.4f\n"
           % ("results/clean_a10_twagg", len(control),
              statistics.mean(control.values())))
