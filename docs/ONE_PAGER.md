@@ -1,5 +1,19 @@
-# Does trust-adaptive verification beat a fixed rate?
-### A negative result, and the conditions under which it reverses
+# When does trust-adaptive verification beat a fixed rate?
+### It depends on the detector, and we measure where the sign changes
+
+**Heading changed 2026-12-20.** It previously read "A negative result, and
+the conditions under which it reverses". That no longer matches the
+evidence, on two counts. The negative result — backoff losing on the real
+BVD detector — is **not statistically significant** (hazard 0.65×, log-rank
+p = 0.194 at 7 seeds). The only **significant** detection result in the
+campaign is the *positive* one at a synthetic detector of recall 0.5
+(hazard 1.93×, p = 0.0085). Calling the work "a negative result" would
+overstate the one that is weakest and bury the one that is strongest.
+
+The caveat that keeps the claim honest: the significant result uses a
+**synthetic detector that reads ground truth**, so it is a controlled
+experiment, not a deployable system. What is measured on the real detector
+is directionally negative and underpowered.
 
 **Terms.** *Appearance-round*: a round in which a client is sampled. *d*:
 probability a faulty client is caught, given it is checked this round.
