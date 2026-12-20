@@ -101,6 +101,9 @@ fi
 REFALL_FLAGS=""
 if [ "${REFALL:-0}" = "1" ]; then
   REFALL_FLAGS="--bvd-reference-all-sampled"
+  # The gate filters matched rates on this, so a repaired cell's cost is
+  # never averaged into an unrepaired arm.
+  export LONG500_REFALL=1
 fi
 
 BYZ="${BYZ:-0.2}"

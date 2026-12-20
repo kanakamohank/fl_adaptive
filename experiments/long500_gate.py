@@ -104,6 +104,12 @@ def describe(path: str) -> dict:
         # attacked arm, so without this its cost is averaged into the
         # matched rate and the uniform arm forks on the next run.
         "byz": float(cfg.get("byzantine_fraction") or 0.0),
+        # Whether BVD's reference centre came from all sampled clients or only
+        # the verified ones. This CHANGES THE DETECTOR, so a repaired cell's
+        # cost must not be averaged into an unrepaired arm's matched rate --
+        # that would move the uniform arm's p and fork it, the same failure as
+        # floor / tlow+noise / rescale / detector+recall / byz.
+        "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
         "rescale": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5))},'
                     f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0))}'),
         "attacks_attempted": ae.get("attempted"),
@@ -198,6 +204,8 @@ def main() -> int:
         # Default to attacked cells only. A control (byz=0) must never
         # contribute to a matched verification rate.
         want_bz = os.environ.get("LONG500_BYZ", "0.2")
+        # Default to unrepaired cells, matching every cell on disk today.
+        want_ra = os.environ.get("LONG500_REFALL", "0")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -218,6 +226,8 @@ def main() -> int:
             if want_df is not None and abs(c["det_fpr"] - float(want_df)) > 1e-9:
                 continue
             if want_bz is not None and abs(c["byz"] - float(want_bz)) > 1e-9:
+                continue
+            if want_ra is not None and c["refall"] != (want_ra not in ("0", "", "false")):
                 continue
             by_s.setdefault(s, []).append(r)
         if (want_tl, want_nz) != (None, None):
