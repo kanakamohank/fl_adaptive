@@ -236,6 +236,36 @@ descriptive only until `tau_z` is recalibrated.
 ## Part E — Commands
 
 ```
+# Seeds 8-10 on the rung-1b arm, taking the PRIMARY endpoint from n=7 to
+# n=10 (Part B). Six cells, ~7 h, UNREPAIRED detector so they extend the
+# committed seeds 1-7 rather than forming a separate experiment.
+PLAIN_ONLY=1 MATCH_P=0.213 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+  PLAIN_SEEDS="8 9 10" HOURS=9 \
+  PY=.venv/bin/python3 bash experiments/run_long500_all.sh
+```
+
+**What these six cells can and cannot settle.** The exact sign-flip test
+depends only on how many seeds move in the same direction: 5 of 10 gives
+p = 0.0625, **6 of 10 gives 0.0312 and clears**, 7 gives 0.0156. We observe
+**4 of 7** moving, which projects to ~5.7 at n=10. So the extension resolves
+the primary endpoint **only if at least 6 of the 10 seeds move.** It buys the
+experiment, not the answer.
+
+**Recall 0.5 and 0.9 are deliberately excluded.** Their never-caught
+differences are identically [0, 0, 0] — every attacker is caught in both arms
+— so the primary endpoint has zero variance there and no number of seeds can
+make it move. Extending those two arms to n=10 would cost 28 cells (~32 h)
+and contribute nothing to B2. Recall 0.3 (+14 cells) is a second decision,
+to be taken only after real BVD reports.
+
+**The detector these run on is known-defective**, and that is accepted
+deliberately: the defect is symmetric (11.9% of backoff's attacker checks at
+cohort 1 against 11.3% of uniform's), so it wastes detection equally in both
+arms and does not bias the comparison. Any write-up must say so: *measured on
+a detector with AUC 0.53 and a documented 12.92% dead-check rate affecting
+both arms equally.*
+
+```
 # The detector-repair validation cell (Part C2). One cell, ~68 min.
 REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1" HOURS=3 \
   PY=.venv/bin/python3 bash experiments/run_long500_all.sh
