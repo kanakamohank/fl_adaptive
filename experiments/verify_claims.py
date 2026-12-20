@@ -121,6 +121,13 @@ DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
               detector="synthetic", det_recall=0.5)
 DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
               detector="synthetic", det_recall=0.5)
+# Recall 0.3: the rung BETWEEN real BVD (~0.16) and the recall-0.5 point
+# where the sign changed. It is the test of whether that single
+# significant result sits on a trend or stands alone.
+DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
+              detector="synthetic", det_recall=0.3)
+DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
+              detector="synthetic", det_recall=0.3)
 
 
 def attacker_budget_share(docs):
@@ -182,6 +189,18 @@ def claims():
          lambda: attacker_budget_share(load(**DET5_B))),
         ("recall-0.5 hazard ratio", "Result 5b", 1.93, 0.03,
          lambda: hazard(load(**DET5_B)) / hazard(load(**DET5_U))),
+        ("recall-0.3 backoff cost", "recall sweep", 0.1987, 0.002,
+         lambda: statistics.mean(cost(d) for d in load(**DET3_B))),
+        ("recall-0.3 uniform cost", "recall sweep", 0.2114, 0.002,
+         lambda: statistics.mean(cost(d) for d in load(**DET3_U))),
+        ("recall-0.3 hazard ratio", "recall sweep", 0.98, 0.03,
+         lambda: hazard(load(**DET3_B)) / hazard(load(**DET3_U))),
+        ("recall-0.3 backoff never caught", "recall sweep", 2, 0,
+         lambda: (lambda f, n: n - f)(*caught(load(**DET3_B)))),
+        ("recall-0.3 uniform never caught", "recall sweep", 0, 0,
+         lambda: (lambda f, n: n - f)(*caught(load(**DET3_U)))),
+        ("recall-0.3 targeting", "recall sweep", 0.3512, 0.005,
+         lambda: attacker_budget_share(load(**DET3_B))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(
              sum(r["num_decoys"] for r in d["scheduling_history"])
