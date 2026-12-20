@@ -169,6 +169,52 @@ rate. That is still undecided, and is what Part B exists to decide.
 
 ---
 
+## Part C2 — Registered prediction for the detector-repair validation run
+
+**Written before the run.** One cell, seed 1, `REFALL=1`, otherwise identical
+to the rung-1b backoff arm. Command in Part E.
+
+The repair widens BVD's reference centre from the verified clients to every
+sampled client. It removes two measured holes: the 963 client-rounds at
+verified-cohort 1 where the centre is the client itself and `max_z` is 0 by
+construction (12.92% of 7,456 checks, 178 attacker-checks among them), and
+the cohort-3 case where `others` has exactly 2 members so `torch.median`
+returns an elementwise minimum rather than a centre (flag rate 0.3019 against
+0.1435 overall; 25.6% of all scored client-rounds).
+
+### What I predict, and what would falsify the change
+
+| quantity | stock (measured) | prediction | reasoning |
+|---|---|---|---|
+| cohort-1 client-rounds | 963 | **0** | the reference is always 9 others |
+| verified-cohort distribution | mean 2.13, 66.3% below 3 | **unchanged** | the *schedule* is untouched; only the centre's basis moves |
+| recall | 0.158 | **rises** | previously-unflaggable rounds become flaggable |
+| FPR | 0.135 | **rises** | same mechanism, and honest clients are the majority |
+| **AUC** | **0.5265** | **stays near 0.53** | AUC is flat in cohort size already: 0.5263 below 3, 0.5469 at ≥5, **0.5205 at full verification** |
+| settled σ² | — | **rises, possibly by ~100×** | a synthetic check gave 0.0669 → 18.8 |
+| honest `max_z` median | — | **falls** | synthetic check gave 5.918 → 1.685 against `tau_z` = 5.0 |
+
+**The falsification condition, stated so it cannot be reinterpreted after the
+fact: if AUC rises materially above ~0.53, that is evidence of a BUG in the
+change, not evidence that the repair improves detection.** Discrimination
+cannot come from widening a reference when it is already flat at full
+verification. The most likely bug of that shape would be reference clients
+leaking into the scored set, which `test_only_scored_clients_can_be_flagged`
+guards but does not prove at scale.
+
+**What the run cannot tell us.** Whether the repair helps the *thesis*. It is
+a correctness fix. If AUC is unchanged, the right conclusion to publish is
+"the repair removes 12.92% structurally dead checks and a false-positive
+generator, and leaves detection where it was" — which is an honest claim and
+strengthens the redesign argument rather than weakening it.
+
+**Because `tau_z` was calibrated on the old σ scale, recall and FPR are not
+comparable across the two detectors at a fixed `tau_z`.** AUC is, because it
+is threshold-free. So AUC is the primary read of this run, and recall/FPR are
+descriptive only until `tau_z` is recalibrated.
+
+---
+
 ## Part D — Open items this plan does not cover
 
 1. **The cohort-1 defect.** At cohort 1 BVD's reference list is empty, the
@@ -186,6 +232,16 @@ rate. That is still undecided, and is what Part B exists to decide.
    the free score sits at AUC 0.525.
 
 ---
+
+## Part E — Commands
+
+```
+# The detector-repair validation cell (Part C2). One cell, ~68 min.
+REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1" HOURS=3 \
+  PY=.venv/bin/python3 bash experiments/run_long500_all.sh
+# Lands in .../pol-backoff_..._tlow000_refall/ -- its own directory, so it
+# cannot be confused with an unrepaired cell by --skip-completed.
+```
 
 ## Reproducing Part C
 

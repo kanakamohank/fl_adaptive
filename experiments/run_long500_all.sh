@@ -92,6 +92,17 @@ fi
 # Why this is an env var and not a second script: the control has to run
 # through the SAME code path as the arms it controls for. A hand-made copy
 # would be a different experiment wearing the same name.
+# Repair the detector's reference set: compute BVD's centre from every
+# SAMPLED client instead of only the verified ones. OFF by default because it
+# CHANGES THE DETECTOR -- a campaign must not mix runs with and without it,
+# and tau_z was calibrated on the old sigma scale. The output directory gets
+# a "refall" segment (pilot_skip_comparison._config_tag), so a repaired cell
+# cannot be mistaken for an unrepaired one by --skip-completed.
+REFALL_FLAGS=""
+if [ "${REFALL:-0}" = "1" ]; then
+  REFALL_FLAGS="--bvd-reference-all-sampled"
+fi
+
 BYZ="${BYZ:-0.2}"
 # Numeric-safe: a typo'd BYZ must be refused, not silently treated as
 # attacked by a string comparison against "0".
@@ -149,6 +160,13 @@ fi
 say "rescale window $RESCALE; plain seeds: $PLAIN_SEEDS"
 [ "${DETECTOR_PAIR:-0}" = "1" ] && say "DETECTOR PAIR mode: synthetic recalls [$DET_RECALLS] fpr $DET_FPR"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
+if [ -n "$REFALL_FLAGS" ]; then
+  say "DETECTOR REPAIRED: reference centre from all SAMPLED clients (refall)."
+  say "  Not comparable with unrepaired cells. tau_z=5.0 was calibrated on"
+  say "  the old sigma scale -- check the max_z distribution, not just AUC."
+else
+  say "detector: stock (reference centre from VERIFIED clients only)"
+fi
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
 
@@ -173,7 +191,7 @@ common () {
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
 --pretrain-loss-var-rescale $RESCALE --alpha-trust 0.7 \
 --trust-weighted-aggregation $ATTACK_FLAGS --no-adaptive-evasion \
---log-oracle-signals \
+--log-oracle-signals $REFALL_FLAGS \
 --results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
 }
 
