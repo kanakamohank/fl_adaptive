@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+r"""Is BVD's strength a property of the detector, or of the schedule?
+
+A reviewer argued that rationing verification starves BVD's reference set,
+so the recall `d` quoted as a detector property is really a schedule
+artefact. This script tests that, and the answer is more specific than the
+claim.
+
+WHAT IS TRUE, and it is a defect, not a confound:
+  BVD needs cohort >= 3 for leave-one-out (`algo3_bvd_aggregation.py:80`,
+  `use_loo = len(others) >= 2`). At cohort 1 `others` is empty, so the
+  centre falls back to the median of the single client -- ITSELF -- and the
+  distance is exactly 0. Every such client-round scores max_z = 0.0 and is
+  STRUCTURALLY UNFLAGGABLE, attackers included.
+
+WHAT IS NOT TRUE:
+  That this explains BVD's near-chance discrimination. Recall is
+  NON-MONOTONIC in cohort size and the false-positive rate tracks it almost
+  exactly, so what changes with cohort size is the detector's THRESHOLD, not
+  its ability to separate. (`verify_auc.py` locates the z=1 weakness in
+  signal-to-noise instead: the same detector reaches AUC 0.9881 at z=10.)
+
+Run:  python3 experiments/verify_detector_cohort.py
+Exit 0 if the anchors reproduce, 1 otherwise.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from collections import defaultdict
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)
+sys.path.insert(0, _HERE)
+
+import verify_claims as VC  # noqa: E402
+
+VC.GLOB = os.path.join(_ROOT, VC.GLOB)
+
+# Cohort size below which leave-one-out is disabled, from
+# algo3_bvd_aggregation.py:80 -- `use_loo = len(others) >= 2` means the
+# client plus 2 others, i.e. a verified cohort of 3.
+LOO_MIN_COHORT = 3
+
+
+def cohort_sizes(docs):
+    """Verified clients per round, over every round in every cell."""
+    hist = defaultdict(int)
+    for doc in docs:
+        for row in doc["scheduling_history"]:
+            hist[int(row.get("num_verified") or 0)] += 1
+    return hist
+
+
+def scores_by_cohort(docs):
+    """Per scored client-round: cohort size, class, flagged, and max_z.
+
+    Rounds are 1-indexed in byzantine_detection_history and
+    oracle_signal_history; scheduling_history is a list, so index i is
+    round i+1. Stated because an off-by-one here silently mislabels every
+    row's cohort.
+    """
+    atk = defaultdict(lambda: [0, 0])
+    hon = defaultdict(lambda: [0, 0])
+    zero_at_one = total_at_one = 0
+    total = 0
+    for doc in docs:
+        nv = {i + 1: int(r.get("num_verified") or 0)
+              for i, r in enumerate(doc["scheduling_history"])}
+        byz_cfg = set(doc["byzantine_client_config_ids"])
+        byz = {c for c, v in doc["cid_to_client_config_id"].items()
+               if v in byz_cfg}
+        flagged = {int(e["round"]): set(e.get("detected") or [])
+                   for e in doc["byzantine_detection_history"]}
+        hist = (doc.get("final_trust_state") or {}).get(
+            "oracle_signal_history") or {}
+        for rnd, clients in hist.items():
+            r = int(rnd)
+            n = nv.get(r, 0)
+            for cid, rec in clients.items():
+                if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
+                    continue
+                total += 1
+                tgt = atk if cid in byz else hon
+                tgt[n][0] += 1
+                if cid in flagged.get(r, set()):
+                    tgt[n][1] += 1
+                if n == 1:
+                    total_at_one += 1
+                    if float(rec["bvd_max_z"]) == 0.0:
+                        zero_at_one += 1
+    return atk, hon, total, total_at_one, zero_at_one
+
+
+def main() -> int:
+    ok = True
+    docs = VC.load(**VC.RUNG1B_B)
+    if not docs:
+        print("FAIL: no rung-1b backoff cells")
+        return 1
+
+    hist = cohort_sizes(docs)
+    rounds = sum(hist.values())
+    mean = sum(k * v for k, v in hist.items()) / rounds
+    below = sum(v for k, v in hist.items() if k < LOO_MIN_COHORT)
+
+    print("== 1. VERIFIED COHORT SIZE PER ROUND (%d cells, %d rounds) =="
+          % (len(docs), rounds))
+    print("   mean verified per round: %.2f" % mean)
+    print("   rounds with cohort < %d (leave-one-out DISABLED): %d (%.1f%%)"
+          % (LOO_MIN_COHORT, below, 100 * below / rounds))
+    print("   distribution: %s" % dict(sorted(hist.items())))
+
+    atk, hon, total, at_one, zero = scores_by_cohort(docs)
+
+    print("\n== 2. THE COHORT-1 HOLE: structurally unflaggable ==")
+    # TWO denominators, because they differ and mixing them was an error this
+    # file made: `checks` is the number of client-rounds the server actually
+    # verified (sum of num_verified); `scored` additionally counts rows that
+    # carry a bvd_max_z without is_verified. The cohort-1 count is a count of
+    # CHECKS, so `checks` is its denominator.
+    checks = sum(k * v for k, v in hist.items())
+    print("   cohort-1 client-rounds: %d" % at_one)
+    print("     as a share of CHECKS  (sum num_verified = %d): %.2f%%  <- correct"
+          % (checks, 100 * at_one / checks))
+    print("     as a share of SCORED ROWS (with a bvd_max_z = %d): %.2f%%"
+          % (total, 100 * at_one / total))
+    print("     an earlier version of this file quoted the second against a")
+    print("     numerator drawn from the first. That is the denominator error")
+    print("     rule G3 in docs/SESSION_RULES.md exists to prevent.")
+    print("   of those, max_z exactly 0.0:      %d (%.1f%%)"
+          % (zero, 100 * zero / at_one if at_one else 0))
+    print("   attacker checks %d -> flags %d;  honest checks %d -> flags %d"
+          % (atk[1][0], atk[1][1], hon[1][0], hon[1][1]))
+    print("   At cohort 1 `others` is empty, so the centre is the median of")
+    print("   the client itself and the distance is 0 by construction. These")
+    print("   attacker-checks could not have been flagged whatever was sent.")
+
+    print("\n== 3. RECALL AND FPR BY COHORT SIZE ==")
+    print("   %-7s %8s %8s %8s %8s %9s"
+          % ("cohort", "att chk", "recall", "hon chk", "FPR", "recall-FPR"))
+    for n in sorted(set(atk) | set(hon)):
+        a, h = atk[n], hon[n]
+        if a[0] + h[0] < 50:
+            continue
+        rc = a[1] / a[0] if a[0] else 0.0
+        fp = h[1] / h[0] if h[0] else 0.0
+        print("   %-7d %8d %8.3f %8d %8.3f %+9.3f"
+              % (n, a[0], rc, h[0], fp, rc - fp))
+    print("   Recall is NOT monotonic in cohort size, and FPR tracks it.")
+    print("   What cohort size moves is the threshold, not the separation:")
+    print("   recall-FPR is near zero at every level, including cohort 3")
+    print("   where it is NEGATIVE. So 'small cohorts weaken the detector' is")
+    print("   not what the data shows; see verify_auc.py for where the z=1")
+    print("   weakness actually lives (signal-to-noise, AUC 0.9881 at z=10).")
+
+    # ---- 4. the question that decides what the repair is FOR
+    print("\n== 4. DOES A BIGGER COHORT MAKE BVD SEPARATE BETTER? ==")
+    print("   Recall and FPR both rise with cohort size (block 3), which looks")
+    print("   like a stronger detector. AUC asks whether the SEPARATION")
+    print("   improves or only the threshold moves.")
+
+    atk_z = defaultdict(list)
+    hon_z = defaultdict(list)
+    for doc in docs:
+        nv = {i + 1: int(r.get("num_verified") or 0)
+              for i, r in enumerate(doc["scheduling_history"])}
+        byz_cfg = set(doc["byzantine_client_config_ids"])
+        byz = {c for c, v in doc["cid_to_client_config_id"].items()
+               if v in byz_cfg}
+        # NOT `hist`: that name holds the cohort-size histogram built above,
+        # and shadowing it broke the anchor block below.
+        osh = (doc.get("final_trust_state") or {}).get(
+            "oracle_signal_history") or {}
+        for rnd, clients in osh.items():
+            n = nv.get(int(rnd), 0)
+            for cid, rec in clients.items():
+                if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
+                    continue
+                (atk_z if cid in byz else hon_z)[n].append(
+                    float(rec["bvd_max_z"]))
+
+    def _auc(pos, neg):
+        if not pos or not neg:
+            return float("nan")
+        n = 0.0
+        for x in pos:
+            n += sum(1 for y in neg if x > y) + 0.5 * sum(1 for y in neg if x == y)
+        return n / (len(pos) * len(neg))
+
+    def _pool(d, pred):
+        return [x for k in d if pred(k) for x in d[k]]
+
+    small = _auc(_pool(atk_z, lambda k: k < 3), _pool(hon_z, lambda k: k < 3))
+    big = _auc(_pool(atk_z, lambda k: k >= 5), _pool(hon_z, lambda k: k >= 5))
+    full = _auc(atk_z.get(10, []), hon_z.get(10, []))
+    allz = _auc(_pool(atk_z, lambda k: True), _pool(hon_z, lambda k: True))
+    print("   AUC, cohort < 3 : %.4f" % small)
+    print("   AUC, cohort >= 5: %.4f" % big)
+    print("   AUC, cohort = 10: %.4f  (full verification -- no rationing at all)" % full)
+    print("   AUC, all        : %.4f" % allz)
+    print("   FLAT. Separation does not improve with cohort size, so cohort")
+    print("   starvation moves BVD's threshold, not its discriminative power.")
+    print()
+    print("   CONSEQUENCE FOR THE REPAIR: widening the reference is a")
+    print("   CORRECTNESS fix -- it removes 963 structurally unflaggable")
+    print("   client-rounds and the cohort-3 minimum-as-centre -- but it")
+    print("   should NOT be expected to improve detection. If a validation")
+    print("   run shows AUC jumping materially above ~0.53, treat that as a")
+    print("   bug in the change, not as a win.")
+    print()
+    print("   CONSEQUENCE FOR THE DESIGN: a peer-comparison detector needs")
+    print("   peers, and the scheduler exists to remove them -- but fixing")
+    print("   that does not help, because the statistic does not separate at")
+    print("   any cohort size. The problem is the score, not the cohort.")
+
+    print("\n== ANCHORS ==")
+    checks = [("mean cohort", mean, 2.13, 0.01),
+              ("frac below %d" % LOO_MIN_COHORT, below / rounds, 0.663, 0.002),
+              ("cohort-1 client-rounds", at_one, 963, 0),
+              ("cohort-1 share of checks", at_one / sum(k * v for k, v in hist.items()),
+               0.1292, 0.0005),
+              ("cohort-1 rows with max_z==0", zero, 963, 0),
+              ("cohort-1 attacker flags", atk[1][1], 0, 0),
+              ("cohort-1 honest flags", hon[1][1], 0, 0),
+              ("AUC cohort<3", small, 0.5263, 0.0005),
+              ("AUC cohort>=5", big, 0.5469, 0.0005),
+              ("AUC all", allz, 0.5265, 0.0005)]
+    for label, got, want, tol in checks:
+        mark = "OK " if abs(got - want) <= tol else "FAIL"
+        if mark == "FAIL":
+            ok = False
+        print("   %s %-28s got %-10s expected %s" % (mark, label, got, want))
+
+    print("\n%s" % ("ALL ANCHORS REPRODUCED" if ok else "SOME ANCHORS FAILED"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -62,6 +62,13 @@ def load(**want):
             # cells into the Result 5 claims the moment they landed, which
             # is what this file exists to catch.
             "det_recall": float(tavs.get("synthetic_detector_recall", 1.0)),
+            # Whether attackers exist. A no-attack control shares every other
+            # setting with its attacked arm by construction, so without this
+            # the control widens RUNG1B_B from 7 docs to 10 and shifts every
+            # claim computed from it -- the attacker budget share worst, from
+            # 0.2001 toward 0.14, because the honest denominator grows while
+            # the attacker numerator cannot.
+            "byz": float(cfg.get("byzantine_fraction") or 0.0),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -109,25 +116,25 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0)
-RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0)
-RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5)
-RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5)
+RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2)
+RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2)
+RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2)
+RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2)
 DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9)
+             detector="synthetic", det_recall=0.9, byz=0.2)
 DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9)
+             detector="synthetic", det_recall=0.9, byz=0.2)
 DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5)
+              detector="synthetic", det_recall=0.5, byz=0.2)
 DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5)
+              detector="synthetic", det_recall=0.5, byz=0.2)
 # Recall 0.3: the rung BETWEEN real BVD (~0.16) and the recall-0.5 point
 # where the sign changed. It is the test of whether that single
 # significant result sits on a trend or stands alone.
 DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3)
+              detector="synthetic", det_recall=0.3, byz=0.2)
 DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3)
+              detector="synthetic", det_recall=0.3, byz=0.2)
 
 
 def attacker_budget_share(docs):

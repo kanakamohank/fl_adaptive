@@ -1,6 +1,6 @@
 import torch
 import math
-from typing import Dict, Set, Tuple
+from typing import Dict, Set, Tuple, Optional
 
 class BlockVarianceDetector:
     r"""
@@ -39,25 +39,98 @@ class BlockVarianceDetector:
     def detect_outliers(
         self, 
         projected_updates: Dict[str, Dict[str, torch.Tensor]], 
-        verified_clients: Set[str]
+        verified_clients: Set[str],
+        reference_clients: Optional[Set[str]] = None,
     ) -> Tuple[Set[str], Set[str], Dict[str, float]]:
         r"""
         Calculates Z_i^{(m)} and classifies clients into Inliers \mathcal{L}(r) 
         and Outliers \mathcal{O}(r).
         Returns: (Inliers, Outliers, behavior_scores)
+
+        reference_clients decouples WHO IS SCORED from WHO FORMS THE CENTRE.
+        Only `verified_clients` are scored and can be flagged; the centre is
+        the median over `reference_clients`, leaving the scored client out.
+
+        WHY THIS EXISTS. When the two sets are the same -- the behaviour you
+        get by leaving `reference_clients` as None -- rationing verification
+        starves the reference. Measured over 7 rung-1b cells (3,500 rounds):
+        the mean verified cohort is 2.13, and in 66.3% of rounds it is below
+        3, which disables leave-one-out. Worse, in the 963 scored
+        client-rounds at cohort exactly 1 (12.92% of the 7,456 scored
+        client-rounds; an earlier version of this docstring said 12.64%, which
+        divided by 7,620 -- the count of rows carrying a bvd_max_z, 164 of
+        which were not verified. Mixing those two populations is precisely the
+        denominator error this project keeps making)
+        `others` is empty, the centre falls back to the median of the single
+        client -- ITSELF -- and the squared distance is exactly 0. Every one
+        of those rounds scored max_z = 0.0 and none was flagged, including
+        178 attacker-checks that could not have been flagged whatever they
+        submitted.
+
+        AND THE COHORT-1 HOLE IS NOT THE WORST OF IT. At cohort 3 -- 25.6%
+        of all scored client-rounds, the single largest bucket -- `others`
+        has exactly 2 members, and `torch.median` over 2 values returns the
+        elementwise LOWER one. The "centre" is then a minimum, not a centre,
+        so every distance is inflated: the measured flag rate at cohort 3 is
+        0.3019 against an overall 0.1435, and with only 369 attacker-checks
+        in that bucket at least 207 of its 576 flags are honest clients.
+        The comment below defends `len(others) >= 2` as the conservative
+        cut; the data says 2 is the most damaging value it can take.
+
+        Under server-side statistical detection the server already holds
+        every sampled client's update, so there is no reason to compute the
+        centre from the rationed subset. Passing every sampled client as
+        `reference_clients` gives `others` nine members and removes both
+        failure modes.
+
+        DEFAULT IS None, i.e. the old behaviour, deliberately: the 21
+        committed long500 cells were produced that way and must stay
+        reproducible. Turning this on changes the detector, so a campaign
+        must not mix the two.
         """
         if not verified_clients:
             return set(), set(), {}
 
-        # 1. Compute \bar{g}_r^{(m)}
-        robust_aggs = self._compute_robust_aggregate(projected_updates)
+        # The centre's basis. Must be a superset of the scored set, or a
+        # scored client could be judged against a reference it is not in,
+        # which is a different estimator again.
+        if reference_clients is None:
+            reference_clients = set(verified_clients)
+        else:
+            reference_clients = set(reference_clients)
+            missing = set(verified_clients) - reference_clients
+            if missing:
+                raise ValueError(
+                    f"reference_clients must contain every scored client; "
+                    f"{len(missing)} scored client(s) are absent")
+        missing_proj = reference_clients - set(projected_updates)
+        if missing_proj:
+            raise ValueError(
+                f"{len(missing_proj)} reference client(s) have no projected "
+                f"update; project every reference client before scoring")
+
+        # 1. Compute \bar{g}_r^{(m)} over the REFERENCE set, not the scored
+        # set. With reference_clients=None these are identical.
+        robust_aggs = self._compute_robust_aggregate(
+            {c: projected_updates[c] for c in reference_clients})
         
-        first_client = next(iter(projected_updates.values()))
+        # Block names come from a REFERENCE client: with the fix, the
+        # projected set is the reference set, and a scored client is
+        # always inside it.
+        first_client = projected_updates[next(iter(reference_clients))]
 
         inliers = set()
         outliers = set()
         client_max_distances = {}
-        raw_distances = {cid: {} for cid in verified_clients}
+        # Distances are computed for every REFERENCE client, not only the
+        # scored ones, because sigma^2 -- its seed and its EMA -- is a
+        # COHORT statistic. Computing it from the scored subset was the
+        # second half of the cohort-1 defect: with one scored client the
+        # seed became that client's own distance, so z = dist/sigma ~ 1
+        # and no flag was possible even once the centre was fixed.
+        # With reference_clients=None the two sets are identical, so the
+        # default path is unchanged.
+        raw_distances = {cid: {} for cid in reference_clients}
         
         # 2. Compute standardized deviations Z_i^{(m)} for all verified clients.
         #
@@ -69,14 +142,25 @@ class BlockVarianceDetector:
         # projected to a single dimension with an odd cohort, exactly one client
         # IS the median and so scores distance zero by construction -- it could
         # never be flagged whatever it submitted.
-        for cid in verified_clients:
-            others = [c for c in verified_clients if c != cid]
+        for cid in reference_clients:
+            others = [c for c in reference_clients if c != cid]
             # Leave-one-out needs at least two others to form a centre that is
-            # not simply "the other client". At n = 2 every client's LOO centre
-            # IS its counterpart, so both measure the same distance and neither
-            # can ever be flagged -- the detector goes blind exactly when the
-            # cohort is smallest. Below three clients, fall back to the shared
-            # median, accepting the self-inclusion bias as the lesser problem.
+            # not simply "the other client". At n = 2 a LOO centre would be the
+            # counterpart itself, so below three clients we fall back to the
+            # shared median, accepting the self-inclusion bias as the lesser
+            # problem.
+            #
+            # CORRECTION to an earlier version of this comment, which said that
+            # at n = 2 "neither can ever be flagged". That is true of the LOO
+            # path, which is disabled here -- under the shared-median fallback
+            # torch.median over 2 returns the elementwise LOWER value, the
+            # distances are asymmetric, and a deviant client is flaggable. The
+            # measured cohort-2 flag rate is 0.0745, not 0. What is genuinely
+            # unflaggable is cohort 1 (0/963), where the centre is the client
+            # itself. And the worst bucket is cohort 3, where `others` has
+            # exactly 2 members so the centre is an elementwise MINIMUM:
+            # flag rate 0.3019 against 0.1435 overall. See detect_outliers'
+            # docstring.
             use_loo = len(others) >= 2
             for m, g_i_m_proj in projected_updates[cid].items():
                 centre = (torch.median(
@@ -98,7 +182,7 @@ class BlockVarianceDetector:
         # epsilon_stab only guards the division; it is not a scale.
         for m in first_client.keys():
             if m not in self.sigma_sq:
-                per_client = sorted(raw_distances[cid][m] for cid in verified_clients)
+                per_client = sorted(raw_distances[cid][m] for cid in reference_clients)
                 median_dist = per_client[(len(per_client) - 1) // 2]
                 self.sigma_sq[m] = max(median_dist, self.epsilon_stab)
 
@@ -125,8 +209,13 @@ class BlockVarianceDetector:
         # clients but Z still misses" from "noisy clients aren't even in the
         # top-k by raw distance."
         per_block_rank: Dict[str, Dict[str, int]] = {}
+        # Ranks run over the REFERENCE set, not the scored set. Ranking over
+        # the scored set made the diagnostic report a cohort of 1 even after
+        # the reference was widened to 10 -- i.e. it reported this very defect
+        # as unfixed. With reference_clients=None the two sets are identical,
+        # so the default path is unchanged.
         for m in first_client.keys():
-            ordered = sorted(verified_clients,
+            ordered = sorted(reference_clients,
                              key=lambda c: raw_distances[c].get(m, 0.0))
             per_block_rank[m] = {cid: rank for rank, cid in enumerate(ordered, start=1)}
 
@@ -193,7 +282,7 @@ class BlockVarianceDetector:
         # adversarial by construction, so no attacker can inflate sigma^2 to
         # hide behind -- which is what the inlier filter was there to prevent.
         for m in first_client.keys():
-            per_client = sorted(raw_distances[cid][m] for cid in verified_clients)
+            per_client = sorted(raw_distances[cid][m] for cid in reference_clients)
             # Lower median at even n, matching the convention used elsewhere.
             median_dist = per_client[(len(per_client) - 1) // 2]
 

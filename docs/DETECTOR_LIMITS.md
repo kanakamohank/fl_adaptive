@@ -1,11 +1,31 @@
 # Does trust-adaptive verification beat a fixed rate?
 
-### Measured: at our detector, no detectable difference. At a stronger detector, yes. But the attack we measured it against does no measurable damage, so none of it is a security result yet.
+### Measured: the direction turns with detector quality, but nothing survives a seed-level test — and the attack it was all measured against does no measurable damage.
 
-**Rewritten 2026-12-20**, after an expert review panel (ML systems,
-security, adversarial) dismantled the previous version. What that version
-claimed — an information-theoretic impossibility result — **does not hold**,
-and §9 records exactly what was wrong. This version contains only claims a
+> ## Three claims on this page are retracted
+>
+> See `docs/PREREGISTRATION.md` Part A. In short: §2's "only seed-level
+> significant result" was never significant (exact p = **0.125**, not
+> 0.047); the crossing table omitted recall 0.5, the one arm that does
+> **not** cross and the one carrying p = 0.008; and every "not significant"
+> at 3 seeds is uninformative by construction, because the smallest
+> attainable two-sided permutation p at n = 3 is **0.250**.
+>
+> **§5 is superseded in the thesis's favour.** A 500-round no-attack control
+> now exists, differing from the attacked arm in exactly one setting. ALIE's
+> damage there is **−0.0171** (95% CI [−0.0268, −0.0074], all 3 seeds
+> negative) — about 1.7 accuracy points, against "no measurable damage" at
+> 40 rounds. The exact test still returns 0.250, the n = 3 floor, so the
+> direction is consistent but not established. `PREREGISTRATION.md` Part C.
+>
+> The numbers in §§2 and 10 are not rewritten yet: they all move when seeds
+> 4–10 land, and `PREREGISTRATION.md` Part B fixes the endpoints and tests
+> **before** that data exists, so the rewrite cannot be steered by it.
+
+**Rewritten 2026-12-20**, then corrected again the same day after the
+recall-0.3 arm landed and an independent re-derivation of it. The original
+claim — an information-theoretic impossibility result — **does not hold**,
+and §9 records all twelve corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -23,13 +43,13 @@ an attacker never caught at all.
 
 We built a scheduler that checks trusted clients less often (`backoff`) and
 asked whether it catches attackers faster than checking everyone at a fixed
-rate, for the same budget. **At our real detector it does not — and the
-difference is not statistically significant either way.** At a synthetic
-detector with recall 0.5 it clearly does. The reason is detector quality:
-targeting only pays when a flag actually tells you something. **But we then
-measured whether the attack hurts the model, and could not distinguish its
-damage from zero.** So the honest state of the work is: a measured map of
-when scheduling helps, and a missing security premise underneath it.
+rate, for the same budget. **The direction turns as the detector improves**
+— against our real detector backoff is behind, at synthetic recall 0.3 it is
+ahead, at 0.5 further ahead — **but at the seed level, the only independent
+unit, none of it is statistically significant.** And **the attack it was all
+measured against does no measurable damage to the model.** So the honest
+state of the work is: a consistent direction, no significant result, and a
+missing security premise underneath both.
 
 ---
 
@@ -38,22 +58,43 @@ when scheduling helps, and a missing security premise underneath it.
 All rows from `python3 experiments/analyse_long500.py`, cost-matched,
 paired on seeds, log-rank censoring-aware.
 
-| detector | cost (backoff vs fixed) | matched to | never caught | hazard | log-rank p |
-|---|---|---|---|---|---|
-| **real BVD** | 0.2130 vs 0.2177 | 2.2% | **14 vs 6** of 70 | **0.65×** | **0.194** |
-| real BVD (3 seeds) | 0.2178 vs 0.2274 | 4.4% | 6 vs 3 of 30 | 0.71× | 0.380 |
-| **synthetic, recall 0.5** | 0.2317 vs 0.2392 | 3.2% | **0 vs 0** of 30 | **1.93×** | **0.008** |
-| synthetic, recall 0.9 | 0.3155 vs 0.3205 | 1.6% | 0 vs 0 of 30 | 0.89× | 0.456 |
+| detector | cost (backoff vs fixed) | matched | never caught | log-rank z | p | direction |
+|---|---|---|---|---|---|---|
+| **real BVD (~0.16)** | 0.2130 vs 0.2177 | 2.2% | 14 vs 6 of 70 | **−1.300** | 0.194 | backoff behind |
+| **synthetic 0.3** | 0.1987 vs 0.2114 | 6.4% | 2 vs 0 of 30 | **+0.861** | 0.390 | **backoff ahead** |
+| **synthetic 0.5** | 0.2317 vs 0.2392 | 3.2% | 0 vs 0 of 30 | **+2.632** | **0.008** | **backoff ahead** |
+| synthetic 0.9 | 0.3155 vs 0.3205 | 1.6% | 0 vs 0 of 30 | −0.745 | 0.456 | saturated |
 
-Read it as three regimes:
+**Read the sign, not the p-value.** In `logrank(survival(backoff),
+survival(uniform))` the statistic is `z = (O − E)/√V` over the backoff arm,
+so **positive z means backoff detected faster**. At recall 0.3, O = 28
+against E = 25.01; at recall 0.5, O = 30 against E = 22.25. Both are the
+same direction.
 
-- **Weak detector (real BVD):** backoff is *worse*, leaving 14 attackers
-  uncaught against 6 — but **p = 0.194**, so this is a direction, not a
-  result. Do not call it a negative finding.
-- **Middling detector (recall 0.5):** backoff is **better**, and this is the
-  campaign's only statistically significant detection result.
-- **Strong detector (recall 0.9):** everything is caught in both arms. The
-  comparison saturates and means nothing.
+So the test statistic itself moves monotonically with detector quality:
+**−1.300 → +0.861 → +2.632**, with the sign turning between real BVD and
+recall 0.3. Recall 0.9 falls back only because the problem saturates —
+every attacker is caught in about one appearance in both arms, leaving
+nothing to differentiate.
+
+**But none of it survives a seed-level test.** The 30 "attackers" in a row
+are 10 clients × 3 seeds — pseudo-replication. At the seed level, the only
+unit that was actually randomised (endpoint: attackers caught within 4
+appearances, `s_max_appearances`):
+
+| detector | per-seed differences | t | critical (df) | |
+|---|---|---|---|---|
+| real BVD | [0, 1, −1, 1, 0, 1, 2] | 1.55 | 2.447 (6) | not significant |
+| synthetic 0.3 | [2, 2, 7] | 2.20 | 4.303 (2) | not significant |
+| synthetic 0.5 | [2, 0, 5] | 1.61 | 4.303 (2) | not significant |
+| synthetic 0.9 | [−1, 0, 0] | −1.00 | 4.303 (2) | not significant |
+
+**Nine of the eleven non-tied per-seed differences are positive (5 of the
+16 are ties), and nothing is significant.** (Recall 0.9 is included for completeness and is
+the one arm that leans negative — it is saturated, so there is no early-catch
+margin left to win.) The direction is consistent; the evidence is not sufficient.
+The recall-0.5 row's p = 0.008 is an attacker-level figure and is therefore
+anti-conservative — it must not be quoted without this caveat.
 
 **The crucial caveat, and it is not small.** The synthetic detector flags
 clients by a coin weighted on **ground truth**
@@ -84,10 +125,28 @@ statistic on the configuration it was describing by a factor of 4.
 
 In plain words: **on the clean cells a flag moves your belief that a client
 is an attacker from 20.0% to 22.7%.** That is a weak statistic, and it is
-why the scheduler has nothing to steer by. The measured attacker share of
-the verification budget is **20.0%** — exactly the population base rate, no
-targeting at all — rising to **45.7%** at recall 0.5 and **58.8%** at recall
-0.9 (`verify_claims.py`, 19/19 reproduce).
+why the scheduler has little to steer by.
+
+**Withdrawn: the attacker-budget-share trend.** This page previously offered
+the monotone rise in attacker share of the verification budget (0.2001 →
+0.3512 → 0.4571 → 0.5878 across the four detectors) as the mechanism's
+dose-response. It is mostly an artefact.
+`verify_targeting_decomposition.py` splits each figure at the moment the
+attacker is first flagged:
+
+| detector | at-risk share | post-flag share | total |
+|---|---|---|---|
+| real BVD | **0.0553** | 0.1448 | 0.2001 |
+| synthetic 0.3 | **0.0349** | 0.3163 | 0.3512 |
+| synthetic 0.5 | **0.0147** | 0.4425 | 0.4571 |
+| synthetic 0.9 | **0.0082** | 0.5795 | 0.5878 |
+
+The **at-risk** share — the only budget that can cause a detection — *falls*
+as the detector improves. The rise is backoff re-verifying attackers it has
+**already caught**, whose trust has collapsed: **90.1%** of the recall-0.3
+figure is post-flag. A better detector catches sooner, leaving less at-risk
+time and more post-flag time, so the trend is a downstream consequence of
+the thing being measured. It cannot speak to detection.
 
 **What this does *not* establish.** The previous version of this page turned
 the KL into a Pinsker bound and claimed no schedule could ever target. That
@@ -146,9 +205,17 @@ whole thesis is built around.** ALIE's damage is not distinguishable from
 zero at n = 10.
 
 *"The detector cannot see it"* is not a security claim until *"it"* is shown
-to cost something. Coverage: these are R100 / noiseC40 cells. **There is no
-no-attack baseline in the 500-round campaign at all**, so the matching
-measurement does not exist — and that gap is itself the finding.
+to cost something.
+
+**Coverage, and it limits the claim sharply.** The directories are named
+`R100`; the config says `num_rounds: 40`, in all three arms. These are
+**40-round runs — 8% of the 500-round horizon** — so they cannot settle
+whether damage accumulates over 500 rounds. They also differ from the
+long500 cells on five further settings (label noise 0.4 vs 0.0, theta_low
+0.3 vs 0.0, rescale 0.6,1.5 vs 0.5,20.0, detector bvd vs synthetic);
+`verification_policy: backoff` is the only match. There is **no no-attack
+cell in the 500-round campaign at all** — all 21 are ALIE, and none carries
+a `full_verify` arm. A matched control is now running (§7 item 1).
 
 Two more measured facts that belong next to it:
 
@@ -185,6 +252,15 @@ thesis may claim.
    never run.** Scheduling only has economic force under client-paid
    proof-of-training (~450 s per proof). Every measurement here is
    server-side statistical detection, where verification is nearly free.
+7. **Every detection comparison is pseudo-replicated.** Attacker-level
+   p-values treat 10 clients × 3 seeds as 30 independent units. At the seed
+   level nothing in the campaign is significant (§2), including the
+   recall-0.5 pair.
+8. **The attacker-budget-share metric is ~90% post-detection** and cannot be
+   used as evidence about detection (§3). The at-risk component moves
+   opposite to the headline.
+9. **The damage measurement is 40 rounds, not 500**, on a configuration that
+   differs from the campaign on six settings (§5).
 
 ---
 
@@ -192,9 +268,11 @@ thesis may claim.
 
 In order. Each is cheap relative to what it decides.
 
-1. **A no-attack baseline for the 500-round campaign**, plus seed-paired
-   accuracy for every attack arm on the cells the comparisons use. Without
-   it there is no security premise. ~1 day.
+1. **A no-attack baseline for the 500-round campaign.** **Running now** —
+   `CLEAN_CONTROL=1 BYZ=0 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1 2 3"`,
+   3 cells ≈ 3.4 h, controlling the real-BVD arm. It differs from that arm
+   in exactly one setting: whether attackers exist. Without it there is no
+   security premise.
 2. **At least one attack arm that demonstrably hurts** (sign_flip already
    does: −0.0656, CI excludes zero). Re-run the backoff-vs-fixed comparison
    against it. If scheduling matters, it matters against an attack with a
@@ -204,8 +282,10 @@ In order. Each is cheap relative to what it decides.
    against, and nothing in the repo measures it.
 4. **Recompute the headline on the 40%-noise cells** so §2 and §5 describe
    one system.
-5. **More seeds on the real-BVD pair**, sized from the *measured* effect,
-   not an early one.
+5. **Seeds 4–10 on the recall pairs**, sized at the **seed** level, not the
+   attacker level: ~6–7 seeds for the recall-0.3 effect and ~12 for the
+   recall-0.5 effect. Every comparison in §2 is currently underpowered at
+   n = 3.
 
 **Deliberately not next: the spectral/correlation detector.** It was the
 previous version's recommendation. It is withdrawn — see §9, item 3.
@@ -219,8 +299,9 @@ denominators and exits non-zero if an anchor stops reproducing.
 
 | § | Numbers | Command |
 |---|---|---|
-| 2 | cost, censoring, hazard, log-rank p | `python3 experiments/analyse_long500.py` |
-| 2, 3 | 19 headline anchors incl. targeting | `python3 experiments/verify_claims.py` |
+| 2 | cost, censoring, log-rank z and p | `python3 experiments/analyse_long500.py` |
+| 2, 3 | 25 headline anchors | `python3 experiments/verify_claims.py` |
+| 2, 3 | at-risk/post-flag split, seed-level tests | `python3 experiments/verify_targeting_decomposition.py` |
 | 3, 5, 6 | d, f, LLR, KL, flag rates, coverage | `python3 experiments/verify_information_bound.py` |
 | 4 | the dose-response curve | `python3 -I experiments/verify_auc.py` |
 | 5 | accuracy damage with CIs | `python3 -I experiments/verify_attack_damage.py` |
@@ -294,37 +375,70 @@ Every item was verified against our own code or data before being accepted.
    .0425/.0349/.0118 → **.0437/.0337/.0125**.
 7. **Pinsker's *j* was read against appearances, not checks.** KL is per
    check; a client gets ~21 checks here, not 100.
-8. **`analyse_long500.py` had a grouping bug** (the **fourth** documented
-   key addition in that file, after policy/floor, tlow+noise, and rescale) — its cell key omitted the
+8. **`analyse_long500.py` had a grouping bug.** Its cell key omitted the
    detector, so synthetic-detector cells pooled into the real-BVD arm and it
    printed 16-of-150 and p = 0.134 where `verify_claims` printed 14-of-70.
-   Caught because two of our own scripts disagreed. This was the **fifth**
-   grouping bug of the same shape.
+   Caught because two of our own scripts disagreed. This was the **fourth**
+   key addition to that file, after policy/floor, tlow+noise, and rescale.
 
-**The practice lesson, now standing.** A number quoted in conversation but
-not backed by a committed script is not a result. Six of the eight
-corrections above exist only because the script came after the claim. The
-seventh and eighth exist because two scripts disagreed and the disagreement
-was treated as a stop sign rather than rounded over.
+### Corrected again after the recall-0.3 arm landed
+
+9. **"Recall 0.3 did not reverse the sign."** Wrong. `z = +0.861` carries
+   the **same** sign as recall 0.5's `z = +2.632`, and in this file positive
+   means **backoff better** (O = 28 vs E = 25.01). Recall 0.3 points the
+   same way as recall 0.5; it is **underpowered**, not null — power ≈ 0.128
+   at the observed effect. The error was reading the hazard ratio (0.98×, a
+   *rate* statistic that is near-neutral) instead of the direction of the
+   *timing* statistic. The two measure different things: backoff's catch
+   rate was equal, its median delay was **3 vs 9 appearances**.
+10. **"The monotone targeting trend is the strongest surviving result."**
+    Withdrawn within one message of being made. The trend is ~90%
+    re-verification of attackers already caught; the at-risk component falls
+    (§3). A clean monotone trend in noisy data was taken at face value
+    instead of being decomposed.
+11. **Every attacker-level p-value is anti-conservative.** 30 attackers are
+    10 clients × 3 seeds. At the seed level nothing is significant, including
+    recall-0.5's p = 0.008 (§2). The independent unit was never named.
+12. **"These are R100 cells."** They are **40-round** cells; the directory
+    name says R100 and the config says `num_rounds: 40`. The damage figure
+    covers 8% of the campaign horizon, not 20%. A setting was read off a
+    path instead of from the config.
+
+**The practice lessons, now standing.**
+- A number quoted in conversation but not backed by a committed script is
+  not a result. Six of the first eight corrections exist only because the
+  claim came before the script.
+- **Read a setting where it is defined, never off a name** (item 12).
+- **Name the independent unit before quoting a p-value** (item 11).
+- **Decompose any clean monotone trend before believing it** (item 10).
+- **Check the direction of a test statistic, not a neighbouring one**
+  (item 9).
+
+These are now the gate in `docs/SESSION_RULES.md`, to be run *before*
+analysis rather than after a reviewer finds the gap.
 
 ---
 
 ## 10. What the thesis can honestly claim today
 
-- A **measured map** of when trust-adaptive scheduling beats a fixed rate as
-  a function of detector quality: three regimes, cost-matched, seed-paired,
-  with one significant result (p = 0.008) and the ground-truth caveat
-  stated. **The sign change is bracketed, not located.** There is no
-  significant row below recall 0.5, and the recall-0.3 cell was run for
-  backoff only -- it has no uniform partner, so no pair exists inside the
-  bracket. Saying the sign "changes between 0.16 and 0.5" would contradict
-  this page's own §2.
-- A **measured dose-response curve** showing detectability of a
-  variance-envelope attack is a signal-to-noise question, not a structural
-  blind spot.
+- A **consistent direction across four detector qualities**, cost-matched
+  and seed-paired: the log-rank statistic moves **−1.300 → +0.861 →
+  +2.632** as recall rises from ~0.16 to 0.5, with the sign turning between
+  real BVD and recall 0.3, and recall 0.9 saturating. This is a **direction,
+  not a result** — nothing is significant at the seed level — and the
+  synthetic rows read ground truth, so they measure the scheduler, not a
+  defence.
+- A **measured dose-response curve** (AUC 0.5555 → 0.8486 → 0.9881) showing
+  that detectability of a variance-envelope attack is a signal-to-noise
+  question, not a structural blind spot.
 - A **set of negative and falsified findings** (§§5–6) that are honest and
-  reproducible, including one that undercuts the project's own premise.
+  reproducible, including one that undercuts the project's own premise, and
+  a **worked example of how a clean trend can be an artefact** (§3) that is
+  itself a methodological contribution.
 
 What it **cannot** claim: any impossibility or information-theoretic
-ceiling; any security consequence, until §7 item 1 exists; or that the
-detector contribution works against an adaptive adversary.
+ceiling; any *statistically significant* detection result, at any detector
+quality, until the seed count rises (§7 item 5); any security consequence,
+until the control in §7 item 1 completes; any targeting claim from the
+budget-share metric; or that the detector works against an adaptive
+adversary.

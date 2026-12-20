@@ -92,8 +92,35 @@ fi
 # Why this is an env var and not a second script: the control has to run
 # through the SAME code path as the arms it controls for. A hand-made copy
 # would be a different experiment wearing the same name.
+# Repair the detector's reference set: compute BVD's centre from every
+# SAMPLED client instead of only the verified ones. OFF by default because it
+# CHANGES THE DETECTOR -- a campaign must not mix runs with and without it,
+# and tau_z was calibrated on the old sigma scale. The output directory gets
+# a "refall" segment (pilot_skip_comparison._config_tag), so a repaired cell
+# cannot be mistaken for an unrepaired one by --skip-completed.
+REFALL_FLAGS=""
+if [ "${REFALL:-0}" = "1" ]; then
+  REFALL_FLAGS="--bvd-reference-all-sampled"
+  # The gate filters matched rates on this, so a repaired cell's cost is
+  # never averaged into an unrepaired arm.
+  export LONG500_REFALL=1
+fi
+
 BYZ="${BYZ:-0.2}"
-if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
+# Numeric-safe: a typo'd BYZ must be refused, not silently treated as
+# attacked by a string comparison against "0".
+case "$BYZ" in
+  ''|*[!0-9.]*|*.*.*) echo "ERROR: BYZ must be a number, got '$BYZ'" >&2; exit 2 ;;
+esac
+byz_positive () { [ "$(awk -v n="$BYZ" 'BEGIN{print (n > 0)}')" = "1" ]; }
+# Checked HERE, beside the other argument checks, so a wrong BYZ is refused
+# before the interpreter probe, the CIFAR-10N check and the preflight run.
+if [ "${CLEAN_CONTROL:-0}" = "1" ] && byz_positive; then
+  echo "ERROR: CLEAN_CONTROL=1 forces BYZ=0; got BYZ=$BYZ." >&2
+  echo "Refusing to run an attacked campaign under a control name." >&2
+  exit 2
+fi
+if byz_positive; then
   ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types alie --attack-intensities 1.0"
 else
   ATTACK_FLAGS="--byzantine-fraction 0"
@@ -136,6 +163,13 @@ fi
 say "rescale window $RESCALE; plain seeds: $PLAIN_SEEDS"
 [ "${DETECTOR_PAIR:-0}" = "1" ] && say "DETECTOR PAIR mode: synthetic recalls [$DET_RECALLS] fpr $DET_FPR"
 say "noise: fraction $NOISE rate $NOISE_RATE (0.4/1.0 default; 0/0 isolates the schedule)"
+if [ -n "$REFALL_FLAGS" ]; then
+  say "DETECTOR REPAIRED: reference centre from all SAMPLED clients (refall)."
+  say "  Not comparable with unrepaired cells. tau_z=5.0 was calibrated on"
+  say "  the old sigma scale -- check the max_z distribution, not just AUC."
+else
+  say "detector: stock (reference centre from VERIFIED clients only)"
+fi
 say "campaign start -- budget ${HOURS}h, $MIN_PER_CELL min/cell (measured), interpreter $PY"
 "$PY" -c 'import torch;print("  device:", "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))' | tee -a "$LOG"
 
@@ -160,7 +194,7 @@ common () {
 --model-type cifar_cnn --trust-signal pretrain_loss_var \
 --pretrain-loss-var-rescale $RESCALE --alpha-trust 0.7 \
 --trust-weighted-aggregation $ATTACK_FLAGS --no-adaptive-evasion \
---log-oracle-signals \
+--log-oracle-signals $REFALL_FLAGS \
 --results-dir ${RESULTS_DIR:-results/long500} --skip-completed"
 }
 
@@ -361,16 +395,21 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
 # cannot satisfy by construction -- running it here would report a failure
 # that means "this run had no attackers", which is the intent, not a fault.
 if [ "${CLEAN_CONTROL:-0}" = "1" ]; then
-  if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
-    say "CLEAN_CONTROL=1 forces BYZ=0; got BYZ=$BYZ -- refusing to run an"
-    say "attacked campaign under a control name."
-    exit 2
-  fi
+  # BYZ is already validated above, beside the other argument checks.
   say "NO-ATTACK CONTROL: plain backoff s=1.0, byz=0, noise=$NOISE,"
-  say "rescale=$RESCALE, theta_low=0, detector=${DETECTOR:-bvd}, seeds $PLAIN_SEEDS"
-  plain_backoff_stage 1.0 $PLAIN_SEEDS
-  say "----- control stopped or complete (gate skipped: no attackers by design) -----"
-  exit 0
+  say "rescale=$RESCALE, theta_low=0, seeds $PLAIN_SEEDS"
+  say "detector: common() passes no --detector, so pilot_skip_comparison's"
+  say "default (bvd) applies -- matching the rung-1b arm this controls for."
+  # Do NOT discard the return value. A cell that dies, or a budget that runs
+  # out, must not exit 0 under a log line saying "complete": that would leave
+  # a 1-cell control silently compared against a 3-seed arm.
+  if plain_backoff_stage 1.0 $PLAIN_SEEDS; then
+    say "----- control COMPLETE: every seed written (gate skipped: no attackers by design) -----"
+    exit 0
+  fi
+  say "----- control INCOMPLETE: a cell failed or the budget ran out -----"
+  say "    count the seeds on disk before comparing anything against it."
+  exit 1
 fi
 
 if [ "${DETECTOR_PAIR:-0}" = "1" ]; then

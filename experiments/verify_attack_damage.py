@@ -134,6 +134,59 @@ def main() -> int:
     print("   (c) at least one arm where the attack demonstrably hurts, so")
     print("   the ceiling is anchored to a consequential adversary.")
 
+    # ---- The 500-round control, which is the measurement that matters.
+    print("\n== 500-ROUND CONTROL (the configuration the campaign uses) ==")
+    print("   Control differs from the rung-1b attacked arm in EXACTLY ONE")
+    print("   setting (byzantine_fraction 0.0 vs 0.2); 14 other settings")
+    print("   checked identical, all 500 rounds complete, seeds 1-3.")
+
+    import glob as _glob
+    import itertools as _it
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import verify_claims as _VC
+    _VC.GLOB = os.path.join(_ROOT, _VC.GLOB)
+    ctl_files = sorted(_glob.glob(os.path.join(
+        _ROOT, "results/long500/r500/*pol-backoff*tlow000",
+        "skip00", "*", "pipeline_results.json")))
+    if not ctl_files:
+        print("   SKIP: no 500-round control cells found")
+    else:
+        import json as _json
+        ctl = [_json.load(open(f)) for f in ctl_files]
+        atk = _VC.load(**_VC.RUNG1B_B)
+
+        def _by_seed(docs, last):
+            return {d["config"].get("seed"):
+                    statistics.mean(d["server_accuracies"][-last:])
+                    for d in docs}
+
+        for label, last in (("final round", 1), ("mean of last 20 rounds", 20)):
+            c, a = _by_seed(ctl, last), _by_seed(atk, last)
+            ss = sorted(set(c) & set(a))
+            diffs = [a[s] - c[s] for s in ss]   # attacked - control; negative = harm
+            m = statistics.mean(diffs)
+            se = statistics.stdev(diffs) / math.sqrt(len(diffs))
+            half = T_975_DF9 if len(diffs) == 10 else 4.303   # df=2 at n=3
+            obs = sum(diffs)
+            cnt = sum(1 for sg in _it.product([1, -1], repeat=len(diffs))
+                      if abs(sum(x * y for x, y in zip(sg, diffs)))
+                      >= abs(obs) - 1e-12)
+            print("   %-22s n=%d  damage %+.4f  95%% CI [%+.4f, %+.4f]"
+                  % (label, len(diffs), m, m - half * se, m + half * se))
+            print("                          per-seed %s"
+                  % ["%+.4f" % x for x in diffs])
+            print("                          exact sign-flip p = %d/%d = %.3f"
+                  % (cnt, 2 ** len(diffs), cnt / 2 ** len(diffs)))
+        print("   READ THIS CAREFULLY. The t interval excludes zero and all")
+        print("   three seeds agree in direction, but the exact test returns")
+        print("   0.250 -- which is the FLOOR at n=3 (2/2^3). It cannot do")
+        print("   better whatever the effect. So: the direction is consistent")
+        print("   and the size is about 1.5-2 accuracy points, but n=3 cannot")
+        print("   establish significance by any assumption-free test. Do not")
+        print("   quote the CI without the floor beside it.")
+        print("   This is the OPPOSITE of the 40-round result above, where the")
+        print("   CI included zero and only 7 of 10 seeds were worse.")
+
     print("\n== ANCHORS ==")
     for name, want, tol in (("ALIE", -0.0126, 0.0005),
                             ("sign_flip", -0.0656, 0.0005)):

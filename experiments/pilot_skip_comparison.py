@@ -240,6 +240,13 @@ def _config_tag(args) -> str:
     # --skip-completed reuse a dense run as if it were a sketch run.
     if str(getattr(args, "projection_type", "dense_gaussian")) == "count_sketch":
         parts.append("proj-cs")
+    # Tag the non-default only, so every directory already on disk keeps its
+    # path and stays --skip-completed. This flag CHANGES THE DETECTOR, so
+    # without a segment a repaired run would land in the same directory as an
+    # unrepaired one and --skip-completed would silently reuse it. That is the
+    # same failure as floor / tlow+noise / rescale / detector+recall / byz.
+    if bool(getattr(args, "bvd_reference_all_sampled", False)):
+        parts.append("refall")
     # Only tag a non-default alpha_sigma, for the same reason: every
     # directory on disk was produced at 0.9, and adding a segment for it
     # would orphan them from --skip-completed.
@@ -405,6 +412,8 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         theta_high=0.7, alpha_trust=_alpha_trust,
         gamma_budget=float(getattr(args, "gamma_budget", 0.35)),
         initial_trust=_initial_trust,
+        bvd_reference_all_sampled=bool(
+            getattr(args, "bvd_reference_all_sampled", False)),
         tau_ramp=5.0,
         k_trust=3, target_k=150,
         # target_k=150 is BELOW the projector's floor of M * k_min_per_block
@@ -1176,6 +1185,19 @@ def main():
                              "EXPERIMENTAL CONTROLS that read ground truth so "
                              "detector strength can be swept; they are not "
                              "deployable and their runs are tagged det-*.")
+    parser.add_argument("--bvd-reference-all-sampled", action="store_true",
+                        help="Compute BVD's reference centre from every "
+                             "SAMPLED client instead of only the verified "
+                             "ones. Repairs two measured holes: at a "
+                             "verified cohort of 1 the centre is the "
+                             "client itself and max_z is 0 by construction "
+                             "(12.92%% of scored client-rounds), and at "
+                             "cohort 3 the median over 2 others is an "
+                             "elementwise MINIMUM, giving a 0.3019 flag "
+                             "rate against 0.1435 overall. OFF by default: "
+                             "it changes the detector, so a campaign must "
+                             "not mix runs with and without it, and tau_z "
+                             "was calibrated on the old sigma scale.")
     parser.add_argument("--detector-recall", type=float, default=1.0,
                         dest="synthetic_detector_recall",
                         help="With --detector synthetic: probability an "
