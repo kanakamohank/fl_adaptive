@@ -235,6 +235,28 @@ descriptive only until `tau_z` is recalibrated.
 
 ## Part E — Commands
 
+**Both as one overnight job** (~8 h total). `;` rather than `&&`, because the
+validation is an independent experiment on a different detector in a
+different directory — an incomplete seed arm is no reason to skip it. Each
+exit code is echoed so an incomplete arm is visible in the output rather than
+discovered at analysis time.
+
+```
+nohup bash -c '
+PLAIN_ONLY=1 MATCH_P=0.213 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+  PLAIN_SEEDS="8 9 10" HOURS=9 PY=.venv/bin/python3 \
+  bash experiments/run_long500_all.sh
+echo "===== SEEDS 8-10 finished, exit=$? ====="
+REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+  PLAIN_SEEDS="1" HOURS=1.5 PY=.venv/bin/python3 \
+  bash experiments/run_long500_all.sh
+echo "===== REPAIR VALIDATION finished, exit=$? ====="
+' > queue_tonight.out 2>&1 &
+```
+
+Exit codes: **0** complete, **1** a cell failed or the budget ran out (count
+the seeds on disk before analysing), **2** refused at the argument check.
+
 **Order, fixed 2026-12-20: the six seed cells first, then the validation
 cell.** Recorded because B7 says the primary endpoint is analysed **once**,
 when all ten seeds are present — so the analysis happens after the first
