@@ -16,9 +16,13 @@ Three blocks, each printing its own denominators:
      bound behind "no schedule can target".
 
   3. SEPARATION OF THE SCORE -- Cohen's delta on BVD's max_z between
-     attacker and honest client-rounds, and the number of appearances a
-     sequential test would need at that delta. This is the bound behind
-     "no test can rescue the score".
+     attacker and honest client-rounds, and the number of checks a
+     FIXED-SAMPLE test would need at that delta. This is the bound behind
+     "no test can rescue the score". Note two things the block prints for
+     itself: the score is only recorded where the client was verified, so
+     delta is post-selection; and the fixed-sample constant is the most
+     generous of the candidates, so a sequential test needs more, not
+     less.
 
   4. FLAG RATES BY CLASS -- attacker vs clean-honest vs noisy-honest, on
      the rung-4 cells. Reported because it FALSIFIED the prediction that
@@ -43,9 +47,14 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 sys.path.insert(0, _HERE)
-os.chdir(_ROOT)
 
 import verify_claims as VC  # noqa: E402
+
+# Make the result glob absolute rather than chdir-ing. An os.chdir() at
+# import time is never restored, so a caller that imports this module
+# (pytest from experiments/, a notebook) would silently have its cwd moved
+# and would then read the wrong relative paths.
+VC.GLOB = os.path.join(_ROOT, VC.GLOB)
 
 
 # --------------------------------------------------------------- helpers
@@ -89,13 +98,22 @@ def checks_and_flags(docs):
 
 
 def max_z_by_class(docs):
-    """BVD max_z for attacker vs honest client-rounds.
+    """BVD max_z for attacker vs honest client-rounds, plus its COVERAGE.
 
-    Read from final_trust_state.oracle_signal_history, which records the
-    score for every scored client-round regardless of whether the
-    scheduler went on to verify it.
+    IMPORTANT, and the reason coverage is returned: bvd_max_z is NOT
+    recorded for every appearance. BVD needs a cohort of verified peers to
+    form its leave-one-out median, so the score exists almost only where
+    the scheduler already chose to verify. Measured on the 7 rung-1b
+    cells: 7,620 of 35,000 scored records carry bvd_max_z (21.8%), and
+    7,456 of those are is_verified -- exactly the check count in block 1.
+
+    So the delta computed from these values is a POST-SELECTION
+    separation, conditioned on having been checked. The script must say
+    so, and must compare the sample-size requirement against the number of
+    SCORED appearances, not against all appearances.
     """
     atk, hon = [], []
+    scored = total = verified = 0
     for doc in docs:
         byz, _ = _byz_noisy(doc)
         hist = (doc.get("final_trust_state") or {}).get("oracle_signal_history") or {}
@@ -103,11 +121,15 @@ def max_z_by_class(docs):
             for cid, rec in clients.items():
                 if not isinstance(rec, dict):
                     continue
+                total += 1
                 z = rec.get("bvd_max_z")
                 if z is None:
                     continue
+                scored += 1
+                if rec.get("is_verified"):
+                    verified += 1
                 (atk if cid in byz else hon).append(float(z))
-    return atk, hon
+    return atk, hon, dict(total=total, scored=scored, verified=verified)
 
 
 def cohens_delta(a, b):
@@ -124,10 +146,18 @@ def cohens_delta(a, b):
 
 def kl_bernoulli(p, q):
     """KL(Bernoulli(p) || Bernoulli(q)) in NATS. Units set explicitly:
-    the Pinsker bound below assumes nats."""
+    the Pinsker bound below assumes nats.
+
+    q at 0 or 1 is the failure path that matters: a cell set where no
+    honest client was ever flagged gives q = 0, and the divergence is then
+    genuinely infinite, not a crash. Return inf so a caller sees "this
+    detector is perfectly separating" instead of a ZeroDivisionError.
+    """
     def t(x, y):
         if x == 0.0:
             return 0.0
+        if y == 0.0:
+            return math.inf
         return x * math.log(x / y)
     return t(p, q) + t(1.0 - p, 1.0 - q)
 
@@ -170,10 +200,18 @@ def main() -> int:
     print("   LLR of one flag                 %+.4f nats" % llr)
     print("   KL(attacker || honest) per check %.6f nats" % kl)
     print("   prior %.3f -> after ONE flag     %.4f" % (prior, post))
-    print("   Pinsker: max separation any rule can reach after j checks")
+    # KL is per CHECK, so j must be counted in checks, not appearances.
+    # Two reference points, both printed because they bracket the answer:
+    #   - checks actually delivered per client under this schedule;
+    #   - the ceiling, if every appearance were checked (cost 1.0).
+    checks_per_client = (a_checks + h_checks) / (len(docs) * 50.0)
+    print("   Pinsker: max separation ANY rule can reach after j CHECKS")
     for j in (1, 10, 100):
         print("      j = %3d   TV <= %.3f" % (j, math.sqrt(j * kl / 2.0)))
-    print("   (a client appears ~100 times: 50 clients, cohort 10, 500 rounds)")
+    print("   checks per client under this schedule: %.1f  -> TV <= %.3f"
+          % (checks_per_client, math.sqrt(checks_per_client * kl / 2.0)))
+    print("   ceiling, if EVERY appearance were checked (~100): TV <= %.3f"
+          % math.sqrt(100 * kl / 2.0))
 
     # How much more informative the synthetic detectors are. TWO bases,
     # because they disagree and the difference is not cosmetic:
@@ -191,25 +229,58 @@ def main() -> int:
 
     # ---- 3. separation of the score itself
     print("\n== 3. SCORE SEPARATION (BVD max_z) ==")
-    atk, hon = max_z_by_class(docs)
+    atk, hon, cov = max_z_by_class(docs)
     if len(atk) < 2 or len(hon) < 2:
         print("   SKIP: oracle_signal_history carries no bvd_max_z in these cells")
     else:
         delta, sp = cohens_delta(atk, hon)
+        frac = cov["scored"] / cov["total"]
+        print("   COVERAGE: %d of %d scored records carry bvd_max_z (%.1f%%);"
+              % (cov["scored"], cov["total"], 100 * frac))
+        print("             %d of those are is_verified. The score exists"
+              % cov["verified"])
+        print("             almost only where the client was CHECKED, so delta")
+        print("             below is a POST-SELECTION separation, not the")
+        print("             unconditional one.")
         print("   attacker  mean %.3f  sd %.3f   n %d" %
               (statistics.mean(atk), statistics.stdev(atk), len(atk)))
         print("   honest    mean %.3f  sd %.3f   n %d" %
               (statistics.mean(hon), statistics.stdev(hon), len(hon)))
-        print("   pooled sd %.3f   delta = %.4f" % (sp, delta))
-        # Two-sided test at alpha=0.05, power 0.80, one stream against a
-        # fixed reference: n ~ (z_a/2 + z_b)^2 / delta^2 = 7.849 / delta^2.
+        print("   pooled sd %.3f   delta = %.4f  (Cohen's d, pooled)" % (sp, delta))
+
+        # Fixed-sample, one stream against a fixed reference, two-sided
+        # alpha = .05, power = .80:  n = (z_.975 + z_.80)^2 / delta^2
+        #                              = (1.96 + 0.8416)^2 / delta^2
+        #                              = 7.849 / delta^2.
+        # Named as FIXED-SAMPLE deliberately. A genuinely sequential test
+        # (SPRT, e-value) has a different constant, and a two-sample
+        # comparison needs 15.70/delta^2 PER GROUP. 7.849 is therefore the
+        # most generous of the three to the detector: if even the easiest
+        # requirement is out of reach, the harder ones are too.
         need = 7.849 / (delta ** 2)
-        print("   appearances needed at this delta (alpha .05, power .80): %.0f" % need)
-        print("   appearances available per client:                       ~100")
-        mark = "OK " if abs(delta - 0.077) <= 0.01 else "FAIL"
+        per_client = 500 * 10 / 50                  # rounds * cohort / clients
+        scored_per_client = per_client * frac
+        print("   checks needed at this delta (fixed-sample, a .05, pow .80): %.0f" % need)
+        print("   appearances per client                                    : %.0f" % per_client)
+        print("   of which SCORED (the comparable basis)                     : %.0f"
+              % scored_per_client)
+        print("   shortfall on the comparable basis: %.0fx" % (need / scored_per_client))
+        print("   (a two-sample or sequential test needs MORE, not less)")
+
+        # Consistency check against the separately-reported AUC. For two
+        # normals, AUC = Phi(delta/sqrt(2)). The score is a max over blocks
+        # of a ratio and is NOT normal, so a gap here is expected -- it is
+        # printed so the two effect measures cannot silently disagree.
+        auc_implied = 0.5 * (1 + math.erf(delta / 2.0))
+        print("   AUC implied by delta under normality: %.4f" % auc_implied)
+        print("   (verify_auc.py measures 0.5555 on the ALIE arm -- different")
+        print("    cell set and a non-normal score, so these are consistent in")
+        print("    direction, not expected to match to 3 places)")
+
+        mark = "OK " if abs(delta - 0.0811) <= 0.005 else "FAIL"
         if mark == "FAIL":
             ok = False
-        print("   %s delta got %.4f  expected 0.077 (+/-0.010)" % (mark, delta))
+        print("   %s delta got %.4f  expected 0.0811 (+/-0.005)" % (mark, delta))
 
     # ---- 4. flag rates by class, rung 4 (40% label noise)
     print("\n== 4. FLAG RATE BY CLASS (rung 4, 40% label noise) ==")
