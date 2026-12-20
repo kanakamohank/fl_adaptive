@@ -77,6 +77,18 @@ def load():
             # seeds [1,1,2,2,3,3] and a cost range of [0.209, 0.790].
             "rs": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5)):g},'
                    f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0)):g}'),
+            # THE DETECTOR IS PART OF THE EXPERIMENT'S IDENTITY. A cell run
+            # against detector_mode="synthetic" (a coin weighted on ground
+            # truth) is not the same arm as one run against real BVD, however
+            # identical its scheduler settings. Leaving these out pooled the
+            # synthetic recall-0.3/0.5/0.9 backoff cells into the BVD backoff
+            # arm: the rung-1b comparison then reported 150 attackers instead
+            # of 70, never-caught 16 instead of 14, cost 0.2354 instead of
+            # 0.2130, and a log-rank p of 0.134 on a contaminated arm.
+            # verify_claims.py has carried these two fields for this reason;
+            # this file did not, and the two disagreed.
+            "det": str(tavs.get("detector_mode") or "bvd"),
+            "recall": float(tavs.get("synthetic_detector_recall", 1.0)),
             "seed": int(path.split("seed")[-1].split("/")[0]),
             "rate": v / dec,
             "T": cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"],
@@ -107,9 +119,11 @@ def load():
 def group(cells):
     g: dict[tuple, list] = {}
     for c in cells:
-        key = (("backoff", c["s"], True, c["tlow"], c["noise"], c["rs"])
+        key = (("backoff", c["s"], True, c["tlow"], c["noise"], c["rs"],
+                c["det"], c["recall"])
                if c["policy"] == "backoff"
-               else ("uniform", c["p"], c["floor"], c["tlow"], c["noise"], c["rs"]))
+               else ("uniform", c["p"], c["floor"], c["tlow"], c["noise"],
+                     c["rs"], c["det"], c["recall"]))
         g.setdefault(key, []).append(c)
     return g
 
@@ -166,33 +180,50 @@ def main() -> int:
     g = group(cells)
 
     # Match each uniform cell back to the backoff s whose cost it was set from.
-    back_rate = {s: sum(r["rate"] for r in rows) / len(rows)
-                 for (pol, s, _f, _t, _n, _r), rows in g.items() if pol == "backoff"}
+    # Keyed by (detector, recall, s): a cross-detector fallback would pair a
+    # BVD uniform cell with a synthetic-detector backoff cell, which is the
+    # contamination this file's grouping bug used to produce silently.
+    back_rate = {(d, rc, s): sum(r["rate"] for r in rows) / len(rows)
+                 for (pol, s, _f, _t, _n, _r, d, rc), rows in g.items()
+                 if pol == "backoff"}
     # Match on REALISED cost, not on the nominal p. A floor-enabled arm's p is
     # a roll probability, not its total cost, so matching on p would attach it
     # to the wrong backoff cell.
     matched = {}
-    for (pol, p, f, tl, nz, rs), rows in g.items():
+    for (pol, p, f, tl, nz, rs, det, rc), rows in g.items():
         if pol != "uniform":
             continue
         realised = sum(r["rate"] for r in rows) / len(rows)
         # Match within the same rung: a clean floorless arm must not be
         # matched to a noisy floored backoff cell.
-        same = {s: r for (pol2, s, _f2, t2, n2, r2), rows2 in g.items()
+        # Match within the same rung AND the same detector. A uniform cell
+        # run against synthetic recall 0.5 must never be matched to a
+        # backoff cell run against real BVD.
+        same = {s: r for (pol2, s, _f2, t2, n2, r2, d2, rc2), rows2 in g.items()
                 for r in [sum(x["rate"] for x in rows2) / len(rows2)]
-                if pol2 == "backoff" and abs(n2 - nz) < 1e-9 and r2 == rs}
-        pool = same or back_rate
-        matched[(p, f, tl, nz, rs)] = min(pool,
-                                      key=lambda s: abs(pool[s] - realised))
+                if pol2 == "backoff" and abs(n2 - nz) < 1e-9 and r2 == rs
+                and d2 == det and abs(rc2 - rc) < 1e-9}
+        # Fallback stays inside the same detector. If there is no backoff
+        # cell at this detector, there is no honest match -- skip the cell
+        # rather than pair it across detectors.
+        pool = same or {s: v for (d2, rc2, s), v in back_rate.items()
+                        if d2 == det and abs(rc2 - rc) < 1e-9}
+        if not pool:
+            continue
+        matched[(p, f, tl, nz, rs, det, rc)] = min(
+            pool, key=lambda s: abs(pool[s] - realised))
 
     print("=" * 78)
     print("CELLS  (policy keyed first: backoff_s on a uniform cell is a default,")
     print("        not a setting, so it is shown as '-')")
     print("=" * 78)
-    for (pol, key, f, tl, nz, rs), rows in sorted(g.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][5], kv[0][4])):
+    for (pol, key, f, tl, nz, rs, det, rc), rows in sorted(
+            g.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][6],
+                                       kv[0][7], kv[0][5], kv[0][4])):
         seeds = sorted(r["seed"] for r in rows)
         m, lo, hi = agg(rows, "rate")
-        rung = f"tlow={tl} noise={nz} rs={rs}"
+        dtag = det if det == "bvd" else f"{det}-r{rc:g}"
+        rung = f"tlow={tl} noise={nz} rs={rs} det={dtag}"
         label = (f"backoff s={key} [{rung}]" if pol == "backoff" else
                  f"uniform p={key}{'+floor' if f else ''} [{rung}]")
         print(f"  {label:<46} seeds={seeds}"
@@ -225,7 +256,8 @@ def main() -> int:
     print("  ratio. The roll-conditional rate -- P(verify | reached the roll)")
     print("  -- is the only rate the backoff rule governs, so it is the")
     print("  comparison. Both are printed; only the second is a finding.\n")
-    for (pol, s, _f, tl, nz, rs), rows in sorted(g.items()):
+    for (pol, s, _f, tl, nz, rs, det, rc), rows in sorted(
+            g.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         if pol != "backoff":
             continue
         T = rows[0]["T"]
@@ -242,7 +274,8 @@ def main() -> int:
         print(f"        checks forced before the roll (bootstrap + theta_low):"
               f" {sum(fr) / len(fr):.1%}")
     print("\n  Within-run cost trend, backoff (per 100 rounds, seed-averaged):")
-    for (pol, s, _f, tl, nz, rs), rows in sorted(g.items()):
+    for (pol, s, _f, tl, nz, rs, det, rc), rows in sorted(
+            g.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         if pol != "backoff":
             continue
         parts = []
@@ -261,28 +294,33 @@ def main() -> int:
     print("  and is therefore optimistic for whichever arm censors more.\n")
     rowfmt = "  {:<40} {:>8} {:>9} {:>11} {:>9}"
     print(rowfmt.format("cell", "cost", "flagged", "flag rate", "med delay"))
-    for (pol, key, fl, tl, nz, rs), rows in sorted(g.items(),
-                                                   key=lambda kv: (kv[0][0], kv[0][1], kv[0][5], kv[0][4])):
+    for (pol, key, fl, tl, nz, rs, det, rc), rows in sorted(
+            g.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][6],
+                                       kv[0][7], kv[0][5], kv[0][4])):
         f = sum(r["flagged"] for r in rows)
         a = sum(r["attackers"] for r in rows)
         e = sum(r["exposure"] for r in rows)
         d = sorted(x for r in rows for x in r["delays"])
         m, _, _ = agg(rows, "rate")
-        label = (f"backoff s={key} [t{tl} n{nz} r{rs}]" if pol == "backoff" else
-                 f"uniform p={key}{'+fl' if fl else ''} [t{tl} n{nz} r{rs}]")
+        dtag = det if det == "bvd" else f"{det[:4]}-r{rc:g}"
+        label = (f"backoff s={key} [t{tl} n{nz} r{rs} {dtag}]"
+                 if pol == "backoff" else
+                 f"uniform p={key}{'+fl' if fl else ''} [t{tl} n{nz} r{rs} {dtag}]")
         print(rowfmt.format(
             label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
             f"{statistics.median(d):.1f}" if d else "-"))
 
     print("\n  PAIRED COMPARISONS at matched cost (same seeds, same budget):")
-    for (p, fl, tl, nz, rs), s in sorted(matched.items(),
-                                         key=lambda kv: (kv[0][4], kv[1])):
+    for (p, fl, tl, nz, rs, det, rc), s in sorted(
+            matched.items(), key=lambda kv: (kv[0][5], kv[0][6], kv[0][4],
+                                             str(kv[1]))):
         bkey = next((k for k in g if k[0] == "backoff" and k[1] == s
-                     and abs(k[4] - nz) < 1e-9 and k[5] == rs), None)
+                     and abs(k[4] - nz) < 1e-9 and k[5] == rs
+                     and k[6] == det and abs(k[7] - rc) < 1e-9), None)
         if bkey is None:
             continue
         b = g[bkey]
-        u = g[("uniform", p, fl, tl, nz, rs)]
+        u = g[("uniform", p, fl, tl, nz, rs, det, rc)]
         shared = sorted({r["seed"] for r in b} & {r["seed"] for r in u})
         if not shared:
             print(f"    s={s} vs p={p}: no shared seeds yet -- not comparable.")
@@ -299,7 +337,12 @@ def main() -> int:
         ucen = sum(r["attackers"] - r["flagged"] for r in uu)
         tag = "uniform+FLOOR (de-confounded: same floor as backoff)" if fl \
               else "uniform, NO floor (confounded: backoff has a floor, this does not)"
-        print(f"\n    [tlow={bkey[3]} noise={nz} rs={rs}] backoff s={s}"
+        # The detector belongs in the header. A synthetic-detector pair reads
+        # identically to a BVD pair without it, and the synthetic detector
+        # flags by a coin weighted on GROUND TRUTH -- it is a scheduler
+        # measurement, not a defence result.
+        dtag = det if det == "bvd" else f"{det}-recall{rc:g} (READS GROUND TRUTH)"
+        print(f"\n    [tlow={bkey[3]} noise={nz} rs={rs} det={dtag}] backoff s={s}"
               f"  vs  {tag}, p={p}   seeds={shared}")
         print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
               f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
