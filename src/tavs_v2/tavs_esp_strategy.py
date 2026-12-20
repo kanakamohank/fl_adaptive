@@ -269,6 +269,11 @@ class TavsEspConfig:
     # Leave ON for any run making a security claim: this disables the Byzantine
     # defence entirely.
     enable_outlier_detection: bool = True
+    # Compute BVD's reference centre from every SAMPLED client rather than
+    # only the verified ones. Default False so the committed long500 cells
+    # stay reproducible; see detect_outliers() for what it repairs and why
+    # a campaign must not mix the two settings.
+    bvd_reference_all_sampled: bool = False
 
     # Which signal drives the trust EMA when a client is verified.
     #   "bvd"                 (default, historical) -- BVD's behavior_score from
@@ -1179,18 +1184,41 @@ class TavsEspStrategy(Strategy):
         # Clients whose assignment the server has no record of (a stale round, a
         # late reply) fall back to verified, the conservative choice.
         scheduled = self._round_assignments.get(server_round)
+        # `returned` is set on BOTH branches: the reference-set logic below
+        # reads it, and defining it only in the else branch was a NameError on
+        # the stale-round path.
+        returned = {proxy.cid for proxy, _res in results}
         if scheduled is None:
-            V_ids = {proxy.cid for proxy, _res in results}
+            V_ids = set(returned)
             P_ids = set()
         else:
-            returned = {proxy.cid for proxy, _res in results}
             P_ids = returned & scheduled["promoted"]
             V_ids = returned - P_ids
         
+        # WHOSE UPDATES GET PROJECTED. Normally only the verified clients,
+        # which is also BVD's reference set -- and that starves the reference
+        # when verification is rationed (see detect_outliers' docstring: at a
+        # verified cohort of 1, the centre becomes the client itself and
+        # max_z is 0 by construction, which covered 12.92% of scored
+        # client-rounds and 178 unflaggable attacker-checks in the long500
+        # campaign).
+        #
+        # With bvd_reference_all_sampled, every RETURNED client is projected
+        # and used for the centre, while only V_ids are scored and can be
+        # flagged. Under server-side detection the server already holds all
+        # of these updates, so this costs projections, not trust.
+        #
+        # DEFAULT FALSE: the committed long500 cells were produced without
+        # it and must stay reproducible. A campaign must not mix the two.
+        _ref_all = bool(getattr(self.config, "bvd_reference_all_sampled", False))
+        _proj_ids = (returned if _ref_all else V_ids)
         projected_updates = {}
-        for cid in V_ids:
+        for cid in _proj_ids:
             if cid in all_updates:
                 projected_updates[cid] = self.projector.project_client_update(all_updates[cid], server_round)
+        # The reference must contain every scored client; a promoted client
+        # that did not return is in neither set.
+        _reference_ids = (set(projected_updates) if _ref_all else None)
         
         _det_mode = str(getattr(self.config, "detector_mode", "bvd") or "bvd")
         if _det_mode not in ("bvd", "synthetic", "oracle"):
@@ -1236,7 +1264,7 @@ class TavsEspStrategy(Strategy):
                 f"a chosen detector strength and are NOT a defence result.")
         elif getattr(self.config, "enable_outlier_detection", True):
             inliers, outliers, behavior_scores = self.detector.detect_outliers(
-                projected_updates, V_ids)
+                projected_updates, V_ids, reference_clients=_reference_ids)
         else:
             # Detection disabled: everyone verified is an inlier at full trust.
             inliers, outliers = set(V_ids), set()

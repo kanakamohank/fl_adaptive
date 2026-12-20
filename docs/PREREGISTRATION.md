@@ -173,7 +173,7 @@ rate. That is still undecided, and is what Part B exists to decide.
 
 1. **The cohort-1 defect.** At cohort 1 BVD's reference list is empty, the
    centre becomes the client itself, and `max_z` is exactly 0 — 963 of 7,620
-   scored client-rounds (12.64%), all unflaggable, including 178 attacker
+   scored client-rounds (12.92%), all unflaggable, including 178 attacker
    checks. This is a correctness repair, not an analysis choice, and it
    should land **before** seeds 4–10 so every seed runs the same detector.
    If it lands after, seeds 1–3 and 4–10 are different experiments and the

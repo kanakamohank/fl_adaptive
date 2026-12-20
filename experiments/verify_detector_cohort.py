@@ -114,8 +114,20 @@ def main() -> int:
     atk, hon, total, at_one, zero = scores_by_cohort(docs)
 
     print("\n== 2. THE COHORT-1 HOLE: structurally unflaggable ==")
-    print("   scored client-rounds at cohort 1: %d of %d (%.2f%%)"
-          % (at_one, total, 100 * at_one / total))
+    # TWO denominators, because they differ and mixing them was an error this
+    # file made: `checks` is the number of client-rounds the server actually
+    # verified (sum of num_verified); `scored` additionally counts rows that
+    # carry a bvd_max_z without is_verified. The cohort-1 count is a count of
+    # CHECKS, so `checks` is its denominator.
+    checks = sum(k * v for k, v in hist.items())
+    print("   cohort-1 client-rounds: %d" % at_one)
+    print("     as a share of CHECKS  (sum num_verified = %d): %.2f%%  <- correct"
+          % (checks, 100 * at_one / checks))
+    print("     as a share of SCORED ROWS (with a bvd_max_z = %d): %.2f%%"
+          % (total, 100 * at_one / total))
+    print("     an earlier version of this file quoted the second against a")
+    print("     numerator drawn from the first. That is the denominator error")
+    print("     rule G3 in docs/SESSION_RULES.md exists to prevent.")
     print("   of those, max_z exactly 0.0:      %d (%.1f%%)"
           % (zero, 100 * zero / at_one if at_one else 0))
     print("   attacker checks %d -> flags %d;  honest checks %d -> flags %d"
@@ -145,7 +157,9 @@ def main() -> int:
     print("\n== ANCHORS ==")
     checks = [("mean cohort", mean, 2.13, 0.01),
               ("frac below %d" % LOO_MIN_COHORT, below / rounds, 0.663, 0.002),
-              ("cohort-1 scored rows", at_one, 963, 0),
+              ("cohort-1 client-rounds", at_one, 963, 0),
+              ("cohort-1 share of checks", at_one / sum(k * v for k, v in hist.items()),
+               0.1292, 0.0005),
               ("cohort-1 rows with max_z==0", zero, 963, 0),
               ("cohort-1 attacker flags", atk[1][1], 0, 0),
               ("cohort-1 honest flags", hon[1][1], 0, 0)]
