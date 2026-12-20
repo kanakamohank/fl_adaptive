@@ -93,7 +93,20 @@ fi
 # through the SAME code path as the arms it controls for. A hand-made copy
 # would be a different experiment wearing the same name.
 BYZ="${BYZ:-0.2}"
-if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
+# Numeric-safe: a typo'd BYZ must be refused, not silently treated as
+# attacked by a string comparison against "0".
+case "$BYZ" in
+  ''|*[!0-9.]*|*.*.*) echo "ERROR: BYZ must be a number, got '$BYZ'" >&2; exit 2 ;;
+esac
+byz_positive () { [ "$(awk -v n="$BYZ" 'BEGIN{print (n > 0)}')" = "1" ]; }
+# Checked HERE, beside the other argument checks, so a wrong BYZ is refused
+# before the interpreter probe, the CIFAR-10N check and the preflight run.
+if [ "${CLEAN_CONTROL:-0}" = "1" ] && byz_positive; then
+  echo "ERROR: CLEAN_CONTROL=1 forces BYZ=0; got BYZ=$BYZ." >&2
+  echo "Refusing to run an attacked campaign under a control name." >&2
+  exit 2
+fi
+if byz_positive; then
   ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types alie --attack-intensities 1.0"
 else
   ATTACK_FLAGS="--byzantine-fraction 0"
@@ -361,16 +374,21 @@ uniform_stage () {   # $1 = s to match, $2... = seeds
 # cannot satisfy by construction -- running it here would report a failure
 # that means "this run had no attackers", which is the intent, not a fault.
 if [ "${CLEAN_CONTROL:-0}" = "1" ]; then
-  if [ "$(echo "$BYZ" | awk '{print ($1 > 0)}')" = "1" ]; then
-    say "CLEAN_CONTROL=1 forces BYZ=0; got BYZ=$BYZ -- refusing to run an"
-    say "attacked campaign under a control name."
-    exit 2
-  fi
+  # BYZ is already validated above, beside the other argument checks.
   say "NO-ATTACK CONTROL: plain backoff s=1.0, byz=0, noise=$NOISE,"
-  say "rescale=$RESCALE, theta_low=0, detector=${DETECTOR:-bvd}, seeds $PLAIN_SEEDS"
-  plain_backoff_stage 1.0 $PLAIN_SEEDS
-  say "----- control stopped or complete (gate skipped: no attackers by design) -----"
-  exit 0
+  say "rescale=$RESCALE, theta_low=0, seeds $PLAIN_SEEDS"
+  say "detector: common() passes no --detector, so pilot_skip_comparison's"
+  say "default (bvd) applies -- matching the rung-1b arm this controls for."
+  # Do NOT discard the return value. A cell that dies, or a budget that runs
+  # out, must not exit 0 under a log line saying "complete": that would leave
+  # a 1-cell control silently compared against a 3-seed arm.
+  if plain_backoff_stage 1.0 $PLAIN_SEEDS; then
+    say "----- control COMPLETE: every seed written (gate skipped: no attackers by design) -----"
+    exit 0
+  fi
+  say "----- control INCOMPLETE: a cell failed or the budget ran out -----"
+  say "    count the seeds on disk before comparing anything against it."
+  exit 1
 fi
 
 if [ "${DETECTOR_PAIR:-0}" = "1" ]; then
