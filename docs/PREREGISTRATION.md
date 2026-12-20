@@ -235,6 +235,14 @@ descriptive only until `tau_z` is recalibrated.
 
 ## Part E — Commands
 
+**Order, fixed 2026-12-20: the six seed cells first, then the validation
+cell.** Recorded because B7 says the primary endpoint is analysed **once**,
+when all ten seeds are present — so the analysis happens after the first
+command below and is not revisited when the second lands. The two write to
+different directories (`_refall` vs not) and run different detectors, so
+neither outcome bears on the other: a bug found in the repair would not
+invalidate the seed cells, and a null at n=10 would not excuse the repair.
+
 ```
 # Seeds 8-10 on the rung-1b arm, taking the PRIMARY endpoint from n=7 to
 # n=10 (Part B). Six cells, ~7 h, UNREPAIRED detector so they extend the
