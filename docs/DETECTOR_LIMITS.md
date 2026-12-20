@@ -2,6 +2,26 @@
 
 ### Measured: the direction turns with detector quality, but nothing survives a seed-level test — and the attack it was all measured against does no measurable damage.
 
+> ## Three claims on this page are retracted
+>
+> See `docs/PREREGISTRATION.md` Part A. In short: §2's "only seed-level
+> significant result" was never significant (exact p = **0.125**, not
+> 0.047); the crossing table omitted recall 0.5, the one arm that does
+> **not** cross and the one carrying p = 0.008; and every "not significant"
+> at 3 seeds is uninformative by construction, because the smallest
+> attainable two-sided permutation p at n = 3 is **0.250**.
+>
+> **§5 is superseded in the thesis's favour.** A 500-round no-attack control
+> now exists, differing from the attacked arm in exactly one setting. ALIE's
+> damage there is **−0.0171** (95% CI [−0.0268, −0.0074], all 3 seeds
+> negative) — about 1.7 accuracy points, against "no measurable damage" at
+> 40 rounds. The exact test still returns 0.250, the n = 3 floor, so the
+> direction is consistent but not established. `PREREGISTRATION.md` Part C.
+>
+> The numbers in §§2 and 10 are not rewritten yet: they all move when seeds
+> 4–10 land, and `PREREGISTRATION.md` Part B fixes the endpoints and tests
+> **before** that data exists, so the rewrite cannot be steered by it.
+
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
