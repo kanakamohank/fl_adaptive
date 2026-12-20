@@ -37,6 +37,7 @@ import math
 import os
 import statistics
 import sys
+import itertools
 from collections import defaultdict
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,6 +185,59 @@ def main() -> int:
     print("       differential is the trust mechanism. It is real and")
     print("       measured, but still confounded: a flag at appearance 1")
     print("       resets the streak, so part of (b) is again post-flag.")
+
+    # ---- 4. endpoint sensitivity and exact tests
+    print("\n== 4. DOES THE DIRECTION DEPEND ON THE ENDPOINT? ==")
+    print("   Cumulative caught, backoff minus uniform, over k = 1..120.")
+    print("   A sign change means the survival curves CROSS, which makes the")
+    print("   log-rank test (proportional hazards) the wrong test -- and makes")
+    print("   'which arm is ahead' a function of where you look.")
+
+    def _cum(docs, k):
+        per = [v for d in docs for v in d["detection_delay"]["per_client"].values()]
+        c = sum(1 for v in per
+                if v.get("flagged") and (v.get("delay_appearances") or 10**9) <= k)
+        return c / len(per)
+
+    for name, b, u in ARMS:
+        bb, uu = VC.load(**b), VC.load(**u)
+        if not bb or not uu:
+            continue
+        diffs = [_cum(bb, k) - _cum(uu, k) for k in range(1, 121)]
+        nz = [1 if d > 0 else -1 for d in diffs if d != 0]
+        changes = sum(1 for i in range(1, len(nz)) if nz[i] != nz[i - 1])
+        print("   %-11s max %+0.3f / %+0.3f   sign changes %d  -> %s"
+              % (name, max(diffs), min(diffs), changes,
+                 "CROSSES" if changes else "NO CROSSING"))
+    print("   Recall 0.5 -- the only arm with a significant log-rank p -- is")
+    print("   also the ONLY arm whose curves do not cross. So 'crossing")
+    print("   invalidates log-rank' does not dispose of that result.")
+
+    print("\n== 5. EXACT TESTS, because n is tiny and ties are common ==")
+    def _never_by_seed(docs):
+        o = {}
+        for d in docs:
+            per = list(d["detection_delay"]["per_client"].values())
+            o[d["config"].get("seed")] = sum(
+                1 for v in per if not v.get("flagged")) / len(per)
+        return o
+
+    for name, b, u in ARMS:
+        bb, uu = _never_by_seed(VC.load(**b)), _never_by_seed(VC.load(**u))
+        ss = sorted(set(bb) & set(uu))
+        if len(ss) < 2:
+            continue
+        diffs = [round(bb[s] - uu[s], 9) for s in ss]
+        obs = sum(diffs)
+        cnt = sum(1 for sg in itertools.product([1, -1], repeat=len(diffs))
+                  if abs(sum(x * y for x, y in zip(sg, diffs))) >= abs(obs) - 1e-12)
+        ties = sum(1 for d in diffs if d == 0)
+        print("   %-11s never-caught diffs %-28s exact p = %d/%d = %.4f  (%d ties)"
+              % (name, str(diffs), cnt, 2 ** len(diffs), cnt / 2 ** len(diffs), ties))
+    print("   FLOOR ON WHAT n=3 CAN SHOW: the smallest attainable two-sided")
+    print("   permutation p at n=3 is 2/2^3 = 0.250. So every 'not significant'")
+    print("   at 3 seeds is uninformative BY CONSTRUCTION, not evidence of no")
+    print("   effect. At n=7 the floor is 2/2^7 = 0.016.")
 
     print("\n== ANCHORS ==")
     for name, want_ar, want_tot in (("real BVD", 0.0553, 0.2001),
