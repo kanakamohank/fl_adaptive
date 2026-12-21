@@ -5,8 +5,7 @@
 the conditions under which it reverses". That no longer matches the
 evidence, on two counts. The negative result — backoff losing on the real
 BVD detector — does **not clear the pre-registered bar** (hazard 0.6358×;
-exact p = 0.0156 unadjusted at 10 seeds, 0.1250 after the registered Holm
-correction). The only **significant** detection result in the
+exact p = 0.0156 unadjusted at 10 seeds, 0.0625 after the amended Holm correction (B5a)). The only **significant** detection result in the
 campaign is the *positive* one at a synthetic detector of recall 0.5
 (hazard 1.93×, p = 0.0085). Calling the work "a negative result" would
 overstate the one that is weakest and bury the one that is strongest.
@@ -240,7 +239,7 @@ Hazard ratio **0.6358×**, backoff worse in **7 of 10 seeds** (3 ties). At
 n = 10, two of three tests clear 0.05 and one does not: exact sign-flip on
 never-caught **p = 0.0156**, Fisher on never-caught **p = 0.0494**, log-rank
 **p = 0.085** (descriptive only — the curves cross). **The registered bar is
-still unmet**: Holm over the registered family of 8 takes 0.0156 to 0.1250,
+still unmet**: Holm over the registered family of 8 takes 0.0156 to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a),
 and the two-adjacent-qualities clause needs recall 0.3 at n = 10. See
 `docs/PREREGISTRATION.md` Part B and `docs/TODO.md` item 1.
 

@@ -18,9 +18,9 @@
 > 40 rounds. The exact test still returns 0.250, the n = 3 floor, so the
 > direction is consistent but not established. `PREREGISTRATION.md` Part C.
 >
-> The numbers in §§2 and 10 are not rewritten yet: they all move when seeds
-> 4–10 land, and `PREREGISTRATION.md` Part B fixes the endpoints and tests
-> **before** that data exists, so the rewrite cannot be steered by it.
+> **Updated 2026-12-21:** §§2, 3, 5, 6 and the §9 ledger are now at n = 10.
+> §10's summary has been updated too. Where a figure differs from a script,
+> the script is right — run the seven commands in §8.
 
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
@@ -72,7 +72,7 @@ against E = 25.01; at recall 0.5, O = 30 against E = 22.25. Both are the
 same direction.
 
 So the test statistic itself moves monotonically with detector quality:
-**−1.300 → +0.861 → +2.632**, with the sign turning between real BVD and
+**−1.721 → +0.861 → +2.632**, with the sign turning between real BVD and
 recall 0.3. Recall 0.9 falls back only because the problem saturates —
 every attacker is caught in about one appearance in both arms, leaving
 nothing to differentiate.
@@ -112,7 +112,7 @@ Targeting requires that a flag carry information. We measured how much
 
 | cells | d | f | log-likelihood ratio of one flag | KL per check |
 |---|---|---|---|---|
-| clean (noise 0.0) | **0.1548** | **0.1422** | **+0.0855 nats** | **0.000642** |
+| clean (noise 0.0) | **0.1548** | **0.1422** | **+0.0853 nats** | **0.000642** |
 | **40% label noise** | **0.0437** | **0.0211** | **+0.7279 nats** | **0.009469** |
 
 Denominators: **2,086** attacker checks and **8,588** honest checks on the
@@ -124,7 +124,7 @@ version of this page quoted the clean row alone, which understated the
 statistic on the configuration it was describing by a factor of 4.
 
 In plain words: **on the clean cells a flag moves your belief that a client
-is an attacker from 20.0% to 22.7%.** That is a weak statistic, and it is
+is an attacker from 20.0% to 21.4%.** That is a weak statistic, and it is
 why the scheduler has little to steer by.
 
 **Withdrawn: the attacker-budget-share trend.** This page previously offered
@@ -187,10 +187,18 @@ denominator.
 
 ---
 
-## 5. The finding that undercuts everything above
+## 5. Does the attack hurt? At 500 rounds, yes — corrected
 
-Every result so far measures whether the defence can **see** the attack.
-None measured whether the attack **hurts**. It does not, measurably.
+Every result above measures whether the defence can **see** the attack. This
+section measured whether the attack **hurts**, and its answer changed when
+the 500-round control landed.
+
+**The earlier answer — "it does not, measurably" — was from 40-round cells
+and is superseded.** At 500 rounds ALIE costs **−0.0171** accuracy
+(95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a control differing in
+exactly one setting. The exact test still returns **0.250, the floor at
+n = 3**, so the direction is consistent and the magnitude is not
+established. The 40-round figures below are kept for the contrast.
 
 `python3 -I experiments/verify_attack_damage.py` — final clean accuracy,
 seed-paired against the no-attack control, 10 matched seeds:
@@ -219,8 +227,8 @@ a `full_verify` arm. A matched control is now running (§7 item 1).
 
 Two more measured facts that belong next to it:
 
-- **77.3% of all flags land on honest clients** in the clean cells (827
-  honest vs 243 attacker), and 71.9% in the noisy cells (202 vs 79). The
+- **79.1% of all flags land on honest clients** in the clean cells (1,221
+  honest vs 323 attacker, n = 10), and 71.9% in the noisy cells (202 vs 79). The
   defence down-weights roughly three honest clients per attacker.
 - **The noisy-honest cohort is flagged least**, not most — attacker 0.0437,
   clean-honest 0.0337, **noisy-honest 0.0125**. This **falsified** the
@@ -238,7 +246,7 @@ thesis may claim.
    registered bar.** The log-rank is p = 0.085 (descriptive only — the
    curves cross, see §2). The registered primary endpoint (never-caught)
    gives exact p = 0.0156 unadjusted, but Holm over the registered family
-   of 8 takes it to 0.1250 and the two-adjacent-qualities clause is unmet.
+   of 8 takes it to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a) and the two-adjacent-qualities clause is unmet.
    See `docs/PREREGISTRATION.md` Part B.
 2. **The real-BVD operating point was measured on cells with zero noisy
    clients**, while the configuration the thesis describes has 40%. Both
@@ -273,11 +281,11 @@ thesis may claim.
 
 In order. Each is cheap relative to what it decides.
 
-1. **A no-attack baseline for the 500-round campaign.** **Running now** —
-   `CLEAN_CONTROL=1 BYZ=0 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1 2 3"`,
-   3 cells ≈ 3.4 h, controlling the real-BVD arm. It differs from that arm
-   in exactly one setting: whether attackers exist. Without it there is no
-   security premise.
+1. **A no-attack baseline for the 500-round campaign.** **DONE.** 3 cells, 500 rounds, seeds 1–3, differing from
+   the real-BVD arm in exactly one setting. ALIE's damage there is
+   **−0.0171** (95% CI [−0.0268, −0.0074], 3 of 3 seeds) — but the exact
+   test returns **0.250, the floor at n = 3**, so the direction is
+   consistent and the magnitude is not established.
 2. **At least one attack arm that demonstrably hurts** (sign_flip already
    does: −0.0656, CI excludes zero). Re-run the backoff-vs-fixed comparison
    against it. If scheduling matters, it matters against an attack with a
@@ -427,8 +435,8 @@ analysis rather than after a reviewer finds the gap.
 ## 10. What the thesis can honestly claim today
 
 - A **consistent direction across four detector qualities**, cost-matched
-  and seed-paired: the log-rank statistic moves **−1.300 → +0.861 →
-  +2.632** as recall rises from ~0.16 to 0.5, with the sign turning between
+  and seed-paired: the log-rank statistic moves **−1.721 → +0.861 →
+  +2.632** as recall rises from ~0.15 to 0.5, with the sign turning between
   real BVD and recall 0.3, and recall 0.9 saturating. This is a **direction,
   not a result** — nothing is significant at the seed level — and the
   synthetic rows read ground truth, so they measure the scheduler, not a
@@ -444,6 +452,6 @@ analysis rather than after a reviewer finds the gap.
 What it **cannot** claim: any impossibility or information-theoretic
 ceiling; any *statistically significant* detection result, at any detector
 quality, until the seed count rises (§7 item 5); any security consequence,
-until the control in §7 item 1 completes; any targeting claim from the
+until the damage result is established at more than 3 seeds; any targeting claim from the
 budget-share metric; or that the detector works against an adaptive
 adversary.

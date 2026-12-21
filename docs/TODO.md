@@ -59,7 +59,12 @@ with an unmet registered bar, which is still reportable and still honest.
 Four of those tests **cannot** be significant: recall 0.5 and 0.9
 never-caught are structurally zero, and recall 0.3 at n = 3 has a 0.250
 floor. Including degenerate tests inflates *m* and penalised the one real
-test (0.0156 → 0.1250).
+test (0.0156 → 0.1250 at the family of 8). **Amended 2026-12-21:** the
+defensible family is 4, giving **0.0625** — B3 declares the secondary
+endpoint non-independent, so it cannot inflate the family. And it is SIX of
+the eight tests that could never reject, not four: the n = 3 permutation
+floor of 0.250 binds all three synthetic arms on both endpoints. Recorded in
+B5a; the verdict is unchanged at m = 4, 6 or 8.
 
 This is a flaw in how the plan was written, not in the data. It must be
 amended **before** the recall-0.3 seeds land, otherwise the amendment is
@@ -98,9 +103,9 @@ Free statistical score on every sampled client; expensive proofs allocated by
 that score. It is the only framing where rationing has economic force —
 `THREAT_MODEL.md` concedes that under server-side detection "there is little
 cost to ration". But it is **inert at the measured score quality**: with real
-BVD driving the schedule, attackers receive 20.0% of the budget, exactly
-their population share. The measured requirement is already in hand
-(0.2001 / 0.3512 / 0.4571 / 0.5878 at recall 0.16 / 0.3 / 0.5 / 0.9), so this
+BVD driving the schedule, attackers receive **19.5%** of the budget —
+marginally *below* their 20% population share, i.e. no targeting at all. The measured requirement is already in hand
+(0.1954 / 0.3512 / 0.4571 / 0.5878 at recall 0.155 / 0.3 / 0.5 / 0.9), so this
 is a design decision, not an experiment.
 
 ---
@@ -110,7 +115,7 @@ is a design decision, not an experiment.
 - **Extending recall 0.5 and 0.9 to n = 10.** 28 cells, ~32 h, and the
   primary endpoint has zero variance in both — it cannot move.
 - **Swapping BVD for another peer-comparison statistic** (DnC, FedCut,
-  spectral). AUC is flat in cohort size, including 0.5205 at full
+  spectral). AUC is flat in cohort size, including 0.5220 at full
   verification, and the cross-round accumulation gain evaporates at our
   verification rate (~0.91 co-verified rounds per pair, not ~20).
 - **Enabling the repaired detector for the main campaign.** Validated as a

@@ -60,7 +60,10 @@ story and it is different from the one an earlier draft told.
 **Instantiation B — server-side statistical detection (the cheap case).**
 The server compares each update against the cohort (our BVD). Here `c` is
 negligible — a median and a distance — and `d` is whatever the detector
-achieves: **measured 0.142 under full verification and 0.211 under backoff**
+achieves: **measured 0.142 under full verification **on the 40-round arm; the current
+500-round operating point at n = 10 is d = 0.1548 / f = 0.1422, so every
+figure in this section derived from fpr = 0.107 — including the t ~ 8-50
+crossover bracket below — has not been recomputed** and 0.211 under backoff**
 against ALIE at z=1, against a 0.107 false-positive rate on honest clients.
 
 **Consequence, stated plainly:** under Instantiation B there is little cost

@@ -39,8 +39,15 @@ terms at n = 10 — while **still failing** the registered Holm correction
 fitting a normal distribution to something that is 3/7 point mass at zero.
 Holm over the 6 computable tests gives **0.2834**.
 
-**Correct statement:** *four of seven seeds moved, all in the same
+**Correct statement at n = 7:** *four of seven seeds moved, all in the same
 direction, exact p = 0.125.* Not significant, before or after correction.
+
+**Correct statement at n = 10:** *seven of ten seeds moved, all in the same
+direction, exact p = 0.0156; Holm-adjusted **0.0625** over the amended
+family of 4 (see B5a). Does not clear α = 0.05, and B8's
+two-adjacent-qualities clause is separately unmet.* Note that 0.1250 appears
+in this document with two unrelated meanings — the n = 7 exact p, and the
+n = 8-family Holm value now superseded by B5a.
 
 ### R2. Selective presentation of the crossing curves — withdrawn.
 
@@ -113,6 +120,44 @@ reference, labelled as the assumption-bearing version.
 The family is (2 endpoints) × (number of detector arms analysed). Any
 result reported as significant carries its Holm-adjusted p. No result is
 promoted to the headline on an unadjusted p.
+
+### B5a. AMENDMENT, dated 2026-12-21 — the family in B5 is wrong.
+
+**Recorded as an amendment, not a retro-edit.** B5 above stands as written;
+this says what it got wrong and what supersedes it.
+
+B5 sets the Holm family at (2 endpoints) × (4 arms) = **8**, which takes the
+primary endpoint's exact p = 0.0156 to **0.1250**. Two problems:
+
+1. **The secondary endpoint is not an independent hypothesis, and B3 says
+   so.** B3 pre-declares RMTTD "largely a restatement of B2 with the sign
+   supplied by it ... never as independent corroboration of B2". A quantity
+   declared non-independent cannot inflate the family. B8 also defines a
+   positive result purely in terms of the **primary** endpoint. So the
+   defensible family for a B8 claim is the primary endpoint across the four
+   arms analysed: **m = 4**, giving Holm-adjusted **p = 4 × 0.015625 =
+   0.0625**.
+2. **Six of the eight registered tests could never have rejected** — not
+   four, as an earlier note in this project said. The binding constraint is
+   the n = 3 permutation floor of **0.250**, which applies to all three
+   synthetic arms on **both** endpoints, not just to the two arms whose
+   never-caught differences are structurally [0, 0, 0]. Only the two
+   real-BVD tests were ever capable of p < 0.05. That is a power leak in
+   B5's family definition.
+
+**What does NOT follow.** Dropping arms *after* seeing which were powered is
+the forking path this document exists to close, so m = 2 is not available.
+**m = 4 is the operative family; the adjusted value is 0.0625.**
+
+**The verdict is unchanged under every defensible family.** 0.0625 still
+fails α = 0.05, and B8's two-adjacent-qualities clause is independently
+unmet. "Does not clear the registered bar" is robust at m = 4, m = 6 and
+m = 8 — which is worth stating, because it is the strongest thing these
+results support.
+
+**Also reconciled:** an earlier line in Part A quoted "Holm over the 6
+computable tests gives 0.2834". That was a third family size, unreconciled
+with the 8 in B5. It is superseded by this amendment.
 
 ### B6. Endpoints that are **excluded** from confirmatory analysis.
 
@@ -201,6 +246,13 @@ client-rounds).
 | recall | 0.158 | **rises** | previously-unflaggable rounds become flaggable |
 | FPR | 0.135 | **rises** | same mechanism, and honest clients are the majority |
 | **AUC** | **0.5265** | **stays near 0.53** | AUC is flat in cohort size already: 0.5263 below 3, 0.5469 at ≥5, **0.5205 at full verification** |
+
+*The row above is left exactly as registered — retro-editing a prediction
+destroys the only thing it is for. For the record, those three inputs are
+now **0.5045 / 0.5576 / 0.5220** at n = 10, and the stock pooled AUC the
+prediction was anchored to is **0.5151**, not 0.5265. The prediction's
+logic is unaffected: AUC is still flat in cohort size, so "stays near
+0.53" was the right call for the right reason.*
 | settled σ² | — | **rises, possibly by ~100×** | a synthetic check gave 0.0669 → 18.8 |
 | honest `max_z` median | — | **falls** | synthetic check gave 5.918 → 1.685 against `tau_z` = 5.0 |
 
@@ -266,7 +318,8 @@ one seed cannot separate "the repair removed dead rows" from "seed 1 runs
 high". **Registered reading: if the repaired 3-seed mean AUC lands near 0.55
 the rise was seed noise; if it holds near 0.65+ the forced-tie removal is
 real.** Either way it is a correctness result, not a detection gain — the
-repair cannot create separation that is absent at full verification (0.5205).
+repair cannot create separation that is absent at full verification (0.5220
+at n = 10; the 0.5205 in the registered row above is the n = 7 value).
 
 **Both as one overnight job** (~8 h total). `;` rather than `&&`, because the
 validation is an independent experiment on a different detector in a

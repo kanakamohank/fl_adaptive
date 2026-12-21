@@ -225,7 +225,10 @@ def main() -> int:
               ("cohort-1 honest flags", hon[1][1], 0, 0),
               ("AUC cohort<3", small, 0.5045, 0.0005),
               ("AUC cohort>=5", big, 0.5576, 0.0005),
-              ("AUC all", allz, 0.5151, 0.0005)]
+              ("AUC all", allz, 0.5151, 0.0005),
+              # docs/README.md cites this one; it had no anchor, so the
+              # page guaranteed a value no script could fail on.
+              ("AUC cohort=10 (full verification)", full, 0.5220, 0.0005)]
     for label, got, want, tol in checks:
         mark = "OK " if abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":

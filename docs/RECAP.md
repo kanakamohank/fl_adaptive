@@ -12,7 +12,7 @@
 >
 > | this file says | current |
 > |---|---|
-> | backoff "loses in all 48 cells" (§5a-old) | at n = 10 on the headline pair: never-caught 21 vs 10 of 100, hazard 0.6358×, exact p = 0.0156 unadjusted, **0.1250 after the registered Holm correction** |
+> | backoff "loses in all 48 cells" (§5a-old) | at n = 10 on the headline pair: never-caught 21 vs 10 of 100, hazard 0.6358×, exact p = 0.0156 unadjusted, **0.0625** after the amended Holm correction (`PREREGISTRATION.md` B5a) |
 > | "3.3× better against immediate defection", crossover ~50 (§5a-old) | its own banner 70 lines earlier already says **2.7× and t ≈ 80**; `ONE_PAGER.md` says 8–50 at fpr 0.107. **Three inconsistent crossovers, two of them inside this file.** None is current |
 > | BVD recall **14.2%**, skip 47.5% vs 47.4% (§5) | **0.1548** recall / **0.1422** FPR on the 500-round cells at n = 10. The 14.2% figure is from the **40-round** arm and was withdrawn |
 > | no no-attack baseline | one exists: ALIE costs **−0.0171** accuracy at 500 rounds (95% CI [−0.0268, −0.0074], 3/3 seeds) |

@@ -1,6 +1,6 @@
 # Start here
 
-**As of 2026-12-21.** Eleven documents, ~3,400 lines. This page says what is
+**As of 2026-12-21.** Twelve documents, ~3,600 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
@@ -25,19 +25,21 @@ ten seeds): exact sign-flip **p = 0.0156**, Fisher **p = 0.0494**, log-rank
 
 **Why it still does not count as a positive result.** Our own pre-registered
 criteria, fixed before the seeds existed, require (a) Holm correction across
-the registered family, which takes 0.0156 to **0.1250**, and (b) the same
+the registered family, which takes 0.0156 to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a), and (b) the same
 direction on **two adjacent detector qualities**, which needs recall 0.3 at
 n = 10 and it is at n = 3. Both unmet. `PREREGISTRATION.md` Part B.
 
 **Why backoff loses.** The detector carries almost no information: AUC
-**0.5151** pooled, **0.5205** even at full verification where nothing is
+**0.5151** pooled, **0.5220** even at full verification where nothing is
 rationed. So the schedule has nothing to steer by — attackers receive
 **19.5%** of the verification budget against a 20% population base rate,
 i.e. no targeting at all.
 
-**Does the attack matter?** Yes, at 500 rounds: **−0.0171** accuracy
-(95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a no-attack control
-differing in exactly one setting. At 40 rounds it was indistinguishable from
+**Does the attack matter?** At 500 rounds the direction is consistent:
+**−0.0171** accuracy (95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a
+no-attack control differing in exactly one setting. **But the exact test
+returns 0.250 — the floor at n = 3** — so the magnitude is not established,
+and the CI must not be quoted without that floor beside it. At 40 rounds it was indistinguishable from
 zero, which is why earlier versions of these documents said it did not.
 
 ---
@@ -54,6 +56,7 @@ zero, which is why earlier versions of these documents said it did not.
 | derivations and proofs | `ANALYSIS.md` |
 | the working discipline these documents are held to | `SESSION_RULES.md` |
 | how ESP projection works | `ESP_TUTORIAL.md` |
+| the next campaign's design | `P2_CAMPAIGN.md` — **contains 40-round figures asserted as current** |
 | parameter meanings and defaults | `PARAMETERS.md` |
 | the narrative, if you have lost the thread | `RECAP.md` — **partly superseded, see its banner** |
 
@@ -97,7 +100,7 @@ Stated here rather than buried, because a reviewer will find them anyway.
   own variance, at z = 1. A crude sign-flip does about 5× the damage.
 - **Attackers attack from round 0 in every run.** The threat model names the
   attacker's choice of start time as decisive; it is untested.
-- **77.3% of all detector flags land on honest clients.**
+- **79.1% of all detector flags land on honest clients** (1,221 honest vs 323 attacker flags at n = 10).
 - **The detector has a defect we found, fixed and validated as a correctness
   repair only** — at a verified cohort of 1 it scored clients against
   themselves, 12.77% of all checks, structurally unflaggable. Repairing it
