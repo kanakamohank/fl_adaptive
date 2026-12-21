@@ -69,6 +69,11 @@ def load(**want):
             # 0.2001 toward 0.14, because the honest denominator grows while
             # the attacker numerator cannot.
             "byz": float(cfg.get("byzantine_fraction") or 0.0),
+            # Whether BVD's reference centre came from all sampled clients.
+            # This is a DIFFERENT DETECTOR. Without it the repaired
+            # validation cell pooled into RUNG1B_B and the arm reported
+            # seeds [1, 1, 2, 3, ...] -- 11 cells across two detectors.
+            "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -116,25 +121,25 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2)
-RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2)
-RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2)
-RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2)
+RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
+RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
+RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2, refall=False)
+RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2, refall=False)
 DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
 DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
 DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
 DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
 # Recall 0.3: the rung BETWEEN real BVD (~0.16) and the recall-0.5 point
 # where the sign changed. It is the test of whether that single
 # significant result sits on a trend or stands alone.
 DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
 DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
 
 
 def attacker_budget_share(docs):
@@ -164,15 +169,15 @@ def claims():
          lambda: statistics.mean(roll_rate(d) for d in load(**RUNG1_B))),
         ("rung 4 backoff roll-conditional", "4a-bis context", 0.4121, 0.002,
          lambda: statistics.mean(roll_rate(d) for d in load(**RUNG4_B))),
-        ("rung 1b uniform cost", "4b table", 0.2177, 0.001,
+        ("rung 1b uniform cost", "4b table", 0.2194, 0.001,
          lambda: statistics.mean(cost(d) for d in load(**RUNG1B_U))),
-        ("rung 1b backoff caught", "4b table", 56, 0,
+        ("rung 1b backoff caught", "4b table", 79, 0,
          lambda: caught(load(**RUNG1B_B))[0]),
-        ("rung 1b uniform caught", "4b table", 64, 0,
+        ("rung 1b uniform caught", "4b table", 90, 0,
          lambda: caught(load(**RUNG1B_U))[0]),
-        ("rung 1b backoff never caught", "4b table", 14, 0,
+        ("rung 1b backoff never caught", "4b table", 21, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**RUNG1B_B)))),
-        ("rung 1b uniform never caught", "4b table", 6, 0,
+        ("rung 1b uniform never caught", "4b table", 10, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**RUNG1B_U)))),
         ("rung 1b hazard ratio", "4b text", 0.65, 0.02,
          lambda: hazard(load(**RUNG1B_B)) / hazard(load(**RUNG1B_U))),
