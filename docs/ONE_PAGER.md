@@ -130,14 +130,18 @@ ratio at `t = 50` is favourable; it is 1.10–1.59.)
 
 **Corollary — a schedule cannot exceed its detector.** `p(verify)` depends
 on the clean streak, which resets only when the detector fires. Our detector
-is real but barely so. **Updated on the 500-round clean cells** (674
-attacker client-rounds, 2593 honest — far more data than the 40-round arm
-this previously quoted): recall **17.8%** against a false-positive rate of
-**14.4%**, a **3.4 pp** gap with pooled z = 2.18, **p = 0.029**. So the
-earlier reading — "statistically indistinguishable from its own
-false-positive rate" (14.2% vs 10.7%, p ≈ 0.09) — was a small-sample
-artefact and is **withdrawn**: BVD does separate ALIE attackers, just
-by 3.4 points. A detector that flags attackers 17.8% of the time and
+is real but barely so. **Updated again at n = 10** (2,086
+attacker checks, 8,588 honest — `verify_information_bound.py` block 1):
+recall **15.48%** against a false-positive rate of **14.22%**, a **1.27 pp**
+gap with pooled z = **1.48**, **p = 0.140**.
+
+**This reverses the previous revision, which must be said plainly.** At 7
+seeds the gap was 3.4 pp with p = 0.029, and on that basis this paragraph
+*withdrew* the earlier reading that BVD is "statistically indistinguishable
+from its own false-positive rate". At 10 seeds the gap is not significant,
+so **the withdrawal is itself withdrawn** and the original reading stands:
+on this data BVD's recall is not distinguishable from its false-positive
+rate. Three revisions, two directions — which is what 7 seeds buys. A detector that flags attackers 17.8% of the time and
 honest clients 14.4% of the time has almost no discriminative power,
 so attacker and honest skip rates still coincide (47.5% vs 47.4%), and
 a schedule keyed on its verdict has almost nothing to key on. This
@@ -239,7 +243,7 @@ Hazard ratio **0.6358×**, backoff worse in **7 of 10 seeds** (3 ties). At
 n = 10, two of three tests clear 0.05 and one does not: exact sign-flip on
 never-caught **p = 0.0156**, Fisher on never-caught **p = 0.0494**, log-rank
 **p = 0.085** (descriptive only — the curves cross). **The registered bar is
-still unmet**: Holm over the registered family of 8 takes 0.0156 to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a),
+still unmet**: the registered Holm family is under-specified — the adjusted p runs 0.0156 (m = 1) to 0.1250 (m = 8) and the registered text does not settle it (`PREREGISTRATION.md` B5a) —
 and the two-adjacent-qualities clause needs recall 0.3 at n = 10. See
 `docs/PREREGISTRATION.md` Part B and `docs/TODO.md` item 1.
 
@@ -270,7 +274,7 @@ unimpeded while honest misfires inflate the budget. Using the honest `r` on
 both sides is what made an earlier version of this paragraph predict backoff
 would win.
 
-On that basis, at `d` = 0.163 and both arms measured at a cost of
+On that basis, at `d` = 0.155 (0.163 at n = 7) and both arms measured at a cost of
 0.213–0.218:
 
 | | predicted | measured (mean exposure) |
@@ -345,7 +349,7 @@ matched cost (floorless arm, 3 seeds each): **0.92× at `s`=0.25, 0.93× at
 * **Detection is bimodal, not a per-check coin.** Of 70 backoff
   attacker-instances **in the noisy floored cells (rung 4, s ∈ {0.5, 1.0},
   3 seeds each plus s=0.25)**, 51 caught and **19 never caught** (27%) —
-  a different cell set from 4b's 14 of 70, which is rung 1b at 7 seeds;
+  a different cell set from 4b's 21 of 100, which is rung 1b at 10 seeds;
   most catches inside 5 appearance-rounds. That is a plateau in the survival
   curve — a cure-rate problem, not proportional hazards — so the single
   hazard statistic above confounds "what share is detectable at all" with
@@ -418,7 +422,7 @@ measurement on the BVD cells:
 
 | detector | backoff's attacker share | uniform's | targeting |
 |---|---|---|---|
-| BVD, `d` = 0.163 | **20.0%** | 20.4% | **0.98× — none** |
+| BVD, `d` = 0.155 | **19.5%** | 20.4% | **0.96× — none** |
 | synthetic, `d` = 0.9 | **58.8%** | 20.3% | **2.90×** |
 
 **A schedule can only target what its detector can see.** With a weak
@@ -452,7 +456,7 @@ The three-point targeting curve is now measured end to end:
 
 | detector | backoff targeting | hazard ratio |
 |---|---|---|
-| BVD, `d` = 0.155 | 19.5% | 0.6358× (loses) |
+| BVD, `d` = 0.155 | **19.5%** | 0.6358× (loses) |
 | synthetic, `d` = 0.3 | 35.1% | 0.98× (tie, p = 0.390) |
 | synthetic, `d` = 0.5 | **45.7%** | **1.93× (wins, p = 0.008)** |
 | synthetic, `d` = 0.9 | 58.8% | 0.89× (tie, ceiling) |

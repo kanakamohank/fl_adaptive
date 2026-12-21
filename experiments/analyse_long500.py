@@ -359,9 +359,8 @@ def main() -> int:
         # backoff cell shared an s. When a second s=1.0 cell appeared at
         # theta_low 0.3 with 2 seeds, the 10-seed rung-1b pair silently
         # disappeared from this table and was replaced by that 2-seed one.
-        # Tie-break on seed count: use the most data available.
-        # EVERY mandated key is matched except the ones on CROSSED, which
-        # names the deliberate exceptions. Previously theta_low was simply
+        # EVERY mandated key is matched except theta_low, which this comment
+        # declares the one deliberate exception. Previously theta_low was simply
         # absent, which is not the same thing: with two s=1.0 cells present
         # `next(...)` picked an arbitrary one and the 10-seed pair silently
         # vanished. A seed-count tie-break alone only reorders that unguarded
@@ -374,8 +373,9 @@ def main() -> int:
         # t_eff < theta_low, never true at 0.0, and uniform's floor is gated
         # behind uniform_apply_trust_floor, default False and set by no
         # config. But theta_low also enters backoff_probability directly
-        # (:482-483, span = 1 - theta_low), so it is NOT inert in general.
-        CROSSED = {"theta_low"}
+        # (:482-483, span = 1 - theta_low), so it is NOT inert in general --
+        # the printed [pairing] line names the crossing on every row where
+        # it happens, and the header shows both arms' theta_low.
         _cands = [k for k in g if k[0] == "backoff" and k[1] == s
                   and abs(k[4] - nz) < 1e-9 and k[5] == rs
                   and k[6] == det and abs(k[7] - rc) < 1e-9

@@ -121,43 +121,71 @@ The family is (2 endpoints) × (number of detector arms analysed). Any
 result reported as significant carries its Holm-adjusted p. No result is
 promoted to the headline on an unadjusted p.
 
-### B5a. AMENDMENT, dated 2026-12-21 — the family in B5 is wrong.
+### B5a. AMENDMENT, dated 2026-12-21, REVISED same day — B5's family is under-specified and no adjusted p is claimable
 
-**Recorded as an amendment, not a retro-edit.** B5 above stands as written;
-this says what it got wrong and what supersedes it.
+**Recorded as an amendment, not a retro-edit.** B5 stands as written; this
+says what it got wrong. **This section was itself wrong once and is corrected
+here** — the first version claimed m = 4 and "the verdict is unchanged under
+every defensible family". Both claims were false.
 
-B5 sets the Holm family at (2 endpoints) × (4 arms) = **8**, which takes the
-primary endpoint's exact p = 0.0156 to **0.1250**. Two problems:
+**The arithmetic, in full, so nothing is hidden by a choice of m:**
 
-1. **The secondary endpoint is not an independent hypothesis, and B3 says
-   so.** B3 pre-declares RMTTD "largely a restatement of B2 with the sign
-   supplied by it ... never as independent corroboration of B2". A quantity
-   declared non-independent cannot inflate the family. B8 also defines a
-   positive result purely in terms of the **primary** endpoint. So the
-   defensible family for a B8 claim is the primary endpoint across the four
-   arms analysed: **m = 4**, giving Holm-adjusted **p = 4 × 0.015625 =
-   0.0625**.
-2. **Six of the eight registered tests could never have rejected** — not
-   four, as an earlier note in this project said. The binding constraint is
-   the n = 3 permutation floor of **0.250**, which applies to all three
-   synthetic arms on **both** endpoints, not just to the two arms whose
-   never-caught differences are structurally [0, 0, 0]. Only the two
-   real-BVD tests were ever capable of p < 0.05. That is a power leak in
-   B5's family definition.
+| family size m | Holm-adjusted p | |
+|---|---|---|
+| 1 | **0.0156** | clears α = 0.05 |
+| 2 | **0.0313** | clears |
+| 3 | **0.0469** | clears |
+| 4 | 0.0625 | fails |
+| 6 | 0.0938 | fails |
+| 8 | 0.1250 | fails |
 
-**What does NOT follow.** Dropping arms *after* seeing which were powered is
-the forking path this document exists to close, so m = 2 is not available.
-**m = 4 is the operative family; the adjusted value is 0.0625.**
+**Two arguments the first version of this section made, both wrong:**
 
-**The verdict is unchanged under every defensible family.** 0.0625 still
-fails α = 0.05, and B8's two-adjacent-qualities clause is independently
-unmet. "Does not clear the registered bar" is robust at m = 4, m = 6 and
-m = 8 — which is worth stating, because it is the strongest thing these
-results support.
+1. *"A quantity declared non-independent cannot inflate the family."* Not a
+   statistical fact. Holm controls the family-wise error rate under
+   **arbitrary** dependence, so dependence never removes a hypothesis from a
+   family. The valid reason to exclude the secondary endpoint is different
+   and narrower: **B8 defines a positive result on the primary endpoint
+   alone**, so the family for a B8 claim is a primary-endpoint family. That
+   is a definition-of-family argument, and it was buried under the wrong one.
+2. *"m = 2 is unavailable because dropping arms post hoc is forking."*
+   Self-refuting. The n = 3 permutation floor of 0.250 is fixed by **sample
+   size**, was known before any seed landed, and is independent of every
+   observed effect. Excluding tests that cannot reject at **any** effect size
+   is the standard logical-constraint (Shaffer) adjustment, not a forking
+   path — and `docs/TODO.md` item 2 prescribes exactly that rule
+   ("n below the level where the floor exceeds α — decided on the design,
+   never on the observed p"). This section declined to apply its own rule.
 
-**Also reconciled:** an earlier line in Part A quoted "Holm over the 6
-computable tests gives 0.2834". That was a third family size, unreconciled
-with the 8 in B5. It is superseded by this amendment.
+**Where that leaves us, stated so it cannot be read as a choice.** Applying
+B8's primary-endpoint restriction **and** the logical-constraint exclusion
+consistently gives **m = 1 → p = 0.0156, which clears α = 0.05.** Applying
+B5's literal text gives m = 8 → 0.1250, which does not. Both readings are
+defensible from the registered text, and **the registered text does not
+determine which is right.**
+
+**So no adjusted p can be claimed as *the* result.** That is a genuine
+pre-registration failure — B5 under-specified the family — and it is
+recorded as a failure rather than resolved in whichever direction suits the
+conclusion. What is determinate:
+
+- **The unadjusted exact p is 0.0156**, on the registered primary endpoint,
+  with the registered test, in the registered direction, with 7 of 10 seeds
+  moving against a registered requirement of ≥ 6.
+- **B8's second clause is unmet regardless of m**: the same direction on two
+  adjacent detector qualities. Recall 0.3 is at n = 3, where nothing can
+  reach 0.05.
+
+**The conclusion "not a registered positive result" therefore rests on
+clause (b) alone, not on the correction.** The first version of this section
+said the opposite. Any future write-up must say which clause carries the
+conclusion, because at m ≤ 3 the correction does not.
+
+**Also reconciled:** Part A quotes "Holm over the 6 computable tests gives
+0.2834". That is **not** a third family size, as the first version of this
+section said — 0.2834 = 6 × 0.04723, i.e. Holm applied to the **retracted
+t-test p = 0.047** that R1 discards two lines earlier. It is Holm on a number
+R1 itself rejects, and it should not be read as bearing on 0.0156 at all.
 
 ### B6. Endpoints that are **excluded** from confirmatory analysis.
 
@@ -246,15 +274,16 @@ client-rounds).
 | recall | 0.158 | **rises** | previously-unflaggable rounds become flaggable |
 | FPR | 0.135 | **rises** | same mechanism, and honest clients are the majority |
 | **AUC** | **0.5265** | **stays near 0.53** | AUC is flat in cohort size already: 0.5263 below 3, 0.5469 at ≥5, **0.5205 at full verification** |
-
-*The row above is left exactly as registered — retro-editing a prediction
-destroys the only thing it is for. For the record, those three inputs are
-now **0.5045 / 0.5576 / 0.5220** at n = 10, and the stock pooled AUC the
-prediction was anchored to is **0.5151**, not 0.5265. The prediction's
-logic is unaffected: AUC is still flat in cohort size, so "stays near
-0.53" was the right call for the right reason.*
 | settled σ² | — | **rises, possibly by ~100×** | a synthetic check gave 0.0669 → 18.8 |
 | honest `max_z` median | — | **falls** | synthetic check gave 5.918 → 1.685 against `tau_z` = 5.0 |
+
+*The AUC row is left exactly as registered — retro-editing a prediction
+destroys the only thing it is for. A first attempt at this note was spliced
+between table rows and silently broke the last two predictions out of the
+table, which is why it sits here. For the record, those three inputs are now
+**0.5045 / 0.5576 / 0.5220** at n = 10, and the stock pooled AUC the
+prediction was anchored to is **0.5151**, not 0.5265. The prediction's logic
+is unaffected: AUC is still flat in cohort size.*
 
 **The falsification condition, stated so it cannot be reinterpreted after the
 fact: if AUC rises materially above ~0.53, that is evidence of a BUG in the

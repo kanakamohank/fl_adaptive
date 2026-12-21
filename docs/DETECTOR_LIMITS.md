@@ -20,7 +20,7 @@
 >
 > **Updated 2026-12-21:** §§2, 3, 5, 6 and the §9 ledger are now at n = 10.
 > §10's summary has been updated too. Where a figure differs from a script,
-> the script is right — run the seven commands in §8.
+> the script is right — run the commands in §8.
 
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
@@ -89,8 +89,8 @@ appearances, `s_max_appearances`):
 | synthetic 0.5 | [2, 0, 5] | 1.61 | 4.303 (2) | not significant |
 | synthetic 0.9 | [−1, 0, 0] | −1.00 | 4.303 (2) | not significant |
 
-**Nine of the eleven non-tied per-seed differences are positive (5 of the
-16 are ties), and nothing is significant.** (Recall 0.9 is included for completeness and is
+**Nine of the twelve non-tied per-seed differences are positive (7 of the
+19 are ties), and nothing is significant on this endpoint.** (Recall 0.9 is included for completeness and is
 the one arm that leans negative — it is saturated, so there is no early-catch
 margin left to win.) The direction is consistent; the evidence is not sufficient.
 The recall-0.5 row's p = 0.008 is an attacker-level figure and is therefore
@@ -121,14 +121,14 @@ clean cells (n = 10); 1,809 and 9,578 on the noisy ones (n = 3). Both rows are p
 
 **The flag is more informative where the thesis actually lives.** The old
 version of this page quoted the clean row alone, which understated the
-statistic on the configuration it was describing by a factor of 4.
+statistic on the configuration it was describing by a factor of **14.74**.
 
 In plain words: **on the clean cells a flag moves your belief that a client
 is an attacker from 20.0% to 21.4%.** That is a weak statistic, and it is
 why the scheduler has little to steer by.
 
 **Withdrawn: the attacker-budget-share trend.** This page previously offered
-the monotone rise in attacker share of the verification budget (0.2001 →
+the monotone rise in attacker share of the verification budget (**0.1954** →
 0.3512 → 0.4571 → 0.5878 across the four detectors) as the mechanism's
 dose-response. It is mostly an artefact.
 `verify_targeting_decomposition.py` splits each figure at the moment the
@@ -221,9 +221,11 @@ to cost something.
 whether damage accumulates over 500 rounds. They also differ from the
 long500 cells on five further settings (label noise 0.4 vs 0.0, theta_low
 0.3 vs 0.0, rescale 0.6,1.5 vs 0.5,20.0, detector bvd vs synthetic);
-`verification_policy: backoff` is the only match. There is **no no-attack
-cell in the 500-round campaign at all** — all 21 are ALIE, and none carries
-a `full_verify` arm. A matched control is now running (§7 item 1).
+`verification_policy: backoff` is the only match. A matched 500-round
+control now **exists** (3 cells, seeds 1–3; see §5 above) — an earlier
+version of this paragraph said none existed, which is the claim §5 corrects
+and which survived here for two revisions. No attacked cell carries a
+`full_verify` arm, so that control is the only no-attack reference.
 
 Two more measured facts that belong next to it:
 
@@ -245,12 +247,15 @@ thesis may claim.
 1. **The headline comparison is at n = 10 and still does not clear the
    registered bar.** The log-rank is p = 0.085 (descriptive only — the
    curves cross, see §2). The registered primary endpoint (never-caught)
-   gives exact p = 0.0156 unadjusted, but Holm over the registered family
-   of 8 takes it to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a) and the two-adjacent-qualities clause is unmet.
-   See `docs/PREREGISTRATION.md` Part B.
+   gives exact p = **0.0156** unadjusted. The registered correction is
+   **under-specified**: the adjusted p runs from 0.0156 (m = 1) to 0.1250
+   (m = 8) depending on how B5's family is read, and the registered text
+   does not settle it. So the conclusion rests on the
+   **two-adjacent-qualities clause**, which is unmet at any m.
+   See `docs/PREREGISTRATION.md` B5a.
 2. **The real-BVD operating point was measured on cells with zero noisy
    clients**, while the configuration the thesis describes has 40%. Both
-   rows are now in §3; they differ by 4× in KL.
+   rows are now in §3; they differ by **14.74×** in KL.
 3. **δ on `max_z` is post-selection, and it fell at n = 10.** The score is
    recorded almost only where the client was already verified. δ moved
    **0.0811 → 0.0464** with three more seeds, so the fixed-sample
@@ -258,8 +263,8 @@ thesis may claim.
    available scored appearances went **55× → 168×**. Three extra seeds made
    the weak-detector finding stronger, not weaker.
 4. **The accuracy difference between arms is below the noise floor** —
-   −0.0020 against a 0.0034 repeat-run floor.
-5. **Cells span two machines and library versions** (31 cells on one, 25
+   −0.0017 against a 0.0034 repeat-run floor.
+5. **Cells span two machines and library versions** (**49** cells on one, 25
    pre-provenance). Any comparison across them carries that as a confound.
 6. **The cheap detector has nothing to ration and the expensive one was
    never run.** Scheduling only has economic force under client-paid
@@ -329,9 +334,9 @@ result:
 | number | § | where it comes from |
 |---|---|---|
 | ~17.5% of the update norm | 4 | median `alie_perturbation_ratio` 0.1748, from `verify_dc.py` on a *different* result set (the 40-round ALIE runs) |
-| 0.0034 repeat-run noise floor | 6.4 | an earlier control re-run (0.7866 vs 0.7898); the −0.0020 it is compared against *is* printed |
+| 0.0034 repeat-run noise floor | 6.4 | an earlier control re-run (0.7866 vs 0.7898); the −0.0017 it is compared against *is* printed |
 | ~450 s per proof | 6.6 | `docs/THREAT_MODEL.md`, from the zkFL literature, not from our runs |
-| 40.4–66.2% permitted share | 9.1 | **now printed** by `verify_information_bound.py` §6, with the derivation stated |
+| 32.2–53.4% permitted share | 9.1 | **printed** by `verify_information_bound.py` block 6, with the derivation stated |
 
 **Inferred, not measured:** the signal-to-noise reading in §4 (the dose
 curve is measured; "below the heterogeneity floor" is the best available
@@ -347,8 +352,8 @@ Every item was verified against our own code or data before being accepted.
 1. **"No verification schedule can beat random allocation."** Withdrawn. The
    argument put a Pinsker bound on the flag sequence and read it as
    prohibitive. Two independent errors: (a) Pinsker gives an **upper** bound
-   on total variation, and TV ≤ 0.342 *permits* an attacker budget share of
-   40.4–66.2% against a 20.0% base rate — **more** than the 45.7% the page
+   on total variation, and TV ≤ 0.179 at n = 10 *permits* an attacker budget share of
+   **32.2–53.4%** against a 19.5% measured share — **more** than the 45.7% the page
    attributed to its own "phase transition", so the bound never bound at
    20%; (b) the KL is between two Bernoulli **flag** distributions, so it
    constrains only policies that read the flag bit, not ones reading the
@@ -356,8 +361,8 @@ Every item was verified against our own code or data before being accepted.
    open. "20.0% is the information floor" is false; the measurement and the
    bound were two unconnected facts.
 2. **"The bound is tight."** On the configuration the thesis is actually
-   about (40% label noise) the KL is **4.04× larger** and Pinsker at 100
-   checks gives 0.688 — vacuous. The tight-looking number came from the
+   about (40% label noise) the KL is **14.74× larger** at n = 10 (it was 4.04× at n = 7) and Pinsker at
+   100 checks gives 0.688 — vacuous. The tight-looking number came from the
    no-noise cells only.
 3. **"A cross-client correlation detector is the open direction."**
    Withdrawn. The accumulation gain was claimed as √20 ≈ 4.5× from ~20
@@ -383,7 +388,8 @@ Every item was verified against our own code or data before being accepted.
 6. **Four numbers quoted before a script existed.** δ 0.0771 → **0.0811**;
    "~1,549 appearances" → **~1,192**, and on the correct post-selection
    basis the shortfall is **55×**, not 12×; KL multiples 355×/1015× were
-   right to within rounding -- the script prints **354x** and **1014x** --
+   superseded: at n = 10 the script prints **559×**/**1293×** (recall 0.5) and
+   **2252×**/**3700×** (recall 0.9), matched-f and f=0.05 respectively --
    but their basis (f = 0.05) was unstated; flag rates
    .0425/.0349/.0118 → **.0437/.0337/.0125**.
 7. **Pinsker's *j* was read against appearances, not checks.** KL is per
