@@ -235,6 +235,29 @@ descriptive only until `tau_z` is recalibrated.
 
 ## Part E — Commands
 
+**Repaired-detector seeds 2-3** (Part C2 follow-up, ~2.3 h). Backoff only:
+every quantity the validation reads — AUC, recall, FPR, the cohort-1 count,
+the `max_z` distribution — is measured WITHIN a backoff cell, so a matched
+uniform arm would cost 68 min per seed for nothing.
+
+```
+PLAIN_ONLY=1 BACKOFF_ONLY=1 REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+  PLAIN_SEEDS="2 3" HOURS=3 PY=.venv/bin/python3 \
+  bash experiments/run_long500_all.sh
+```
+
+**What these two cells decide.** Seed 1 gave AUC 0.5584 (stock) → 0.6813
+(repaired), which crossed the Part C2 falsification line. Investigation found
+a legitimate mechanism rather than the suspected bug: 149 cohort-1 rows that
+previously scored `max_z` = 0 for **both** classes were forced ties pinning
+AUC at 0.5 by construction, and removing them raises AUC arithmetically. But
+seed 1's *stock* AUC was already 0.5584 against the 10-seed pooled 0.5265, so
+one seed cannot separate "the repair removed dead rows" from "seed 1 runs
+high". **Registered reading: if the repaired 3-seed mean AUC lands near 0.55
+the rise was seed noise; if it holds near 0.65+ the forced-tie removal is
+real.** Either way it is a correctness result, not a detection gain — the
+repair cannot create separation that is absent at full verification (0.5205).
+
 **Both as one overnight job** (~8 h total). `;` rather than `&&`, because the
 validation is an independent experiment on a different detector in a
 different directory — an incomplete seed arm is no reason to skip it. Each
