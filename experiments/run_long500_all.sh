@@ -433,6 +433,20 @@ fi
 # would push the LAST wanted cell past the budget check and silently drop it.
 if [ "${PLAIN_ONLY:-0}" = "1" ]; then
   say "PLAIN_ONLY=1: rung-1b backoff + matched uniform, seeds $PLAIN_SEEDS, then stop."
+  # BACKOFF_ONLY: skip the matched uniform stage. Used when the measurement
+  # is WITHIN a backoff cell -- AUC, recall, FPR and the cohort distribution
+  # all are -- so a uniform comparator would be 68 min per seed for nothing.
+  # MATCH_P is then irrelevant, because nothing recomputes a matched rate.
+  if [ "${BACKOFF_ONLY:-0}" = "1" ]; then
+    say "BACKOFF_ONLY=1: no matched uniform stage (within-cell measurement)."
+    if plain_backoff_stage 1.0 $PLAIN_SEEDS; then
+      say "----- BACKOFF_ONLY COMPLETE: every seed written -----"
+      exit 0
+    fi
+    say "----- BACKOFF_ONLY INCOMPLETE: a cell failed or the budget ran out -----"
+    say "    count the seeds on disk before analysing."
+    exit 1
+  fi
   if [ -z "${MATCH_P:-}" ]; then
     say "REFUSING: PLAIN_ONLY needs MATCH_P pinned. Adding backoff seeds moves"
     say "  the recomputed matched rate, which changes the uniform tag, so"
