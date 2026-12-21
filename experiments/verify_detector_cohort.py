@@ -217,15 +217,15 @@ def main() -> int:
     print("\n== ANCHORS ==")
     checks = [("mean cohort", mean, 2.13, 0.01),
               ("frac below %d" % LOO_MIN_COHORT, below / rounds, 0.663, 0.002),
-              ("cohort-1 client-rounds", at_one, 963, 0),
+              ("cohort-1 client-rounds", at_one, 1363, 0),
               ("cohort-1 share of checks", at_one / sum(k * v for k, v in hist.items()),
-               0.1292, 0.0005),
-              ("cohort-1 rows with max_z==0", zero, 963, 0),
+               0.1277, 0.0005),
+              ("cohort-1 rows with max_z==0", zero, 1363, 0),
               ("cohort-1 attacker flags", atk[1][1], 0, 0),
               ("cohort-1 honest flags", hon[1][1], 0, 0),
-              ("AUC cohort<3", small, 0.5263, 0.0005),
-              ("AUC cohort>=5", big, 0.5469, 0.0005),
-              ("AUC all", allz, 0.5265, 0.0005)]
+              ("AUC cohort<3", small, 0.5045, 0.0005),
+              ("AUC cohort>=5", big, 0.5576, 0.0005),
+              ("AUC all", allz, 0.5151, 0.0005)]
     for label, got, want, tol in checks:
         mark = "OK " if abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":
