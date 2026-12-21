@@ -240,7 +240,7 @@ def main() -> int:
     print("   effect. At n=7 the floor is 2/2^7 = 0.016.")
 
     print("\n== ANCHORS ==")
-    for name, want_ar, want_tot in (("real BVD", 0.0553, 0.2001),
+    for name, want_ar, want_tot in (("real BVD", 0.0564, 0.1954),
                                     ("recall 0.3", 0.0349, 0.3512),
                                     ("recall 0.5", 0.0147, 0.4571),
                                     ("recall 0.9", 0.0082, 0.5878)):

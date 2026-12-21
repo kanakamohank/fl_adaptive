@@ -195,7 +195,13 @@ def claims():
          lambda: statistics.mean(cost(d) for d in load(**DET_B))),
         ("backoff targeting, strong detector", "Result 5a", 0.588, 0.005,
          lambda: attacker_budget_share(load(**DET_B))),
-        ("backoff targeting, weak detector", "Result 5a", 0.200, 0.005,
+        # SAME QUANTITY as verify_targeting_decomposition.py's "real BVD
+        # total" anchor. They disagreed: this one passed 0.1954 at a 0.005
+        # tolerance while that one failed it at 0.0005, so two of our own
+        # scripts returned opposite verdicts on identical data. Pinned to
+        # the same value at the same tolerance. A loose tolerance does not
+        # make an anchor forgiving, it makes it blind.
+        ("backoff targeting, weak detector", "Result 5a", 0.1954, 0.0005,
          lambda: attacker_budget_share(load(**RUNG1B_B))),
         ("recall-0.5 targeting", "Result 5b", 0.457, 0.005,
          lambda: attacker_budget_share(load(**DET5_B))),

@@ -335,8 +335,14 @@ def main() -> int:
         label = (f"backoff s={key} [t{tl} n{nz} r{rs} {dtag}]"
                  if pol == "backoff" else
                  f"uniform p={key}{'+fl' if fl else ''} [t{tl} n{nz} r{rs} {dtag}]")
+        # A no-attack control has zero attacker exposure, so f/e divides by
+        # zero. This crashed the whole script the moment the control stopped
+        # being pooled into an attacked arm -- a reviewer predicted exactly
+        # that ("it survives only because the group is contaminated") and the
+        # warning was not acted on until the crash appeared.
         print(rowfmt.format(
-            label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
+            label, f"{m:.4f}", f"{f}/{a}",
+            f"{f / e:.4f}" if e else "n/a",
             f"{statistics.median(d):.1f}" if d else "-"))
 
     print("\n  PAIRED COMPARISONS at matched cost (same seeds, same budget):")
