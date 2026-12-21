@@ -360,16 +360,52 @@ def main() -> int:
         # theta_low 0.3 with 2 seeds, the 10-seed rung-1b pair silently
         # disappeared from this table and was replaced by that 2-seed one.
         # Tie-break on seed count: use the most data available.
+        # EVERY mandated key is matched except the ones on CROSSED, which
+        # names the deliberate exceptions. Previously theta_low was simply
+        # absent, which is not the same thing: with two s=1.0 cells present
+        # `next(...)` picked an arbitrary one and the 10-seed pair silently
+        # vanished. A seed-count tie-break alone only reorders that unguarded
+        # list -- it would break again at one more seed on the wrong cell.
+        #
+        # theta_low is crossed on purpose: every uniform cell runs at 0.3 and
+        # the rung-1b backoff cells at 0.0. That is sound here, verified in
+        # the scheduler source rather than from the field name --
+        # algo1_tavs_scheduler.py:548 forces verification only when
+        # t_eff < theta_low, never true at 0.0, and uniform's floor is gated
+        # behind uniform_apply_trust_floor, default False and set by no
+        # config. But theta_low also enters backoff_probability directly
+        # (:482-483, span = 1 - theta_low), so it is NOT inert in general.
+        CROSSED = {"theta_low"}
         _cands = [k for k in g if k[0] == "backoff" and k[1] == s
                   and abs(k[4] - nz) < 1e-9 and k[5] == rs
                   and k[6] == det and abs(k[7] - rc) < 1e-9
                   and abs(k[8] - byz) < 1e-9 and k[9] == refall]
-        bkey = max(_cands, key=lambda k: len(g[k]), default=None)
+        # Disambiguate on REALISED COST, because that is what defines the
+        # pair: this whole table is "backoff vs its cost-matched fixed rate".
+        # Seeds break a cost tie.
+        #
+        # Two rules were tried and both were wrong. Picking the most seeds
+        # ignores which arm it is. Preferring an exact theta_low match is
+        # worse: every uniform cell runs at 0.3 and the rung-1b backoff cells
+        # at 0.0, so arm-matching discards the 10-seed rung-1b arm in favour
+        # of a 2-seed cell -- the very pair this table exists to show.
+        # Read the uniform cell HERE, not from `rows` -- `rows` belongs to an
+        # enclosing loop and held an unrelated cell (it printed "uniform
+        # 0.9108" for a 0.2194 arm). The selection happened to come out right
+        # by a 0.003 margin, which is exactly the kind of accident that looks
+        # like a working check.
+        _urows = g.get(("uniform", p, fl, tl, nz, rs, det, rc, byz, refall))
+        if not _urows:
+            continue
+        _ucost = sum(r["rate"] for r in _urows) / len(_urows)
+        _bcost = lambda k: sum(r["rate"] for r in g[k]) / len(g[k])
+        bkey = min(_cands, key=lambda k: (round(abs(_bcost(k) - _ucost), 6),
+                                          -len(g[k])), default=None)
         if len(_cands) > 1:
-            print("    note: %d backoff cells matched s=%s; paired against the"
-                  " one with most seeds (%d of %s)."
-                  % (len(_cands), s, len(g[bkey]),
-                     [len(g[k]) for k in _cands]))
+            print("    [pairing] %d backoff cells at s=%s; chose the one "
+                  "closest in cost (%.4f vs uniform %.4f, %d seeds) from %s"
+                  % (len(_cands), s, _bcost(bkey), _ucost, len(g[bkey]),
+                     [("%.4f/%ds" % (_bcost(k), len(g[k]))) for k in _cands]))
         if bkey is None:
             continue
         b = g[bkey]
@@ -395,7 +431,9 @@ def main() -> int:
         # flags by a coin weighted on GROUND TRUTH -- it is a scheduler
         # measurement, not a defence result.
         dtag = det if det == "bvd" else f"{det}-recall{rc:g} (READS GROUND TRUTH)"
-        print(f"\n    [tlow={bkey[3]} noise={nz} rs={rs} det={dtag}] backoff s={s}"
+        _tltag = (f"tlow={bkey[3]}" if abs(bkey[3] - tl) < 1e-9
+                  else f"tlow={bkey[3]}(backoff) vs {tl}(uniform)")
+        print(f"\n    [{_tltag} noise={nz} rs={rs} det={dtag}] backoff s={s}"
               f"  vs  {tag}, p={p}   seeds={shared}")
         print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
               f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
