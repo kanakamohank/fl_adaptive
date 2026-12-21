@@ -50,11 +50,15 @@ could support the claim moved the other way.
 
 ---
 
-## Part 2 — Grouping. Check whenever new data lands. **(4)**
+## Part 2 — Grouping. Check whenever new data lands. **(8)**
 
 Analysis code silently pools records that are different experiments. The
-fix each time was adding a field to the grouping key — four separate times,
-four different fields.
+fix each time was adding a field to the grouping key — **eight separate
+times**: policy/floor, theta_low + noise, rescale, detector + recall,
+byzantine_fraction, the gate's copy of the same, the gate's blindness to the
+detector repair, and the two loaders' blindness to it. Three of those were
+the same field missed in a second and third script after being fixed in the
+first.
 
 1. Print the group key for every group, with its member list. A member list
    with repeats (`[1,1,2,2,3,3]`), or a count that is not

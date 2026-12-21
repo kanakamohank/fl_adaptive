@@ -24,9 +24,18 @@ are withdrawn now rather than at the next rewrite.
 Claimed: backoff is significantly worse on never-caught at real BVD,
 t = +2.49 against a critical 2.447 (df = 6).
 
-The seed differences are **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0]** — four
-nonzero, **three exact ties**. An exact paired sign-flip test over all 2⁷
-assignments gives **p = 16/128 = 0.1250**. The t-test's 0.047 came from
+The seed differences at n = 7 were **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0]** —
+four nonzero, **three exact ties**. An exact paired sign-flip test over all
+2⁷ assignments gives **p = 16/128 = 0.1250**.
+
+**Update at n = 10** (seeds 8–10 landed after this retraction was written):
+the differences are **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0, 0.1, 0.1, 0.1]** —
+**7 of 10 moved, all the same direction**, exact p = **16/1024 = 0.0156**,
+which satisfies B8's "at least 6 of 10" rule. The retraction below still
+stands for what it retracts: the t = 2.49 result was never significant *at
+n = 7*. What changed is that the endpoint became significant on its own
+terms at n = 10 — while **still failing** the registered Holm correction
+(0.1250) and the two-adjacent-qualities clause. See Part B. The t-test's 0.047 came from
 fitting a normal distribution to something that is 3/7 point mass at zero.
 Holm over the 6 computable tests gives **0.2834**.
 
@@ -180,7 +189,8 @@ verified-cohort 1 where the centre is the client itself and `max_z` is 0 by
 construction (12.92% of 7,456 checks, 178 attacker-checks among them), and
 the cohort-3 case where `others` has exactly 2 members so `torch.median`
 returns an elementwise minimum rather than a centre (flag rate 0.3019 against
-0.1435 overall; 25.6% of all scored client-rounds).
+0.1447 overall at n = 10, 0.1435 at n = 7; 25.6% of all scored
+client-rounds).
 
 ### What I predict, and what would falsify the change
 

@@ -1,5 +1,25 @@
 # Where the project stands, and the maths behind it
 
+> ## ⚠ Last revised 2026-12-13. Parts of this are superseded.
+>
+> Read `docs/DETECTOR_LIMITS.md` (current results),
+> `docs/PREREGISTRATION.md` (the registered plan and all corrections) and
+> `docs/TODO.md` (what is open) for the state as of **2026-12-21**. This
+> file is kept for the narrative and the derivations, not as a results
+> record.
+>
+> **What has changed since this was written, in one table:**
+>
+> | this file says | current |
+> |---|---|
+> | backoff "loses in all 48 cells" (§5a-old) | at n = 10 on the headline pair: never-caught 21 vs 10 of 100, hazard 0.6358×, exact p = 0.0156 unadjusted, **0.1250 after the registered Holm correction** |
+> | "3.3× better against immediate defection", crossover ~50 (§5a-old) | its own banner 70 lines earlier already says **2.7× and t ≈ 80**; `ONE_PAGER.md` says 8–50 at fpr 0.107. **Three inconsistent crossovers, two of them inside this file.** None is current |
+> | BVD recall **14.2%**, skip 47.5% vs 47.4% (§5) | **0.1548** recall / **0.1422** FPR on the 500-round cells at n = 10. The 14.2% figure is from the **40-round** arm and was withdrawn |
+> | no no-attack baseline | one exists: ALIE costs **−0.0171** accuracy at 500 rounds (95% CI [−0.0268, −0.0074], 3/3 seeds) |
+>
+> The §5a-old block below is retained deliberately — it is the superseded
+> analysis the banner inside it corrects — but **do not quote from it.**
+
 Written to be read start to finish by someone who has lost the thread.
 Every number is from a run in `results/` or from arithmetic you can redo;
 the source is named next to each one.
@@ -392,7 +412,7 @@ under backoff), T = 500 appearance-rounds:
 | 0.75 | 47.50 | 91.38 | 4340 | 0.0950 | 49.89 | 2370 | **1.83** |
 | 1.00 | 31.12 | 169.38 | 5272 | 0.0622 | 76.13 | 2370 | **2.22** |
 
-**Backoff loses in all 48 cells tested** (s in {0.25, 0.5, 0.75, 1.0} x
+**[SUPERSEDED — see the banner at the top of this file]** Backoff loses in all 48 cells tested (s in {0.25, 0.5, 0.75, 1.0} x
 T in {100, 500, 2000} x d in {0.9, 0.5, 0.211, 0.142}). Three patterns,
 all monotone:
 
@@ -431,7 +451,8 @@ Delay by defection time, `d = 0.211`, `s = 1.0`, matched cost at T=500
 |---|---|---|---|---|---|---|---|
 | backoff / fixed delay | **0.30** | 0.54 | 0.73 | **0.92** | 1.17 | 1.66 | 2.22 |
 
-Backoff is **3.3x better against an attacker that defects immediately**,
+**[SUPERSEDED — this file's own banner above says 2.7x and t ~ 80]**
+Backoff is 3.3x better against an attacker that defects immediately,
 and the crossover is at roughly **50 appearance-rounds**. So the claim
 backoff can support is conditional on a prior over attack-start time that
 puts most of its mass before ~10% of the horizon. That prior is now a

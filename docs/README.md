@@ -1,0 +1,105 @@
+# Start here
+
+**As of 2026-12-21.** Eleven documents, ~3,400 lines. This page says what is
+claimed today and which file to open. It exists because an examiner should
+find the headline in under a minute, and before this page they could not.
+
+---
+
+## What the thesis claims today
+
+**Trust-adaptive verification scheduling (`backoff`) does not beat a
+cost-matched fixed rate at our real detector — and at ten seeds the evidence
+is close to significant but does not clear the bar we registered in advance.**
+
+| | backoff | fixed rate |
+|---|---|---|
+| attackers caught in 500 rounds | 79 / 100 | **90 / 100** |
+| **never caught** | **21** | **10** |
+| hazard per appearance at risk | 0.0235 | 0.0370 |
+| verification cost (matched to 2.8%) | 0.2135 | 0.2194 |
+
+Three tests on the registered primary endpoint (never-caught, paired on the
+ten seeds): exact sign-flip **p = 0.0156**, Fisher **p = 0.0494**, log-rank
+**p = 0.085** (descriptive only — the survival curves cross).
+
+**Why it still does not count as a positive result.** Our own pre-registered
+criteria, fixed before the seeds existed, require (a) Holm correction across
+the registered family, which takes 0.0156 to **0.1250**, and (b) the same
+direction on **two adjacent detector qualities**, which needs recall 0.3 at
+n = 10 and it is at n = 3. Both unmet. `PREREGISTRATION.md` Part B.
+
+**Why backoff loses.** The detector carries almost no information: AUC
+**0.5151** pooled, **0.5205** even at full verification where nothing is
+rationed. So the schedule has nothing to steer by — attackers receive
+**19.5%** of the verification budget against a 20% population base rate,
+i.e. no targeting at all.
+
+**Does the attack matter?** Yes, at 500 rounds: **−0.0171** accuracy
+(95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a no-attack control
+differing in exactly one setting. At 40 rounds it was indistinguishable from
+zero, which is why earlier versions of these documents said it did not.
+
+---
+
+## Which file to open
+
+| you want | read |
+|---|---|
+| the measured results and their limits | **`DETECTOR_LIMITS.md`** |
+| the analytical layer — cost/delay derivation, on-off pricing, the "a schedule cannot exceed its detector" corollary, the detector sweep | **`ONE_PAGER.md`** |
+| the registered plan, every correction, and the audit trail | **`PREREGISTRATION.md`** |
+| what is still open and the commands to run it | **`TODO.md`** |
+| the threat model and the two cost instantiations | `THREAT_MODEL.md` |
+| derivations and proofs | `ANALYSIS.md` |
+| the working discipline these documents are held to | `SESSION_RULES.md` |
+| how ESP projection works | `ESP_TUTORIAL.md` |
+| parameter meanings and defaults | `PARAMETERS.md` |
+| the narrative, if you have lost the thread | `RECAP.md` — **partly superseded, see its banner** |
+
+---
+
+## How to check any number here
+
+Every figure on this page is printed by one of these, each of which exits
+non-zero if a value drifts:
+
+```
+python3 experiments/verify_claims.py                      # 25 anchors
+python3 experiments/verify_information_bound.py           # d, f, KL, delta
+python3 experiments/verify_targeting_decomposition.py     # targeting split, exact tests
+python3 experiments/verify_detector_cohort.py             # cohort sizes, AUC by cohort
+python3 -I experiments/verify_auc.py                      # the dose-response curve
+python3 -I experiments/verify_attack_damage.py            # accuracy damage
+python3 experiments/analyse_long500.py                    # the paired comparisons
+```
+
+All seven are green as of this revision. If one is red, **the documents are
+wrong until it is explained** — that is the rule, not a figure of speech:
+twice in this project a document was stale while the anchors were green, and
+once two anchors disagreed with each other about the same number.
+
+---
+
+## What a reader should be sceptical about
+
+Stated here rather than buried, because a reviewer will find them anyway.
+
+- **Nothing is significant after the registered correction.** The direction
+  is consistent across ten seeds; the bar is not cleared.
+- **Two of the four detector qualities cannot ever move the primary
+  endpoint** — recall 0.5 and 0.9 have never-caught differences of
+  identically [0, 0, 0].
+- **The synthetic detector reads ground truth.** Every result from recall
+  0.3 / 0.5 / 0.9 measures the scheduler under a chosen detector strength,
+  not a defence.
+- **The attack is a weakened ALIE** — non-colluding, using each attacker's
+  own variance, at z = 1. A crude sign-flip does about 5× the damage.
+- **Attackers attack from round 0 in every run.** The threat model names the
+  attacker's choice of start time as decisive; it is untested.
+- **77.3% of all detector flags land on honest clients.**
+- **The detector has a defect we found, fixed and validated as a correctness
+  repair only** — at a verified cohort of 1 it scored clients against
+  themselves, 12.77% of all checks, structurally unflaggable. Repairing it
+  did not improve discrimination, and the main campaign still runs without
+  the repair so that all ten seeds share one detector.

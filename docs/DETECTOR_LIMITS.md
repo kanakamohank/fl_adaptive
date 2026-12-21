@@ -60,7 +60,7 @@ paired on seeds, log-rank censoring-aware.
 
 | detector | cost (backoff vs fixed) | matched | never caught | log-rank z | p | direction |
 |---|---|---|---|---|---|---|
-| **real BVD (~0.16)** | 0.2130 vs 0.2177 | 2.2% | 14 vs 6 of 70 | **−1.300** | 0.194 | backoff behind |
+| **real BVD (~0.15)** | 0.2135 vs 0.2194 | 2.8% | **21 vs 10 of 100** | **−1.721** | **0.085** | backoff behind |
 | **synthetic 0.3** | 0.1987 vs 0.2114 | 6.4% | 2 vs 0 of 30 | **+0.861** | 0.390 | **backoff ahead** |
 | **synthetic 0.5** | 0.2317 vs 0.2392 | 3.2% | 0 vs 0 of 30 | **+2.632** | **0.008** | **backoff ahead** |
 | synthetic 0.9 | 0.3155 vs 0.3205 | 1.6% | 0 vs 0 of 30 | −0.745 | 0.456 | saturated |
@@ -84,7 +84,7 @@ appearances, `s_max_appearances`):
 
 | detector | per-seed differences | t | critical (df) | |
 |---|---|---|---|---|
-| real BVD | [0, 1, −1, 1, 0, 1, 2] | 1.55 | 2.447 (6) | not significant |
+| real BVD (n = 10) | [0, 1, −1, 1, 0, 1, 2, −2, 0, 0] | **0.56** | 2.000 | not significant |
 | synthetic 0.3 | [2, 2, 7] | 2.20 | 4.303 (2) | not significant |
 | synthetic 0.5 | [2, 0, 5] | 1.61 | 4.303 (2) | not significant |
 | synthetic 0.9 | [−1, 0, 0] | −1.00 | 4.303 (2) | not significant |
@@ -112,11 +112,11 @@ Targeting requires that a flag carry information. We measured how much
 
 | cells | d | f | log-likelihood ratio of one flag | KL per check |
 |---|---|---|---|---|
-| clean (noise 0.0) | 0.1629 | 0.1387 | +0.1609 nats | 0.002342 |
+| clean (noise 0.0) | **0.1548** | **0.1422** | **+0.0855 nats** | **0.000642** |
 | **40% label noise** | **0.0437** | **0.0211** | **+0.7279 nats** | **0.009469** |
 
-Denominators: 1,492 attacker checks and 5,964 honest checks on the clean
-cells; 1,809 and 9,578 on the noisy ones. Both rows are printed by
+Denominators: **2,086** attacker checks and **8,588** honest checks on the
+clean cells (n = 10); 1,809 and 9,578 on the noisy ones (n = 3). Both rows are printed by
 `verify_information_bound.py` (blocks 1 and 5) and anchored there.
 
 **The flag is more informative where the thesis actually lives.** The old
@@ -136,7 +136,7 @@ attacker is first flagged:
 
 | detector | at-risk share | post-flag share | total |
 |---|---|---|---|
-| real BVD | **0.0553** | 0.1448 | 0.2001 |
+| real BVD | **0.0564** | 0.1390 | **0.1954** |
 | synthetic 0.3 | **0.0349** | 0.3163 | 0.3512 |
 | synthetic 0.5 | **0.0147** | 0.4425 | 0.4571 |
 | synthetic 0.9 | **0.0082** | 0.5795 | 0.5878 |
@@ -234,16 +234,21 @@ Two more measured facts that belong next to it:
 Collected here rather than scattered, because each one constrains what the
 thesis may claim.
 
-1. **The headline comparison is underpowered.** p = 0.194 at 7 seeds. The
-   effect size that a 15-seed campaign was sized for came from an inflated
-   4-seed estimate.
+1. **The headline comparison is at n = 10 and still does not clear the
+   registered bar.** The log-rank is p = 0.085 (descriptive only — the
+   curves cross, see §2). The registered primary endpoint (never-caught)
+   gives exact p = 0.0156 unadjusted, but Holm over the registered family
+   of 8 takes it to 0.1250 and the two-adjacent-qualities clause is unmet.
+   See `docs/PREREGISTRATION.md` Part B.
 2. **The real-BVD operating point was measured on cells with zero noisy
    clients**, while the configuration the thesis describes has 40%. Both
    rows are now in §3; they differ by 4× in KL.
-3. **δ on `max_z` is post-selection.** The score is recorded almost only
-   where the client was already verified — 7,620 of 35,000 scored records
-   (21.8%), of which 7,456 are verified. Any separation computed from it is
-   conditioned on the scheduler's own choices.
+3. **δ on `max_z` is post-selection, and it fell at n = 10.** The score is
+   recorded almost only where the client was already verified. δ moved
+   **0.0811 → 0.0464** with three more seeds, so the fixed-sample
+   requirement rose **1,192 → 3,650 checks** and the shortfall against
+   available scored appearances went **55× → 168×**. Three extra seeds made
+   the weak-detector finding stronger, not weaker.
 4. **The accuracy difference between arms is below the noise floor** —
    −0.0020 against a 0.0034 repeat-run floor.
 5. **Cells span two machines and library versions** (31 cells on one, 25
@@ -351,7 +356,7 @@ Every item was verified against our own code or data before being accepted.
    co-sampled rounds per client pair. But BVD only ever sees **verified**
    clients (`tavs_esp_strategy.py:1185-1193`: `V_ids = returned - P_ids`,
    and projections are built only for `V_ids`). At our measured cost of
-   0.2130 a pair is co-**verified** 500 × (10/50)² × 0.213² ≈ **0.91**
+   0.2135 a pair is co-**verified** 500 × (10/50)² × 0.2135² ≈ **0.91**
    times. The gain is ~0.95×, so the requirement it was meant to relax
    rises from d_eff ≳ 1,300 to **≳ 30,900**. **Caveat on those three
    figures:** they all rest on a 28,000 per-round d_eff threshold that came

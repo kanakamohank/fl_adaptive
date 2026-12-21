@@ -349,10 +349,27 @@ def main() -> int:
     for (p, fl, tl, nz, rs, det, rc, byz, refall), s in sorted(
             matched.items(), key=lambda kv: (kv[0][5], kv[0][6], kv[0][4],
                                              str(kv[1]))):
-        bkey = next((k for k in g if k[0] == "backoff" and k[1] == s
-                     and abs(k[4] - nz) < 1e-9 and k[5] == rs
-                     and k[6] == det and abs(k[7] - rc) < 1e-9
-                     and abs(k[8] - byz) < 1e-9 and k[9] == refall), None)
+        # The match deliberately CROSSES theta_low: every uniform cell runs
+        # at 0.3 and the rung-1b backoff cells at 0.0, and the label below
+        # declares that confound. (It is inert here -- backoff's floor cannot
+        # fire at theta_low 0.0, and uniform's is gated behind
+        # uniform_apply_trust_floor, default False and set by no config.)
+        #
+        # But `next(...)` picked an ARBITRARY candidate once more than one
+        # backoff cell shared an s. When a second s=1.0 cell appeared at
+        # theta_low 0.3 with 2 seeds, the 10-seed rung-1b pair silently
+        # disappeared from this table and was replaced by that 2-seed one.
+        # Tie-break on seed count: use the most data available.
+        _cands = [k for k in g if k[0] == "backoff" and k[1] == s
+                  and abs(k[4] - nz) < 1e-9 and k[5] == rs
+                  and k[6] == det and abs(k[7] - rc) < 1e-9
+                  and abs(k[8] - byz) < 1e-9 and k[9] == refall]
+        bkey = max(_cands, key=lambda k: len(g[k]), default=None)
+        if len(_cands) > 1:
+            print("    note: %d backoff cells matched s=%s; paired against the"
+                  " one with most seeds (%d of %s)."
+                  % (len(_cands), s, len(g[bkey]),
+                     [len(g[k]) for k in _cands]))
         if bkey is None:
             continue
         b = g[bkey]
