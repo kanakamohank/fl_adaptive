@@ -25,7 +25,22 @@ def _cell(byz, **over):
     """A minimal cell as analyse_long500.group() consumes it."""
     base = dict(policy="backoff", s=1.0, p=None, floor=True, tlow=0.0,
                 noise=0.0, rs="0.5,20", det="bvd", recall=1.0, byz=byz,
-                refall=False)
+                refall=False,
+                # Field 14. Added because the AST guard below failed the
+                # moment `atk` entered group() -- which is what it is for:
+                # one loud failure instead of three opaque KeyErrors in the
+                # analysis scripts.
+                #
+                # Held CONSTANT, deliberately, and not derived from `byz`.
+                # A real byz=0 run tags as "none" (cell_identity.attack_tag),
+                # but if this fixture did that then `byz` and `atk` would
+                # both vary between _cell(0.2) and _cell(0.0), and
+                # test_byz_is_in_the_key_at_all could no longer tell whether
+                # `byz` is in the key -- it would pass on `atk` alone. These
+                # are unit tests OF THE KEY, so exactly one field may vary.
+                # The real byz-to-atk relationship is tested in
+                # test_attack_type_plumbing.py instead.
+                atk="alie")
     base.update(over)
     return base
 

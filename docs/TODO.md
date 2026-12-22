@@ -132,34 +132,72 @@ campaign is therefore anchored to an adversary with no demonstrated cost.
 `sign_flip` loses **−0.0656** with an interval excluding zero — an attack
 where "caught sooner" could actually mean something.
 
-**DO NOT RUN THIS YET. Three code changes must land first**, or the cells
-will be silently pooled with the ALIE cells and the whole arm is wasted:
+**UNBLOCKED 2026-12-22. All three changes have landed** — the arm can now be
+queued. What was wrong, and what was done:
 
-1. **`run_long500_all.sh:124` hardcodes the attack type.** The line reads
-   `ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types alie
-   --attack-intensities 1.0"`. There is no override. It needs an
-   `ATTACK_TYPES="${ATTACK_TYPES:-alie}"` variable. The underlying tool is
-   ready: `pilot_skip_comparison.py:1097` already exposes `--attack-types`
-   and validates it at line 1374.
-2. **`analyse_long500.py` does not extract the attack type**, so it is not in
-   `group()`'s key — currently 10 fields: policy, s/p, floor, tlow, noise,
-   rescale, detector, recall, byz, refall. A sign_flip cell and an ALIE cell
-   identical in those ten would be **pooled into one arm**.
-3. **`verify_claims.py:load()` does not extract it either**, and none of its
-   ten filter constants pin it, so every anchored claim would silently widen
-   the moment a second attack type lands.
+1. **`run_long500_all.sh` hardcoded the attack type.** Now
+   `ATTACK_TYPES="${ATTACK_TYPES:-alie}"`, with an early guard that rejects an
+   unknown name *before* the preflight rather than after a cell has consumed a
+   slot, and that exports `LONG500_ATK` so the matched-rate lookup knows which
+   arm it is building. The underlying tool was always ready
+   (`pilot_skip_comparison.py:1097`).
+2. **`analyse_long500.py` did not extract the attack type**, so it was not in
+   `group()`'s key. It is now field 11, and the matched-cost search
+   (`back_rate`, `same`, `pool`) also requires it — otherwise a sign_flip
+   uniform cell could still be paired against an ALIE backoff cell at matched
+   cost and the difference reported as a scheduling effect.
+3. **`verify_claims.py:load()` did not extract it either.** It does now, and
+   **all ten** filter constants pin `atk="alie"`.
 
-**This is the thirteenth instance of one bug shape** — a new grouping field
-threaded through one script and missed in the others (floor, theta_low,
-noise, rescale, detector, recall, byz, refall each did this). The guard added
-in `src/tests/test_control_never_pools.py`
-(`test_fixture_covers_every_field_group_reads`) now parses `group()`'s AST,
-so it will fail loudly when field 11 is added to one script and not the
-fixture — but it cannot detect a field that was never added to `group()` at
-all. Add the field to all three places in one change, with a filter pin and a
-test, before queueing any cell.
+**The fix was made once, not three times.** The canonical definition lives in
+the new `experiments/cell_identity.py` and all three scripts import it;
+`src/tests/test_attack_type_plumbing.py` asserts they import the *same
+function object*, so they cannot drift apart again. That is the point — this
+was the **thirteenth** instance of one bug shape (floor, theta_low, noise,
+rescale, detector, recall, byz, refall each did it), and every previous fix
+added another copy.
 
-**Cost once unblocked.** Backoff + matched uniform, seeds 1–3 to start:
+**One subtlety the shared definition gets right.** The no-attack control
+carries `attack_types: ["null_space"]` — the CLI default — while having zero
+attackers. Keyed raw, a control queued beside an ALIE sweep would be a
+different arm from one queued beside a sign_flip sweep, although the two runs
+are physically identical. `attack_tag()` collapses both to `"none"` whenever
+`byzantine_fraction` is 0.
+
+**The guard worked.** Adding field 11 to `group()` immediately failed four
+tests in `test_control_never_pools.py`, including
+`test_fixture_covers_every_field_group_reads` — one loud failure in one file
+instead of three opaque `KeyError`s surfacing later in the analysis scripts.
+
+**Verified unchanged on existing data**, which is the point of a key that only
+splits what is genuinely different: `verify_claims.py` 26/26,
+`analyse_long500.py` reproduces every figure exactly (0.2135 vs 0.2194 at
+2.8%, 21 vs 10 never caught, z = −1.721; 0.1984 vs 0.2087 at 5.2%, 2 vs 0,
+z = +3.453), full suite 517 passed with no new failures.
+
+**Queue it with:**
+
+```
+nohup bash -c '
+ATTACK_TYPES=sign_flip DETECTOR_PAIR=0 PLAIN_ONLY=1 MATCH_P= \
+  BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+  PLAIN_SEEDS="1 2 3" HOURS=8 PY=.venv/bin/python3 \
+  bash experiments/run_long500_all.sh
+echo "===== sign_flip seeds 1-3 finished, exit=$? ====="
+' > signflip_seeds.out 2>&1 &
+```
+
+**Read this before running it.** `PLAIN_ONLY=1` refuses to start unless
+`MATCH_P` is pinned (line ~450), because adding backoff seeds moves a
+recomputed rate and forks the uniform arm. For a **new** arm there is no
+backoff cost to match yet, so the honest sequence is two passes: first
+`BACKOFF_ONLY=1` to get the backoff cells, then read the realised cost off
+`long500_gate.py --rates` with `LONG500_ATK=sign_flip`, then a second pass
+with `MATCH_P` set to that value. Do not guess the rate from the ALIE arm's
+0.213 — a different attack changes the trust trajectory and therefore the
+cost.
+
+**Cost.** Backoff + matched uniform, seeds 1–3 to start:
 6 cells ≈ **6.7 h** at the measured 4,008–4,067 s per 500-round cell
 (`results/long500/campaign.log`). Extend to 10 seeds only if the 3-seed
 direction holds — the exact test cannot clear 0.250 at n = 3.

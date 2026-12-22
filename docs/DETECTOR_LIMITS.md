@@ -26,7 +26,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all nineteen corrections. This version contains only claims a
+and §9 records all twenty corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -655,6 +655,24 @@ Every item was verified against our own code or data before being accepted.
     `verify_damage_before_detection.py` block 5, each with a reproduce check.
     *Lesson: a time window is a setting. State it explicitly, every time —
     "at 500 rounds" is not a window.*
+20. **The attack type was never part of a cell's identity** — the thirteenth
+    field of this kind. `run_long500_all.sh` hardcoded `--attack-types alie`,
+    and **neither** `analyse_long500.py` **nor** `verify_claims.py` extracted
+    it, so the first `sign_flip` cell to land would have been pooled straight
+    into the ALIE arms, and every anchored ALIE claim would have widened
+    silently. Caught before any such cell existed, by asking what the next
+    experiment would need rather than by a failure.
+    *Lesson, and this one is structural: the previous twelve fixes each added
+    **another copy** of the extraction to **another script**, which is the
+    same mistake with a longer fuse. The definition now lives once, in
+    `experiments/cell_identity.py`, and a test asserts all three scripts
+    import the same function object. Fix the class, not the instance.*
+
+**A note on how the fixes behaved.** Adding field 11 to `group()` immediately
+failed four tests in `test_control_never_pools.py`, including the AST guard
+added two corrections earlier — one loud failure in one file rather than
+three opaque `KeyError`s surfacing later in the analysis scripts. That is the
+first time this bug shape was caught by the repo instead of by a reader.
 
 **The practice lessons, now standing.**
 - A number quoted in conversation but not backed by a committed script is

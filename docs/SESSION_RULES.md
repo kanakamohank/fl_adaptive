@@ -135,6 +135,35 @@ first.
 
 ---
 
+## Part 4b — When the same bug returns
+
+If a defect has the same *shape* as one you have fixed before, stop fixing
+instances.
+
+- **Count the instances.** Thirteen times in one repo a field that defines
+  which runs belong to which experimental group was added to one script and
+  missed in another, and the scripts then silently disagreed. Each fix added
+  another copy of the extraction to another file — the same mistake with a
+  longer fuse.
+- **Move the definition to one place and make a test assert the callers
+  share it**, not merely that each is correct today. Asserting that three
+  modules reference the *same function object* catches a future copy; three
+  passing unit tests do not.
+- **Add the guard that fails loudly on the next one.** A test that walks the
+  grouping function's AST and checks the fixture covers every field it reads
+  turns the fourteenth instance into one clear failure instead of several
+  opaque ones elsewhere.
+- **Before a new experiment, ask what it would need that nothing has
+  needed yet.** The thirteenth instance was found that way — by asking what a
+  second attack type would require — and not by a failure, which means no
+  run was wasted on it.
+- **A number that is "part of the experiment's identity" is anything that
+  changes what was done**, not just what was measured: the policy, the
+  thresholds, the detector, whether an attack existed, *which* attack, and
+  any repair to the mechanism under test.
+
+---
+
 ## Part 5 — How to answer
 
 1. **The answer**, in one or two sentences.

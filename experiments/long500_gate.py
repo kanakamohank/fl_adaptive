@@ -31,6 +31,10 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from cell_identity import attack_tag  # noqa: E402
+
 RESULTS_GLOB = os.environ.get(
     "LONG500_GLOB", "results/long500/**/pipeline_results.json")
 MAX_CENSORED_FRACTION = 0.9
@@ -110,6 +114,12 @@ def describe(path: str) -> dict:
         # that would move the uniform arm's p and fork it, the same failure as
         # floor / tlow+noise / rescale / detector+recall / byz.
         "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
+        # WHICH ATTACK. A sign_flip cell's cost must not be averaged into an
+        # ALIE arm's matched rate -- that moves the uniform arm's p and forks
+        # it, the same failure as every field above. Shared definition in
+        # cell_identity.py so this script, analyse_long500.py and
+        # verify_claims.py cannot disagree.
+        "atk": attack_tag(cfg),
         "rescale": (f'{float(tavs.get("pretrain_loss_var_rescale_lo", 0.5))},'
                     f'{float(tavs.get("pretrain_loss_var_rescale_hi", 3.0))}'),
         "attacks_attempted": ae.get("attempted"),
@@ -206,6 +216,10 @@ def main() -> int:
         want_bz = os.environ.get("LONG500_BYZ", "0.2")
         # Default to unrepaired cells, matching every cell on disk today.
         want_ra = os.environ.get("LONG500_REFALL", "0")
+        # Default to ALIE, the attack every attacked cell on disk uses. Set
+        # LONG500_ATK=sign_flip when matching a rate for that arm, or "" to
+        # disable the filter.
+        want_atk = os.environ.get("LONG500_ATK", "alie")
         by_s: dict[float, list[float]] = {}
         for c in cells:
             if c["verification_policy"] != "backoff":
@@ -228,6 +242,8 @@ def main() -> int:
             if want_bz is not None and abs(c["byz"] - float(want_bz)) > 1e-9:
                 continue
             if want_ra is not None and c["refall"] != (want_ra not in ("0", "", "false")):
+                continue
+            if want_atk and c["atk"] != want_atk:
                 continue
             by_s.setdefault(s, []).append(r)
         if (want_tl, want_nz) != (None, None):

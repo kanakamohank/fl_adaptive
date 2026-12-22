@@ -39,6 +39,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from cell_identity import attack_tag  # noqa: E402
+
 GLOB = "results/long500/**/pipeline_results.json"
 
 
@@ -74,6 +76,13 @@ def load(**want):
             # validation cell pooled into RUNG1B_B and the arm reported
             # seeds [1, 1, 2, 3, ...] -- 11 cells across two detectors.
             "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
+            # WHICH ATTACK. Every filter constant below pins this, because
+            # without it the first sign_flip cell to land would widen every
+            # ALIE claim silently -- the cells differ in no other key. The
+            # canonical definition (including "no attackers means no attack")
+            # is cell_identity.py, shared with analyse_long500.py and
+            # long500_gate.py so the three cannot drift apart again.
+            "atk": attack_tag(cfg),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -121,25 +130,25 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
-RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
-RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2, refall=False)
-RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2, refall=False)
+RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2, refall=False, atk="alie")
+RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2, refall=False, atk="alie")
+RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2, refall=False, atk="alie")
+RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2, refall=False, atk="alie")
 DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False, atk="alie")
 DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False, atk="alie")
 DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False, atk="alie")
 DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False, atk="alie")
 # Recall 0.3: the rung BETWEEN real BVD (~0.16) and the recall-0.5 point
 # where the sign changed. It is the test of whether that single
 # significant result sits on a trend or stands alone.
 DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
 DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
 
 
 def attacker_budget_share(docs):
