@@ -175,27 +175,52 @@ splits what is genuinely different: `verify_claims.py` 26/26,
 2.8%, 21 vs 10 never caught, z = −1.721; 0.1984 vs 0.2087 at 5.2%, 2 vs 0,
 z = +3.453), full suite 517 passed with no new failures.
 
-**Queue it with:**
+**Step-by-step, with the pre-registered decision rule:**
+`docs/RUNBOOK_SIGNFLIP.md`. The short version:
+
+**Pass 1 — backoff cells (~3.4 h).** No `MATCH_P`: `BACKOFF_ONLY=1` takes its
+own branch at `run_long500_all.sh:475` and exits before the refusal at 486.
 
 ```
-nohup bash -c '
-ATTACK_TYPES=sign_flip DETECTOR_PAIR=0 PLAIN_ONLY=1 MATCH_P= \
+ATTACK_TYPES=sign_flip PLAIN_ONLY=1 BACKOFF_ONLY=1 \
   BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
-  PLAIN_SEEDS="1 2 3" HOURS=8 PY=.venv/bin/python3 \
+  PLAIN_SEEDS="1 2 3" HOURS=5 PY=.venv/bin/python3 \
   bash experiments/run_long500_all.sh
-echo "===== sign_flip seeds 1-3 finished, exit=$? ====="
-' > signflip_seeds.out 2>&1 &
 ```
 
-**Read this before running it.** `PLAIN_ONLY=1` refuses to start unless
-`MATCH_P` is pinned (line ~450), because adding backoff seeds moves a
-recomputed rate and forks the uniform arm. For a **new** arm there is no
-backoff cost to match yet, so the honest sequence is two passes: first
-`BACKOFF_ONLY=1` to get the backoff cells, then read the realised cost off
-`long500_gate.py --rates` with `LONG500_ATK=sign_flip`, then a second pass
-with `MATCH_P` set to that value. Do not guess the rate from the ALIE arm's
-0.213 — a different attack changes the trust trajectory and therefore the
-cost.
+**Pass 2 — read the realised cost, then match it (~3.4 h).**
+
+```
+LONG500_THETA_LOW=0.0 LONG500_NOISE=0.0 LONG500_RESCALE=0.5,20.0 \
+LONG500_DETECTOR=bvd LONG500_DET_RECALL=1.0 LONG500_BYZ=0.2 \
+LONG500_REFALL=0 LONG500_ATK=sign_flip \
+  .venv/bin/python3 experiments/long500_gate.py --rates     # take the s=1.0 row
+```
+
+then the same command as pass 1 with `BACKOFF_ONLY` dropped and
+`MATCH_P=<that rate>`.
+
+**Why two passes, and not one.** `PLAIN_ONLY=1` refuses to start unless
+`MATCH_P` is pinned (line 486), because adding backoff seeds moves a
+recomputed rate, which changes the uniform tag, which stops
+`--skip-completed` recognising finished uniform cells — that forked the arm
+once and wasted 3 cells. A **new** arm has no backoff cost to match yet, so
+there is nothing honest to pin on pass 1. **Do not reuse the ALIE arm's
+0.213**: a different attack changes the trust trajectory, so the cost, so the
+arms would not be cost-matched and the comparison would be void.
+
+**The filter recipe above is verified**: swapping `LONG500_ATK=alie` into it
+prints `1.0 0.2135` over 10 seeds, the committed rung-1b cost, and the
+sign_flip version prints nothing until pass 1 lands — so no ALIE cell leaks
+in.
+
+**Decision rule, fixed before the data** (full version in the runbook): at 3
+seeds the exact-test floor is **0.250**, so nothing here can be significant
+and nothing should be reported as such. Extend to 10 seeds only if **all
+three** seeds point the same way on the primary endpoint; and check the
+attainable floor first, because if never-caught is 0 in both arms at every
+seed the endpoint is degenerate and more seeds will never help — exactly what
+happened at recall 0.3 (B8a).
 
 **Cost.** Backoff + matched uniform, seeds 1–3 to start:
 6 cells ≈ **6.7 h** at the measured 4,008–4,067 s per 500-round cell
