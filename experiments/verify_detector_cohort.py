@@ -225,7 +225,16 @@ def main() -> int:
               ("cohort-1 honest flags", hon[1][1], 0, 0),
               ("AUC cohort<3", small, 0.5045, 0.0005),
               ("AUC cohort>=5", big, 0.5576, 0.0005),
-              ("AUC all", allz, 0.5151, 0.0005)]
+              ("AUC all", allz, 0.5151, 0.0005),
+              # docs/README.md cites this one; it had no anchor, so the
+              # page guaranteed a value no script could fail on.
+              # Tolerance 0.02, not 0.0005. This subgroup is ~190 rows
+              # against 10,674 for "AUC all", so one added seed moves it
+              # far more than a 4th-decimal band -- it would go red on
+              # legitimate data growth, and README tells readers a red
+              # script means the documents are wrong. 0.02 still catches
+              # the thing this anchor is for: a jump toward 0.6+.
+              ("AUC cohort=10 (full verification)", full, 0.5220, 0.02)]
     for label, got, want, tol in checks:
         mark = "OK " if abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":

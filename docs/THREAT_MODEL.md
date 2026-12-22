@@ -63,6 +63,15 @@ negligible — a median and a distance — and `d` is whatever the detector
 achieves: **measured 0.142 under full verification and 0.211 under backoff**
 against ALIE at z=1, against a 0.107 false-positive rate on honest clients.
 
+> **Not recomputed, flagged 2026-12-21.** Those three figures are from the
+> **40-round** arm. The current 500-round operating point at n = 10 is
+> **d = 0.1548, f = 0.1422** (`experiments/verify_information_bound.py`
+> block 1). Every quantity in this section derived from `fpr = 0.107` —
+> including the **t ≈ 8–50 crossover bracket** and the "first 10% of the
+> horizon" prior it justifies — rests on an input that has moved by about a
+> third, and has **not** been recomputed. An earlier attempt to flag this was
+> spliced into the middle of the sentence above and destroyed it.
+
 **Consequence, stated plainly:** under Instantiation B there is little cost
 to ration, so the motivation for any adaptive schedule is weak. The
 scheduling question only has economic force under Instantiation A. We

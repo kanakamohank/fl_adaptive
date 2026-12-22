@@ -24,9 +24,56 @@ import verify_claims as VC  # noqa: E402
 def _cell(byz, **over):
     """A minimal cell as analyse_long500.group() consumes it."""
     base = dict(policy="backoff", s=1.0, p=None, floor=True, tlow=0.0,
-                noise=0.0, rs="0.5,20", det="bvd", recall=1.0, byz=byz)
+                noise=0.0, rs="0.5,20", det="bvd", recall=1.0, byz=byz,
+                refall=False,
+                # Field 14. Added because the AST guard below failed the
+                # moment `atk` entered group() -- which is what it is for:
+                # one loud failure instead of three opaque KeyErrors in the
+                # analysis scripts.
+                #
+                # Held CONSTANT, deliberately, and not derived from `byz`.
+                # A real byz=0 run tags as "none" (cell_identity.attack_tag),
+                # but if this fixture did that then `byz` and `atk` would
+                # both vary between _cell(0.2) and _cell(0.0), and
+                # test_byz_is_in_the_key_at_all could no longer tell whether
+                # `byz` is in the key -- it would pass on `atk` alone. These
+                # are unit tests OF THE KEY, so exactly one field may vary.
+                # The real byz-to-atk relationship is tested in
+                # test_attack_type_plumbing.py instead.
+                atk="alie")
     base.update(over)
     return base
+
+
+def test_fixture_covers_every_field_group_reads():
+    """Guard against the recurring grouping-field bug, 12 instances so far.
+
+    Each time a new grouping field was added (floor, theta_low, noise,
+    rescale, detector, recall, byz, refall) it had to be threaded through
+    several scripts, and it was repeatedly missed in the second or third.
+    This test fails in ONE place the next time a field is added to
+    group() without being added to this fixture, instead of surfacing as
+    three opaque KeyErrors.
+    """
+    import ast
+    import inspect
+    import textwrap
+    # Parse the AST rather than regex-matching `c["field"]`, so the guard
+    # does not quietly pass if the loop variable is renamed -- a silent
+    # false pass here is worse than no guard at all.
+    tree = ast.parse(textwrap.dedent(inspect.getsource(AL.group)))
+    needed = {
+        node.slice.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Subscript)
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, str)
+    }
+    assert needed, "found no subscripted field reads in group(); guard is blind"
+    have = set(_cell(0.2))
+    assert not (needed - have), (
+        "group() reads fields the test fixture does not set: %s"
+        % sorted(needed - have))
 
 
 def test_control_and_attacked_get_different_keys():

@@ -24,14 +24,30 @@ are withdrawn now rather than at the next rewrite.
 Claimed: backoff is significantly worse on never-caught at real BVD,
 t = +2.49 against a critical 2.447 (df = 6).
 
-The seed differences are **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0]** — four
-nonzero, **three exact ties**. An exact paired sign-flip test over all 2⁷
-assignments gives **p = 16/128 = 0.1250**. The t-test's 0.047 came from
+The seed differences at n = 7 were **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0]** —
+four nonzero, **three exact ties**. An exact paired sign-flip test over all
+2⁷ assignments gives **p = 16/128 = 0.1250**.
+
+**Update at n = 10** (seeds 8–10 landed after this retraction was written):
+the differences are **[0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0, 0.1, 0.1, 0.1]** —
+**7 of 10 moved, all the same direction**, exact p = **16/1024 = 0.0156**,
+which satisfies B8's "at least 6 of 10" rule. The retraction below still
+stands for what it retracts: the t = 2.49 result was never significant *at
+n = 7*. What changed is that the endpoint became significant on its own
+terms at n = 10 — while **still failing** the registered Holm correction
+(0.1250) and the two-adjacent-qualities clause. See Part B. The t-test's 0.047 came from
 fitting a normal distribution to something that is 3/7 point mass at zero.
 Holm over the 6 computable tests gives **0.2834**.
 
-**Correct statement:** *four of seven seeds moved, all in the same
+**Correct statement at n = 7:** *four of seven seeds moved, all in the same
 direction, exact p = 0.125.* Not significant, before or after correction.
+
+**Correct statement at n = 10:** *seven of ten seeds moved, all in the same
+direction, exact p = 0.0156; Holm-adjusted **0.0625** over the amended
+family of 4 (see B5a). Does not clear α = 0.05, and B8's
+two-adjacent-qualities clause is separately unmet.* Note that 0.1250 appears
+in this document with two unrelated meanings — the n = 7 exact p, and the
+n = 8-family Holm value now superseded by B5a.
 
 ### R2. Selective presentation of the crossing curves — withdrawn.
 
@@ -93,6 +109,18 @@ is largely a restatement of B2 with the sign supplied by it, and the sign is
 therefore reported **alongside** its two components, never as independent
 corroboration of B2.
 
+> **Status note (2026-12-22).** Until this date **no committed script
+> computed this endpoint** — the figures above, and every RMTTD number
+> quoted in conversation, came from an ad-hoc calculation outside the repo.
+> That is a registered endpoint resting on an unverified claim, which the
+> project's own rules forbid. It is now implemented in
+> `verify_targeting_decomposition.py` (`rmttd_by_seed`,
+> `rmttd_components`), anchored, and covered by 14 unit tests. **At n = 10
+> the real-BVD figures are +9.10 = cure +11.00 + timing −1.90** (exact
+> p = 0.0312); the +7.9 / +11.4 / −3.5 above was a smaller-n measurement and
+> is superseded. The structure it predicted — cure dominates, timing
+> opposes — is confirmed.
+
 ### B4. Test: **exact paired sign-flip permutation**, two-sided, α = 0.05.
 
 Not the t-test. The seed differences contain exact ties and n is small;
@@ -104,6 +132,75 @@ reference, labelled as the assumption-bearing version.
 The family is (2 endpoints) × (number of detector arms analysed). Any
 result reported as significant carries its Holm-adjusted p. No result is
 promoted to the headline on an unadjusted p.
+
+### B5a. AMENDMENT, dated 2026-12-21, REVISED same day — B5's family is under-specified and no adjusted p is claimable
+
+**Recorded as an amendment, not a retro-edit.** B5 stands as written; this
+says what it got wrong. **This section was itself wrong once and is corrected
+here** — the first version claimed m = 4 and "the verdict is unchanged under
+every defensible family". Both claims were false.
+
+**The arithmetic, in full, so nothing is hidden by a choice of m:**
+
+| family size m | Holm-adjusted p | |
+|---|---|---|
+| 1 | **0.0156** | clears α = 0.05 |
+| 2 | **0.0313** | clears |
+| 3 | **0.0469** | clears |
+| 4 | 0.0625 | fails |
+| 6 | 0.0938 | fails |
+| 8 | 0.1250 | fails |
+
+**Two arguments the first version of this section made, both wrong:**
+
+1. *"A quantity declared non-independent cannot inflate the family."* Not a
+   statistical fact. Holm controls the family-wise error rate under
+   **arbitrary** dependence, so dependence never removes a hypothesis from a
+   family. The valid reason to exclude the secondary endpoint is different
+   and narrower: **B8 defines a positive result on the primary endpoint
+   alone**, so the family for a B8 claim is a primary-endpoint family. That
+   is a definition-of-family argument, and it was buried under the wrong one.
+2. *"m = 2 is unavailable because dropping arms post hoc is forking."*
+   Self-refuting. The n = 3 permutation floor of 0.250 is fixed by **sample
+   size**, was known before any seed landed, and is independent of every
+   observed effect. Excluding tests that cannot reject at **any** effect size
+   is the standard logical-constraint (Shaffer) adjustment, not a forking
+   path — and `docs/TODO.md` item 2 prescribes exactly that rule
+   ("n below the level where the floor exceeds α — decided on the design,
+   never on the observed p"). This section declined to apply its own rule.
+
+**Where that leaves us, stated so it cannot be read as a choice.** Applying
+B8's primary-endpoint restriction **and** the logical-constraint exclusion
+consistently gives **m = 1 → p = 0.0156, which clears α = 0.05.** Applying
+B5's literal text gives m = 8 → 0.1250, which does not. Both readings are
+defensible from the registered text, and **the registered text does not
+determine which is right.**
+
+**So no adjusted p can be claimed as *the* result.** That is a genuine
+pre-registration failure — B5 under-specified the family — and it is
+recorded as a failure rather than resolved in whichever direction suits the
+conclusion. What is determinate:
+
+- **The unadjusted exact p is 0.0156**, on the registered primary endpoint,
+  with the registered test, in the registered direction, with 7 of 10 seeds
+  moving against a registered requirement of ≥ 6.
+- **B8's second clause is not satisfied regardless of m**: the same
+  direction on two adjacent detector qualities. Recall 0.3 is now at n = 10
+  and the clause is **untestable** there — see B8a. *(This bullet read
+  "unmet … recall 0.3 is at n = 3, where nothing can reach 0.05" until
+  2026-12-22. The arm has since landed and the reason changed: it is not
+  seed count.)*
+
+**The conclusion "not a registered positive result" therefore rests on
+clause (b) alone, not on the correction.** The first version of this section
+said the opposite. Any future write-up must say which clause carries the
+conclusion, because at m ≤ 3 the correction does not.
+
+**Also reconciled:** Part A quotes "Holm over the 6 computable tests gives
+0.2834". That is **not** a third family size, as the first version of this
+section said — 0.2834 = 6 × 0.04723, i.e. Holm applied to the **retracted
+t-test p = 0.047** that R1 discards two lines earlier. It is Holm on a number
+R1 itself rejects, and it should not be read as bearing on 0.0156 at all.
 
 ### B6. Endpoints that are **excluded** from confirmatory analysis.
 
@@ -130,11 +227,64 @@ A **primary-endpoint** difference (B2) at **exact p < 0.05 after Holm
 (B5)**, in the same direction, on at least two adjacent detector qualities.
 Anything less is reported as a direction, not a result.
 
+### B8a. AMENDMENT, dated 2026-12-22 — B8's second clause is untestable at recall 0.3, and B9's precondition does not hold there
+
+**Recorded as an amendment, not a retro-edit.** B8 and B9 stand as written.
+
+**What was assumed.** B9 says a non-significant primary endpoint at n = 10
+is a *real* negative result "where the floor is p = 0.002 and power is
+adequate". The floor of 0.002 is 2/2¹⁰ — the floor when **all ten seeds are
+informative**.
+
+**What was measured** (`verify_targeting_decomposition.py` §5, 10 seeds per
+arm):
+
+| arm | never-caught diffs | informative seeds | attainable floor | observed p |
+|---|---|---|---|---|
+| real BVD | [0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0, 0.1, 0.1, 0.1] | 7 | 0.0156 | **0.0156** |
+| recall 0.3 | [0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] | 2 | **0.5000** | **0.5000** |
+
+At recall 0.3 the detector catches 98 of 100 attackers under backoff and 100
+of 100 under uniform. The primary endpoint is therefore **nearly
+degenerate** at that recall: eight seeds differ by exactly zero, two
+informative seeds remain, and the smallest p the registered exact test can
+return is 0.5000. It returns 0.5000.
+
+**Consequences, stated plainly.**
+
+1. **B8's second clause cannot be satisfied or refuted at recall 0.3.** It is
+   untestable on this endpoint, not unmet. Adding seeds will not help: the
+   ties are structural, not sampling noise.
+2. **B9 does not apply to the recall-0.3 arm.** Its stated precondition —
+   floor 0.002, adequate power — is false there. A non-significant result at
+   a floor of 0.5 is uninformative by construction and must not be reported
+   as a negative result.
+3. **Both observed p-values sit exactly at their own floors.** For real BVD
+   that is the *most extreme outcome available* and is significant; for
+   recall 0.3 the floor is above α, so the same fact is uninformative. The
+   two must not be described in the same words.
+4. **The conclusion "not a registered positive result" still stands**, and
+   now rests on clause (b) being *unsatisfiable* at the only adjacent
+   quality available, rather than on the Holm correction (which at m ≤ 3
+   does not carry it) or on seed count.
+
+**What the campaign should have registered, for any future plan.** An
+endpoint's *attainable floor given the observed ties* must be computed and
+reported beside every non-significant result. `attainable_floor()` in
+`verify_targeting_decomposition.py` now does this and the script labels any
+p sitting at its floor. A plan that fixes a primary endpoint without
+checking that the endpoint has variance at every arm it will be tested on
+can produce an untestable clause, which is what happened here.
+
 ### B9. What would count as a negative result.
 
 Primary endpoint not significant at n = 10, where the floor is p = 0.002 and
 power is adequate for the effect sizes observed at n = 3–7. That is a real
 negative result — unlike n = 3, where nothing can be concluded.
+
+> **See B8a (2026-12-22):** this holds only where the seeds are
+> informative. At recall 0.3 eight of ten tie and the floor is 0.5000, so
+> B9's precondition fails and its conclusion must not be drawn there.
 
 ---
 
@@ -180,7 +330,8 @@ verified-cohort 1 where the centre is the client itself and `max_z` is 0 by
 construction (12.92% of 7,456 checks, 178 attacker-checks among them), and
 the cohort-3 case where `others` has exactly 2 members so `torch.median`
 returns an elementwise minimum rather than a centre (flag rate 0.3019 against
-0.1435 overall; 25.6% of all scored client-rounds).
+0.1447 overall at n = 10, 0.1435 at n = 7; 25.6% of all scored
+client-rounds).
 
 ### What I predict, and what would falsify the change
 
@@ -193,6 +344,14 @@ returns an elementwise minimum rather than a centre (flag rate 0.3019 against
 | **AUC** | **0.5265** | **stays near 0.53** | AUC is flat in cohort size already: 0.5263 below 3, 0.5469 at ≥5, **0.5205 at full verification** |
 | settled σ² | — | **rises, possibly by ~100×** | a synthetic check gave 0.0669 → 18.8 |
 | honest `max_z` median | — | **falls** | synthetic check gave 5.918 → 1.685 against `tau_z` = 5.0 |
+
+*The AUC row is left exactly as registered — retro-editing a prediction
+destroys the only thing it is for. A first attempt at this note was spliced
+between table rows and silently broke the last two predictions out of the
+table, which is why it sits here. For the record, those three inputs are now
+**0.5045 / 0.5576 / 0.5220** at n = 10, and the stock pooled AUC the
+prediction was anchored to is **0.5151**, not 0.5265. The prediction's logic
+is unaffected: AUC is still flat in cohort size.*
 
 **The falsification condition, stated so it cannot be reinterpreted after the
 fact: if AUC rises materially above ~0.53, that is evidence of a BUG in the
@@ -256,7 +415,8 @@ one seed cannot separate "the repair removed dead rows" from "seed 1 runs
 high". **Registered reading: if the repaired 3-seed mean AUC lands near 0.55
 the rise was seed noise; if it holds near 0.65+ the forced-tie removal is
 real.** Either way it is a correctness result, not a detection gain — the
-repair cannot create separation that is absent at full verification (0.5205).
+repair cannot create separation that is absent at full verification (0.5220
+at n = 10; the 0.5205 in the registered row above is the n = 7 value).
 
 **Both as one overnight job** (~8 h total). `;` rather than `&&`, because the
 validation is an independent experiment on a different detector in a

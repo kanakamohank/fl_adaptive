@@ -52,6 +52,14 @@ client the detector never flags is never caught.
 **Validated** (20,000 trials, simulation driving the real
 `backoff_probability`, horizon 4000, censoring 0.0% in every cell):
 
+*Note on `d` = 0.142 in the table below:* it is the z = 1 recall of the
+**full-verification** arm in the 40-round `atk_alie_v2_a10_twagg` runs, used
+here as a plausible detector strength for validating the closed form — the
+validation is of the *formula*, not of that operating point. The current
+measured operating point on the 500-round cells at n = 10 is **d = 0.1548,
+f = 0.1422** (`experiments/verify_information_bound.py` block 1). Nothing in
+this section depends on which value is used.
+
 | s | p_min | d | closed form | simulated |
 |---|---|---|---|---|
 | 0.50 | 0.00 | 0.142 | 17.00 | 16.76 |

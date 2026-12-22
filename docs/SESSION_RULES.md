@@ -50,11 +50,15 @@ could support the claim moved the other way.
 
 ---
 
-## Part 2 — Grouping. Check whenever new data lands. **(4)**
+## Part 2 — Grouping. Check whenever new data lands. **(8)**
 
 Analysis code silently pools records that are different experiments. The
-fix each time was adding a field to the grouping key — four separate times,
-four different fields.
+fix each time was adding a field to the grouping key — **eight separate
+times**: policy/floor, theta_low + noise, rescale, detector + recall,
+byzantine_fraction, the gate's copy of the same, the gate's blindness to the
+detector repair, and the two loaders' blindness to it. Three of those were
+the same field missed in a second and third script after being fixed in the
+first.
 
 1. Print the group key for every group, with its member list. A member list
    with repeats (`[1,1,2,2,3,3]`), or a count that is not
@@ -88,11 +92,75 @@ four different fields.
 - Every headline number gets an **anchor** — an expected value with a
   tolerance tight enough to fail on drift — in a script that exits non-zero
   on mismatch. Anchors catch guesses: one failed because 0.333 was an
-  estimate and 0.3512 was the measurement.
+  estimate and 0.3512 was the measurement. (That anchor has since moved
+  again, to 0.3445 at n = 10 — which is the point: an anchor that moves when
+  the data grows is working.)
 - Each script prints its own denominators.
 - **Never smoke-test against live output directories.** Write to scratch. **(2)**
 - A variant needed for a what-if goes in as an **option on the real code**,
   never as a copy. A copy is a different experiment wearing the same name.
+- **A verdict printed as a string literal is not a result.** If a script
+  states a conclusion ("nothing is significant", "all rows pass"), it must
+  *derive* that line from the values it just computed. One script asserted
+  "nothing is significant at the seed level" in a `print` sitting directly
+  beneath a loop whose own output contradicted it, and the false line
+  propagated into three documents.
+- **A declared endpoint with no committed code is an unverified claim**,
+  however many times it has been quoted. Check that each endpoint named in a
+  plan has a function behind it before reporting any number for it.
+
+---
+
+## Part 4a — Statistics that look fine and are not
+
+- **Compute the attainable floor before reading any null.** With a paired
+  permutation or sign-flip test the smallest reachable two-sided p is
+  2 / 2^(number of *non-tied* pairs). A "not significant" at or above its
+  own floor is uninformative **by construction** and must never be reported
+  as evidence of no effect. Ties cost informative pairs, so count the ties.
+- **Never rank a test statistic across groups of different n.** A `z` or `t`
+  grows with sample size, so ordering them across arms measures sample size,
+  not effect. Compare an effect size — a rate, a ratio, a standardised
+  difference. A "monotone trend" in `z` across four arms was withdrawn for
+  exactly this.
+- **Say which endpoint, every time.** A result on a secondary or exploratory
+  endpoint is not the registered result, even when it is significant and the
+  registered one is not — especially then. State whether the endpoint is
+  biased toward the thing being tested.
+- **Split any composite endpoint into its parts before interpreting it.** A
+  difference that looks like "detects faster" was 100% a restatement of
+  "detects more", in different units.
+- **`or` is not a null check when 0 is a legal value.** `cfg.get("seed") or
+  cfg.get("fallback")` silently discards seed 0. Write the `is None` test.
+
+---
+
+## Part 4b — When the same bug returns
+
+If a defect has the same *shape* as one you have fixed before, stop fixing
+instances.
+
+- **Count the instances.** Thirteen times in one repo a field that defines
+  which runs belong to which experimental group was added to one script and
+  missed in another, and the scripts then silently disagreed. Each fix added
+  another copy of the extraction to another file — the same mistake with a
+  longer fuse.
+- **Move the definition to one place and make a test assert the callers
+  share it**, not merely that each is correct today. Asserting that three
+  modules reference the *same function object* catches a future copy; three
+  passing unit tests do not.
+- **Add the guard that fails loudly on the next one.** A test that walks the
+  grouping function's AST and checks the fixture covers every field it reads
+  turns the fourteenth instance into one clear failure instead of several
+  opaque ones elsewhere.
+- **Before a new experiment, ask what it would need that nothing has
+  needed yet.** The thirteenth instance was found that way — by asking what a
+  second attack type would require — and not by a failure, which means no
+  run was wasted on it.
+- **A number that is "part of the experiment's identity" is anything that
+  changes what was done**, not just what was measured: the policy, the
+  thresholds, the detector, whether an attack existed, *which* attack, and
+  any repair to the mechanism under test.
 
 ---
 

@@ -6,23 +6,30 @@ briefly reported as the campaign's strongest surviving result, and it is
 not one.
 
 The attacker share of the verification budget rises monotonically with
-detector recall (0.2001 -> 0.3512 -> 0.4571 -> 0.5878). That looks like
+detector recall (0.1954 -> 0.3445 -> 0.4571 -> 0.5878). That looks like
 "better detector, better targeting". Decomposing it by whether the attacker
 had ALREADY been flagged when the check happened shows the opposite:
 
   - the AT-RISK share (checks spent on attackers not yet caught -- the only
-    budget that can cause a detection) FALLS: .0553 -> .0349 -> .0147 -> .0082
+    budget that can cause a detection) FALLS: .0564 -> .0291 -> .0147 -> .0082
   - the POST-FLAG share (re-verifying attackers already caught, whose trust
-    has collapsed) RISES: .1448 -> .3163 -> .4425 -> .5795
+    has collapsed) RISES: .1390 -> .3154 -> .4425 -> .5795
 
 The rise is mechanical: a better detector catches sooner, so less at-risk
-time remains and more of the budget lands after the flag. ~90% of the
+time remains and more of the budget lands after the flag. 91.5% of the
 recall-0.3 figure is post-detection. **The headline share cannot speak to
 detection at all.**
 
 Block 2 then tests the campaign at the SEED level, which is the only
-independent unit -- 30 "attackers" are 10 clients x 3 seeds, so
-attacker-level p-values are pseudo-replicated and anti-conservative.
+independent unit -- 30 "attackers" are 10 clients x 3 seeds (100 are
+10 x 10), so attacker-level p-values are pseudo-replicated and
+anti-conservative. Block 5 gives the PRIMARY endpoint (B2) with the
+attainable floor beside it; block 6 gives the SECONDARY endpoint (B3,
+RMTTD at tau = 100) with its two mandated components.
+
+Figures in this docstring are the n = 10 values for real BVD and recall 0.3
+(the recall 0.5 and 0.9 arms remain at n = 3). They were .2001/.3512/.0349/
+.3163/.0553/.1448 when both arms were at n = 3.
 
 Block 3 asks whether backoff's early-catch advantage is about trust at all,
 by printing P(verified | n-th appearance) for attackers and honest clients
@@ -90,6 +97,106 @@ def split_share(docs):
     return ar_a / tot, pf_a / tot, (ar_a + pf_a) / tot
 
 
+def exact_sign_flip(diffs):
+    """PREREGISTRATION B4's registered test: exact paired sign-flip, two-sided.
+
+    Returns (count, total, p, ties). Enumerates all 2^n sign assignments, so
+    it is exact rather than asymptotic. Cost is 2^n: fine to n ~ 20, and the
+    campaign's n is 10.
+
+    Ties (diff == 0) are NEUTRAL, not conservative: a tied seed contributes
+    0 under either sign, so it doubles the count and the total alike and
+    leaves p unchanged. What ties really cost is INFORMATIVE seeds, and the
+    smallest p the test can return is 2 / 2^(non-tied seeds). So an arm with
+    8 of 10 seeds tied cannot return anything below 0.5 whatever the effect
+    size -- use attainable_floor() before reading any 'not significant'.
+    """
+    diffs = [round(d, 9) for d in diffs]
+    obs = sum(diffs)
+    cnt = sum(1 for sg in itertools.product([1, -1], repeat=len(diffs))
+              if abs(sum(x * y for x, y in zip(sg, diffs))) >= abs(obs) - 1e-12)
+    total = 2 ** len(diffs)
+    return cnt, total, cnt / total, sum(1 for d in diffs if d == 0)
+
+
+def _seed_of(doc):
+    """Seed of a run, accepting either config spelling.
+
+    Written explicitly rather than as `get("seed") or get("random_seed")`
+    because seed 0 is falsy: that idiom silently re-keys seed 0 as
+    `random_seed` (usually None), and collapses every seed-0 run onto one
+    key. The campaign's seeds are 1-10 so no committed result is affected,
+    but the idiom is wrong and was present twice in this file.
+    """
+    cfg = doc["config"]
+    seed = cfg.get("seed")
+    return cfg.get("random_seed") if seed is None else seed
+
+
+def rmttd_by_seed(docs, tau=100):
+    """PREREGISTRATION B3's secondary endpoint: restricted mean time to
+    detection, per seed, in APPEARANCES, with tau fixed at 100.
+
+    tau = 100 is one client lifetime at 500 rounds, cohort 10, 50 clients
+    (B3). Never-caught attackers enter at tau rather than being dropped,
+    which is what makes this endpoint censoring-honest; a caught attacker
+    enters at min(delay, tau).
+
+    Returns {seed: (rmttd, never_caught_rate)} so the caller can split the
+    difference into B3's two mandated components without recomputing.
+    """
+    out = {}
+    for doc in docs:
+        seed = _seed_of(doc)
+        per = list(doc["detection_delay"]["per_client"].values())
+        if not per:
+            continue  # no attackers scored in this run
+        times, never = [], 0
+        for v in per:
+            if v.get("flagged"):
+                d = v.get("delay_appearances")
+                # A flagged attacker with no recorded delay cannot be placed
+                # on the time axis; treat it as censored at tau rather than
+                # silently scoring it as 0 appearances.
+                times.append(tau if d is None else min(d, tau))
+            else:
+                times.append(tau)
+                never += 1
+        out[seed] = (sum(times) / len(times), never / len(per))
+    return out
+
+
+def rmttd_components(bk, uk, tau=100):
+    """Split the paired RMTTD difference into B3's two mandated parts.
+
+    cure   = tau * (never-caught rate difference) -- the part that is just a
+             restatement of the PRIMARY endpoint (B2), with the sign supplied
+             by it.
+    timing = total - cure -- the part that is genuinely about speed.
+
+    B3 requires RMTTD to be reported ALONGSIDE these two, never as
+    independent corroboration of B2, precisely because `cure` usually
+    dominates and is not new information.
+    """
+    seeds = sorted(set(bk) & set(uk))
+    total = [bk[s][0] - uk[s][0] for s in seeds]
+    cure = [tau * (bk[s][1] - uk[s][1]) for s in seeds]
+    timing = [t - c for t, c in zip(total, cure)]
+    return seeds, total, cure, timing
+
+
+def attainable_floor(diffs):
+    """Smallest two-sided p this seed set could ever return: 2/2^(non-tied).
+
+    A 'not significant' at or above its own floor is uninformative BY
+    CONSTRUCTION and must not be read as evidence of no effect.
+    """
+    informative = sum(1 for d in diffs if round(d, 9) != 0)
+    if informative == 0:
+        return 1.0
+    return min(1.0, 2 / 2 ** informative)
+
+
 def caught_within_k_by_seed(docs, k=4):
     """Attackers caught within k appearances, per seed.
 
@@ -98,7 +205,7 @@ def caught_within_k_by_seed(docs, k=4):
     """
     out = {}
     for doc in docs:
-        seed = doc["config"].get("seed") or doc["config"].get("random_seed")
+        seed = _seed_of(doc)
         per = doc["detection_delay"]["per_client"]
         out[seed] = sum(1 for v in per.values()
                         if v.get("flagged")
@@ -148,6 +255,7 @@ def main() -> int:
     print("   30 'attackers' are 10 clients x 3 seeds. Attacker-level")
     print("   p-values are pseudo-replicated; these are not.")
     print("   Endpoint: attackers caught within 4 appearances (= s_max_appearances)")
+    sig2 = []
     for name, b, u in ARMS:
         bs = caught_within_k_by_seed(VC.load(**b))
         us = caught_within_k_by_seed(VC.load(**u))
@@ -158,13 +266,40 @@ def main() -> int:
         diffs = [bs[s] - us[s] for s in seeds]
         mean = statistics.mean(diffs)
         sd = statistics.stdev(diffs)
-        t = mean / (sd / math.sqrt(len(diffs))) if sd else float("inf")
         crit = T_CRIT.get(len(diffs) - 1, 2.0)
-        print("   %-11s n=%d  diffs=%-22s mean=%+.2f  t=%.2f vs crit %.3f  -> %s"
-              % (name, len(diffs), str(diffs), mean, t, crit,
-                 "SIGNIFICANT" if abs(t) > crit else "not significant"))
-    print("   NOTHING in the campaign is significant at the seed level,")
-    print("   including the recall-0.5 pair whose attacker-level p is 0.008.")
+        # sd == 0 with mean == 0 is 0/0, i.e. UNDEFINED, not infinitely
+        # significant: every seed tied, so there is nothing to test. Only a
+        # non-zero mean with zero spread is a genuine t = inf.
+        if sd:
+            t = mean / (sd / math.sqrt(len(diffs)))
+        elif mean:
+            t = math.inf if mean > 0 else -math.inf
+        else:
+            t = math.nan
+        t_label = ("t n/a" if math.isnan(t)
+                   else "t sig" if abs(t) > crit else "t n.s.")
+        _c, _n, exact_p, _ties = exact_sign_flip(diffs)
+        sig_exact = exact_p <= 0.05
+        if sig_exact:
+            sig2.append(name)
+        print("   %-11s n=%d  diffs=%-22s mean=%+.2f  t=%6s vs crit %.3f (%s)"
+              "  exact p=%.4f -> %s"
+              % (name, len(diffs), str(diffs), mean,
+                 "n/a" if math.isnan(t) else "%.2f" % t, crit,
+                 t_label, exact_p,
+                 "SIGNIFICANT" if sig_exact else "not significant"))
+    print("   Verdict is read off the EXACT column (B4); the t-test is the")
+    print("   assumption-bearing version and is shown for reference only.")
+    if sig2:
+        print("   SIGNIFICANT on this endpoint at the seed level: %s."
+              % ", ".join(sig2))
+        print("   NOTE: this endpoint is NOT the primary one. B2 chose")
+        print("   never-caught precisely because 'caught within k' rewards a")
+        print("   schedule for front-loading its own checks. A win here is")
+        print("   therefore NOT a registered positive result; see section 5")
+        print("   for the primary endpoint.")
+    else:
+        print("   Nothing is significant on this endpoint at the seed level.")
 
     print("\n== 3. IS THE EARLY ADVANTAGE ABOUT TRUST? ==")
     print("   P(verified | n-th appearance of that client), recall-0.3 cells:")
@@ -228,20 +363,55 @@ def main() -> int:
         if len(ss) < 2:
             continue
         diffs = [round(bb[s] - uu[s], 9) for s in ss]
-        obs = sum(diffs)
-        cnt = sum(1 for sg in itertools.product([1, -1], repeat=len(diffs))
-                  if abs(sum(x * y for x, y in zip(sg, diffs))) >= abs(obs) - 1e-12)
-        ties = sum(1 for d in diffs if d == 0)
-        print("   %-11s never-caught diffs %-28s exact p = %d/%d = %.4f  (%d ties)"
-              % (name, str(diffs), cnt, 2 ** len(diffs), cnt / 2 ** len(diffs), ties))
+        cnt, total, p, ties = exact_sign_flip(diffs)
+        floor = attainable_floor(diffs)
+        # Being AT the floor is only uninformative when the floor itself
+        # cannot clear alpha. Real BVD attains its floor of 0.0156 -- that
+        # is the most extreme outcome available, and it IS significant.
+        at_floor = p <= floor + 1e-12
+        if at_floor and floor > 0.05:
+            note = " -- AT FLOOR and floor > alpha, UNINFORMATIVE"
+        elif at_floor:
+            note = " -- at floor, i.e. the most extreme outcome available"
+        else:
+            note = ""
+        print("   %-11s never-caught diffs %-28s exact p = %d/%d = %.4f  "
+              "(%d ties, floor %.4f%s)"
+              % (name, str(diffs), cnt, total, p, ties, floor, note))
     print("   FLOOR ON WHAT n=3 CAN SHOW: the smallest attainable two-sided")
     print("   permutation p at n=3 is 2/2^3 = 0.250. So every 'not significant'")
     print("   at 3 seeds is uninformative BY CONSTRUCTION, not evidence of no")
     print("   effect. At n=7 the floor is 2/2^7 = 0.016.")
 
+    print("\n== 6. SECONDARY ENDPOINT: RMTTD at tau = 100 (B3) ==")
+    got_rmttd = {}
+    print("   Appearances. Never-caught attackers enter at tau = 100.")
+    print("   Positive = backoff takes LONGER = backoff worse.")
+    print("   B3 requires the two components beside the total, because")
+    print("   'cure' is a restatement of the primary endpoint (B2).")
+    for name, b, u in ARMS:
+        bk = rmttd_by_seed(VC.load(**b))
+        uk = rmttd_by_seed(VC.load(**u))
+        seeds, total, cure, timing = rmttd_components(bk, uk)
+        if len(seeds) < 2:
+            print("   %-11s n=%d seeds -- too few to test" % (name, len(seeds)))
+            continue
+        _c, _n, p, _t = exact_sign_flip(total)
+        floor = attainable_floor(total)
+        got_rmttd[name] = (statistics.mean(total), statistics.mean(cure),
+                           statistics.mean(timing))
+        print("   %-11s n=%-2d total %+7.2f = cure %+7.2f + timing %+7.2f"
+              "   exact p=%.4f (floor %.4f)"
+              % (name, len(seeds), statistics.mean(total),
+                 statistics.mean(cure), statistics.mean(timing), p, floor))
+    print("   Read 'timing' as the only part that is about speed; a total")
+    print("   driven by 'cure' is the primary endpoint wearing a different")
+    print("   unit, and must not be quoted as corroborating it.")
+
     print("\n== ANCHORS ==")
-    for name, want_ar, want_tot in (("real BVD", 0.0553, 0.2001),
-                                    ("recall 0.3", 0.0349, 0.3512),
+    for name, want_ar, want_tot in (("real BVD", 0.0564, 0.1954),
+                                    # n=10 values; were 0.0349/0.3512 at n=3.
+                                    ("recall 0.3", 0.0291, 0.3445),
                                     ("recall 0.5", 0.0147, 0.4571),
                                     ("recall 0.9", 0.0082, 0.5878)):
         a, _p, t = got[name]
@@ -250,6 +420,24 @@ def main() -> int:
             if mark == "FAIL":
                 ok = False
             print("   %s %-11s %-8s got %.4f  expected %.4f"
+                  % (mark, name, lbl, g, w))
+
+    # B3's endpoint had no committed implementation before 2026-12-22, so
+    # these anchor the first reproducible measurement of it. real BVD's
+    # (+9.10, +11.00, -1.90) supersedes the "+7.9 / +11.4 / -3.5" quoted in
+    # B3 itself, which was measured at a smaller n before the plan existed.
+    for name, want in (("real BVD", (9.10, 11.00, -1.90)),
+                       ("recall 0.3", (-6.27, 2.00, -8.27)),
+                       ("recall 0.5", (-2.60, 0.00, -2.60)),
+                       ("recall 0.9", (0.2333, 0.00, 0.2333))):
+        if name not in got_rmttd:
+            continue
+        for lbl, g, w in zip(("rmttd", "cure", "timing"),
+                             got_rmttd[name], want):
+            mark = "OK " if abs(g - w) <= 0.005 else "FAIL"
+            if mark == "FAIL":
+                ok = False
+            print("   %s %-11s %-8s got %+.2f  expected %+.2f"
                   % (mark, name, lbl, g, w))
 
     print("\n%s" % ("ALL ANCHORS REPRODUCED" if ok else "SOME ANCHORS FAILED"))

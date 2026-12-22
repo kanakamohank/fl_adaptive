@@ -39,6 +39,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from cell_identity import attack_tag  # noqa: E402
+
 GLOB = "results/long500/**/pipeline_results.json"
 
 
@@ -74,6 +76,13 @@ def load(**want):
             # validation cell pooled into RUNG1B_B and the arm reported
             # seeds [1, 1, 2, 3, ...] -- 11 cells across two detectors.
             "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
+            # WHICH ATTACK. Every filter constant below pins this, because
+            # without it the first sign_flip cell to land would widen every
+            # ALIE claim silently -- the cells differ in no other key. The
+            # canonical definition (including "no attackers means no attack")
+            # is cell_identity.py, shared with analyse_long500.py and
+            # long500_gate.py so the three cannot drift apart again.
+            "atk": attack_tag(cfg),
         }
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
@@ -121,25 +130,25 @@ def hazard(docs):
     return f / e
 
 
-RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
-RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2, refall=False)
-RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2, refall=False)
-RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2, refall=False)
+RUNG1B_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2, refall=False, atk="alie")
+RUNG1B_U = dict(detector="bvd", det_recall=1.0, policy="uniform", p=0.213, noise=0.0, rs_hi=20.0, byz=0.2, refall=False, atk="alie")
+RUNG1_B = dict(detector="bvd", det_recall=1.0, policy="backoff", tlow=0.0, noise=0.0, rs_hi=1.5, byz=0.2, refall=False, atk="alie")
+RUNG4_B = dict(detector="bvd", det_recall=1.0, policy="backoff", s=1.0, tlow=0.3, noise=0.4, rs_hi=1.5, byz=0.2, refall=False, atk="alie")
 DET_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False, atk="alie")
 DET_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-             detector="synthetic", det_recall=0.9, byz=0.2, refall=False)
+             detector="synthetic", det_recall=0.9, byz=0.2, refall=False, atk="alie")
 DET5_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False, atk="alie")
 DET5_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.5, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.5, byz=0.2, refall=False, atk="alie")
 # Recall 0.3: the rung BETWEEN real BVD (~0.16) and the recall-0.5 point
 # where the sign changed. It is the test of whether that single
 # significant result sits on a trend or stands alone.
 DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
 DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
-              detector="synthetic", det_recall=0.3, byz=0.2, refall=False)
+              detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
 
 
 def attacker_budget_share(docs):
@@ -195,23 +204,43 @@ def claims():
          lambda: statistics.mean(cost(d) for d in load(**DET_B))),
         ("backoff targeting, strong detector", "Result 5a", 0.588, 0.005,
          lambda: attacker_budget_share(load(**DET_B))),
-        ("backoff targeting, weak detector", "Result 5a", 0.200, 0.005,
+        # SAME QUANTITY as verify_targeting_decomposition.py's "real BVD
+        # total" anchor. They disagreed: this one passed 0.1954 at a 0.005
+        # tolerance while that one failed it at 0.0005, so two of our own
+        # scripts returned opposite verdicts on identical data. Pinned to
+        # the same value at the same tolerance. A loose tolerance does not
+        # make an anchor forgiving, it makes it blind.
+        ("backoff targeting, weak detector", "Result 5a", 0.1954, 0.0005,
          lambda: attacker_budget_share(load(**RUNG1B_B))),
         ("recall-0.5 targeting", "Result 5b", 0.457, 0.005,
          lambda: attacker_budget_share(load(**DET5_B))),
         ("recall-0.5 hazard ratio", "Result 5b", 1.93, 0.03,
          lambda: hazard(load(**DET5_B)) / hazard(load(**DET5_U))),
-        ("recall-0.3 backoff cost", "recall sweep", 0.1987, 0.002,
+        ("recall-0.3 backoff cost", "recall sweep", 0.1984, 0.002,
          lambda: statistics.mean(cost(d) for d in load(**DET3_B))),
-        ("recall-0.3 uniform cost", "recall sweep", 0.2114, 0.002,
+        ("recall-0.3 uniform cost", "recall sweep", 0.2087, 0.002,
          lambda: statistics.mean(cost(d) for d in load(**DET3_U))),
-        ("recall-0.3 hazard ratio", "recall sweep", 0.98, 0.03,
+        ("recall-0.3 hazard ratio", "recall sweep", 1.7103, 0.03,
          lambda: hazard(load(**DET3_B)) / hazard(load(**DET3_U))),
+        # n=10. B8 asks whether the PRIMARY endpoint clears on a second
+        # adjacent quality. It does not: 2 of 10 seeds move, exact
+        # p = 0.5000. But the SECONDARY endpoint reverses sign against
+        # real BVD (-6.27 vs +9.10 appearances) and is driven by TIMING
+        # (-8.27) not cure (+2.00), which is the opposite of what B3
+        # pre-declared. Median delay among caught: 6.0 vs 14.8.
+        # NO DUPLICATE ANCHORS. A first version of this block added
+        # "... n10" copies of the hazard ratio and both costs, which are the
+        # same quantities already anchored above -- two anchors for one
+        # number is how two scripts came to return opposite verdicts on
+        # 0.1954. The existing anchors were moved to their n=10 values
+        # instead. Only genuinely new quantities are added here.
+        ("recall-0.3 uniform caught n10", "recall sweep", 100, 0,
+         lambda: caught(load(**DET3_U))[0]),
         ("recall-0.3 backoff never caught", "recall sweep", 2, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**DET3_B)))),
         ("recall-0.3 uniform never caught", "recall sweep", 0, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**DET3_U)))),
-        ("recall-0.3 targeting", "recall sweep", 0.3512, 0.005,
+        ("recall-0.3 targeting", "recall sweep", 0.3445, 0.005,
          lambda: attacker_budget_share(load(**DET3_B))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(

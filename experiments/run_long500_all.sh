@@ -120,10 +120,45 @@ if [ "${CLEAN_CONTROL:-0}" = "1" ] && byz_positive; then
   echo "Refusing to run an attacked campaign under a control name." >&2
   exit 2
 fi
+# WHICH ATTACK. Was hardcoded to alie, which made the sign_flip arm
+# unrunnable without editing this file. ALIE is too weak for attacker
+# exposure to cost measurable accuracy (verify_damage_before_detection.py:
+# +444 attacker-rounds of exposure -> +0.0001 accuracy, p=0.84), so an arm
+# with a real cost is the next experiment. sign_flip loses -0.0656 with an
+# interval excluding zero.
+ATTACK_TYPES="${ATTACK_TYPES:-alie}"
+# Validated against pilot_skip_comparison.py's own list (it refuses unknown
+# names at line 1374, but only AFTER the cell has started, which wastes the
+# slot). Comma-separated, no spaces, as --attack-types expects.
+case "$ATTACK_TYPES" in
+  ''|*' '*) echo "ERROR: ATTACK_TYPES must be comma-separated with no spaces, got '$ATTACK_TYPES'" >&2; exit 2 ;;
+esac
+# The list below is pilot_skip_comparison.py's _KNOWN_ATTACKS (line 1372):
+# {"null_space","layerwise","distributed"} | PROJECTION_INDEPENDENT_ATTACKS,
+# where that set is {"alie","gaussian","scaling","sign_flip"}. It is repeated
+# here rather than imported because PY is not resolved until line ~181 and
+# this check must fire BEFORE the preflight, not after a wasted slot.
+# KEEP IN SYNC: src/tests/test_attack_type_plumbing.py fails if this list and
+# the Python set ever differ, so neither can drift silently.
+for _at in $(printf '%s' "$ATTACK_TYPES" | tr ',' ' '); do
+  case "$_at" in
+    alie|distributed|gaussian|layerwise|null_space|scaling|sign_flip) ;;
+    *) echo "ERROR: ATTACK_TYPES: unknown attack '$_at'." >&2
+       echo "Known to pilot_skip_comparison.py --attack-types:" >&2
+       echo "  alie distributed gaussian layerwise null_space scaling sign_flip" >&2
+       exit 2 ;;
+  esac
+done
 if byz_positive; then
-  ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types alie --attack-intensities 1.0"
+  ATTACK_FLAGS="--byzantine-fraction $BYZ --attack-types $ATTACK_TYPES --attack-intensities 1.0"
+  # The matched-rate lookup must not average an ALIE cell's cost into a
+  # sign_flip arm. The gate defaults to alie, so tell it which arm this is.
+  export LONG500_ATK="$ATTACK_TYPES"
 else
   ATTACK_FLAGS="--byzantine-fraction 0"
+  # No attackers means no attack, which is how cell_identity.attack_tag()
+  # keys a control regardless of the CLI's null_space default.
+  export LONG500_ATK="none"
 fi
 
 MIN_PER_CELL="${MIN_PER_CELL:-68}"      # measured, not assumed

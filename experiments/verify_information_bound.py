@@ -184,8 +184,8 @@ def main() -> int:
     print("   honest   checks %5d  flags %4d   FPR    f = %.4f" % (h_checks, h_flags, f))
 
     # reproduce-first: these are the numbers docs/DETECTOR_LIMITS.md sec 3 quotes
-    for label, got, want, tol in (("recall d", d, 0.1629, 0.002),
-                                  ("FPR f", f, 0.1387, 0.002)):
+    for label, got, want, tol in (("recall d", d, 0.1548, 0.002),
+                                  ("FPR f", f, 0.1422, 0.002)):
         mark = "OK " if abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":
             ok = False
@@ -277,10 +277,10 @@ def main() -> int:
         print("    cell set and a non-normal score, so these are consistent in")
         print("    direction, not expected to match to 3 places)")
 
-        mark = "OK " if abs(delta - 0.0811) <= 0.005 else "FAIL"
+        mark = "OK " if abs(delta - 0.0464) <= 0.005 else "FAIL"
         if mark == "FAIL":
             ok = False
-        print("   %s delta got %.4f  expected 0.0811 (+/-0.005)" % (mark, delta))
+        print("   %s delta got %.4f  expected 0.0464 (+/-0.005)" % (mark, delta))
 
     # ---- 4. flag rates by class, rung 4 (40% label noise)
     print("\n== 4. FLAG RATE BY CLASS (rung 4, 40% label noise) ==")

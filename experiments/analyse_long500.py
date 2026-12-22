@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from invariant_test import honest_cost  # noqa: E402
+from cell_identity import attack_tag  # noqa: E402
 
 GLOB = "results/long500/**/pipeline_results.json"
 BUCKET = 100
@@ -102,6 +103,16 @@ def load():
             # added to this key for this class of bug, after floor,
             # tlow+noise, rescale, detector+recall, and byz.
             "refall": bool(tavs.get("bvd_reference_all_sampled", False)),
+            # WHICH ATTACK. ALIE is too weak for exposure to cost measurable
+            # accuracy (verify_damage_before_detection.py), so a stronger
+            # attack arm is the next experiment -- and without this field a
+            # sign_flip cell would be pooled into the ALIE arm, because it
+            # differs in no other key. Seventh field added to this key for
+            # this class of bug, after floor, tlow+noise, rescale,
+            # detector+recall, byz and refall. The canonical definition is in
+            # cell_identity.py so this is the LAST place it has to be added
+            # by hand.
+            "atk": attack_tag(cfg),
             "seed": int(path.split("seed")[-1].split("/")[0]),
             "rate": v / dec,
             "T": cfg["num_rounds"] * cfg["clients_per_round"] / cfg["num_clients"],
@@ -133,10 +144,11 @@ def group(cells):
     g: dict[tuple, list] = {}
     for c in cells:
         key = (("backoff", c["s"], True, c["tlow"], c["noise"], c["rs"],
-                c["det"], c["recall"], c["byz"], c["refall"])
+                c["det"], c["recall"], c["byz"], c["refall"], c["atk"])
                if c["policy"] == "backoff"
                else ("uniform", c["p"], c["floor"], c["tlow"], c["noise"],
-                     c["rs"], c["det"], c["recall"], c["byz"], c["refall"]))
+                     c["rs"], c["det"], c["recall"], c["byz"], c["refall"],
+                     c["atk"]))
         g.setdefault(key, []).append(c)
     return g
 
@@ -196,14 +208,16 @@ def main() -> int:
     # Keyed by (detector, recall, s): a cross-detector fallback would pair a
     # BVD uniform cell with a synthetic-detector backoff cell, which is the
     # contamination this file's grouping bug used to produce silently.
-    back_rate = {(d, rc, _bz, _ra, s): sum(r["rate"] for r in rows) / len(rows)
-                 for (pol, s, _f, _t, _n, _r, d, rc, _bz, _ra), rows in g.items()
+    back_rate = {(d, rc, _bz, _ra, _atk, s):
+                 sum(r["rate"] for r in rows) / len(rows)
+                 for (pol, s, _f, _t, _n, _r, d, rc, _bz, _ra, _atk), rows
+                 in g.items()
                  if pol == "backoff"}
     # Match on REALISED cost, not on the nominal p. A floor-enabled arm's p is
     # a roll probability, not its total cost, so matching on p would attach it
     # to the wrong backoff cell.
     matched = {}
-    for (pol, p, f, tl, nz, rs, det, rc, byz, refall), rows in g.items():
+    for (pol, p, f, tl, nz, rs, det, rc, byz, refall, atk), rows in g.items():
         if pol != "uniform":
             continue
         realised = sum(r["rate"] for r in rows) / len(rows)
@@ -212,27 +226,35 @@ def main() -> int:
         # Match within the same rung AND the same detector. A uniform cell
         # run against synthetic recall 0.5 must never be matched to a
         # backoff cell run against real BVD.
-        same = {s: r for (pol2, s, _f2, t2, n2, r2, d2, rc2, bz2, ra2), rows2 in g.items()
+        same = {s: r for (pol2, s, _f2, t2, n2, r2, d2, rc2, bz2, ra2, at2),
+                rows2 in g.items()
                 for r in [sum(x["rate"] for x in rows2) / len(rows2)]
                 if pol2 == "backoff" and abs(n2 - nz) < 1e-9 and r2 == rs
                 and d2 == det and abs(rc2 - rc) < 1e-9
-                and abs(bz2 - byz) < 1e-9 and ra2 == refall}
+                and abs(bz2 - byz) < 1e-9 and ra2 == refall
+                # ... and the SAME ATTACK. A uniform cell run against
+                # sign_flip must never be matched to an ALIE backoff cell:
+                # that pairs two different experiments at matched cost and
+                # reports the difference as a scheduling effect.
+                and at2 == atk}
         # Fallback stays inside the same detector. If there is no backoff
         # cell at this detector, there is no honest match -- skip the cell
         # rather than pair it across detectors.
-        pool = same or {s: v for (d2, rc2, bz2, ra2, s), v in back_rate.items()
+        pool = same or {s: v
+                        for (d2, rc2, bz2, ra2, at2, s), v in back_rate.items()
                         if d2 == det and abs(rc2 - rc) < 1e-9
-                        and abs(bz2 - byz) < 1e-9 and ra2 == refall}
+                        and abs(bz2 - byz) < 1e-9 and ra2 == refall
+                        and at2 == atk}
         if not pool:
             continue
-        matched[(p, f, tl, nz, rs, det, rc, byz, refall)] = min(
+        matched[(p, f, tl, nz, rs, det, rc, byz, refall, atk)] = min(
             pool, key=lambda s: abs(pool[s] - realised))
 
     print("=" * 78)
     print("CELLS  (policy keyed first: backoff_s on a uniform cell is a default,")
     print("        not a setting, so it is shown as '-')")
     print("=" * 78)
-    for (pol, key, f, tl, nz, rs, det, rc, byz, refall), rows in sorted(
+    for (pol, key, f, tl, nz, rs, det, rc, byz, refall, atk), rows in sorted(
             g.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][6],
                                        kv[0][7], kv[0][5], kv[0][4])):
         seeds = sorted(r["seed"] for r in rows)
@@ -275,7 +297,7 @@ def main() -> int:
     print("  ratio. The roll-conditional rate -- P(verify | reached the roll)")
     print("  -- is the only rate the backoff rule governs, so it is the")
     print("  comparison. Both are printed; only the second is a finding.\n")
-    for (pol, s, _f, tl, nz, rs, det, rc, byz, refall), rows in sorted(
+    for (pol, s, _f, tl, nz, rs, det, rc, byz, refall, atk), rows in sorted(
             g.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         if pol != "backoff":
             continue
@@ -298,7 +320,7 @@ def main() -> int:
         print(f"        checks forced before the roll (bootstrap + theta_low):"
               f" {sum(fr) / len(fr):.1%}")
     print("\n  Within-run cost trend, backoff (per 100 rounds, seed-averaged):")
-    for (pol, s, _f, tl, nz, rs, det, rc, byz, refall), rows in sorted(
+    for (pol, s, _f, tl, nz, rs, det, rc, byz, refall, atk), rows in sorted(
             g.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         if pol != "backoff":
             continue
@@ -319,7 +341,7 @@ def main() -> int:
     print("  and is therefore optimistic for whichever arm censors more.\n")
     rowfmt = "  {:<40} {:>8} {:>9} {:>11} {:>9}"
     print(rowfmt.format("cell", "cost", "flagged", "flag rate", "med delay"))
-    for (pol, key, fl, tl, nz, rs, det, rc, byz, refall), rows in sorted(
+    for (pol, key, fl, tl, nz, rs, det, rc, byz, refall, atk), rows in sorted(
             g.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][6],
                                        kv[0][7], kv[0][5], kv[0][4])):
         f = sum(r["flagged"] for r in rows)
@@ -335,22 +357,83 @@ def main() -> int:
         label = (f"backoff s={key} [t{tl} n{nz} r{rs} {dtag}]"
                  if pol == "backoff" else
                  f"uniform p={key}{'+fl' if fl else ''} [t{tl} n{nz} r{rs} {dtag}]")
+        # A no-attack control has zero attacker exposure, so f/e divides by
+        # zero. This crashed the whole script the moment the control stopped
+        # being pooled into an attacked arm -- a reviewer predicted exactly
+        # that ("it survives only because the group is contaminated") and the
+        # warning was not acted on until the crash appeared.
         print(rowfmt.format(
-            label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
+            label, f"{m:.4f}", f"{f}/{a}",
+            f"{f / e:.4f}" if e else "n/a",
             f"{statistics.median(d):.1f}" if d else "-"))
 
     print("\n  PAIRED COMPARISONS at matched cost (same seeds, same budget):")
-    for (p, fl, tl, nz, rs, det, rc, byz, refall), s in sorted(
+    for (p, fl, tl, nz, rs, det, rc, byz, refall, atk), s in sorted(
             matched.items(), key=lambda kv: (kv[0][5], kv[0][6], kv[0][4],
                                              str(kv[1]))):
-        bkey = next((k for k in g if k[0] == "backoff" and k[1] == s
-                     and abs(k[4] - nz) < 1e-9 and k[5] == rs
-                     and k[6] == det and abs(k[7] - rc) < 1e-9
-                     and abs(k[8] - byz) < 1e-9 and k[9] == refall), None)
+        # The match deliberately CROSSES theta_low: every uniform cell runs
+        # at 0.3 and the rung-1b backoff cells at 0.0, and the label below
+        # declares that confound. (It is inert here -- backoff's floor cannot
+        # fire at theta_low 0.0, and uniform's is gated behind
+        # uniform_apply_trust_floor, default False and set by no config.)
+        #
+        # But `next(...)` picked an ARBITRARY candidate once more than one
+        # backoff cell shared an s. When a second s=1.0 cell appeared at
+        # theta_low 0.3 with 2 seeds, the 10-seed rung-1b pair silently
+        # disappeared from this table and was replaced by that 2-seed one.
+        # EVERY mandated key is matched except theta_low, which this comment
+        # declares the one deliberate exception. Previously theta_low was simply
+        # absent, which is not the same thing: with two s=1.0 cells present
+        # `next(...)` picked an arbitrary one and the 10-seed pair silently
+        # vanished. A seed-count tie-break alone only reorders that unguarded
+        # list -- it would break again at one more seed on the wrong cell.
+        #
+        # theta_low is crossed on purpose: every uniform cell runs at 0.3 and
+        # the rung-1b backoff cells at 0.0. That is sound here, verified in
+        # the scheduler source rather than from the field name --
+        # algo1_tavs_scheduler.py:548 forces verification only when
+        # t_eff < theta_low, never true at 0.0, and uniform's floor is gated
+        # behind uniform_apply_trust_floor, default False and set by no
+        # config. But theta_low also enters backoff_probability directly
+        # (:482-483, span = 1 - theta_low), so it is NOT inert in general --
+        # the printed [pairing] line names the crossing on every row where
+        # it happens, and the header shows both arms' theta_low.
+        _cands = [k for k in g if k[0] == "backoff" and k[1] == s
+                  and abs(k[4] - nz) < 1e-9 and k[5] == rs
+                  and k[6] == det and abs(k[7] - rc) < 1e-9
+                  and abs(k[8] - byz) < 1e-9 and k[9] == refall
+                  and k[10] == atk]
+        # Disambiguate on REALISED COST, because that is what defines the
+        # pair: this whole table is "backoff vs its cost-matched fixed rate".
+        # Seeds break a cost tie.
+        #
+        # Two rules were tried and both were wrong. Picking the most seeds
+        # ignores which arm it is. Preferring an exact theta_low match is
+        # worse: every uniform cell runs at 0.3 and the rung-1b backoff cells
+        # at 0.0, so arm-matching discards the 10-seed rung-1b arm in favour
+        # of a 2-seed cell -- the very pair this table exists to show.
+        # Read the uniform cell HERE, not from `rows` -- `rows` belongs to an
+        # enclosing loop and held an unrelated cell (it printed "uniform
+        # 0.9108" for a 0.2194 arm). The selection happened to come out right
+        # by a 0.003 margin, which is exactly the kind of accident that looks
+        # like a working check.
+        _urows = g.get(("uniform", p, fl, tl, nz, rs, det, rc, byz, refall,
+                        atk))
+        if not _urows:
+            continue
+        _ucost = sum(r["rate"] for r in _urows) / len(_urows)
+        _bcost = lambda k: sum(r["rate"] for r in g[k]) / len(g[k])
+        bkey = min(_cands, key=lambda k: (round(abs(_bcost(k) - _ucost), 6),
+                                          -len(g[k])), default=None)
+        if len(_cands) > 1:
+            print("    [pairing] %d backoff cells at s=%s; chose the one "
+                  "closest in cost (%.4f vs uniform %.4f, %d seeds) from %s"
+                  % (len(_cands), s, _bcost(bkey), _ucost, len(g[bkey]),
+                     [("%.4f/%ds" % (_bcost(k), len(g[k]))) for k in _cands]))
         if bkey is None:
             continue
         b = g[bkey]
-        u = g[("uniform", p, fl, tl, nz, rs, det, rc, byz, refall)]
+        u = g[("uniform", p, fl, tl, nz, rs, det, rc, byz, refall, atk)]
         shared = sorted({r["seed"] for r in b} & {r["seed"] for r in u})
         if not shared:
             print(f"    s={s} vs p={p}: no shared seeds yet -- not comparable.")
@@ -372,7 +455,9 @@ def main() -> int:
         # flags by a coin weighted on GROUND TRUTH -- it is a scheduler
         # measurement, not a defence result.
         dtag = det if det == "bvd" else f"{det}-recall{rc:g} (READS GROUND TRUTH)"
-        print(f"\n    [tlow={bkey[3]} noise={nz} rs={rs} det={dtag}] backoff s={s}"
+        _tltag = (f"tlow={bkey[3]}" if abs(bkey[3] - tl) < 1e-9
+                  else f"tlow={bkey[3]}(backoff) vs {tl}(uniform)")
+        print(f"\n    [{_tltag} noise={nz} rs={rs} det={dtag}] backoff s={s}"
               f"  vs  {tag}, p={p}   seeds={shared}")
         print(f"      cost        backoff {bc:.4f}  uniform {uc:.4f}"
               f"   (gap {abs(bc - uc):.4f} -- matched to {abs(bc - uc) / bc:.1%})")
