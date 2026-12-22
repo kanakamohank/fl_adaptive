@@ -1,0 +1,71 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[11:32:40] rescale window 0.5,20.0; plain seeds: 4 5 6 7 8 9 10
+[11:32:40] DETECTOR PAIR mode: synthetic recalls [0.3] fpr 0.05
+[11:32:40] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[11:32:40] detector: stock (reference centre from VERIFIED clients only)
+[11:32:40] campaign start -- budget 18h, 68 min/cell (measured), interpreter .venv/bin/python3
+  device: mps
+[11:32:41] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=4
+[12:39:11] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=4 exit=0  66 min
+[12:39:11] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=5
+[13:45:59] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=5 exit=0  66 min
+[13:45:59] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=6
+[14:53:55] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=6 exit=0  67 min
+[14:53:55] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=7
+[16:01:29] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=7 exit=0  67 min
+[16:01:29] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=8
+[17:08:18] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=8 exit=0  66 min
+[17:08:18] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=9
+[18:14:55] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=9 exit=0  66 min
+[18:14:55] RUN DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=10
+[19:22:28] DONE DET backoff s=1.0 (recall 0.3 fpr 0.05) seed=10 exit=0  67 min
+[19:22:28] matched rate PINNED to 0.1987
+[19:22:28] DET uniform matched to DET backoff s=1.0 recall=0.3 at p=0.1987
+[19:22:28] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=4
+[20:30:21] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=4 exit=0  67 min
+[20:30:21] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=5
+[21:36:54] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=5 exit=0  66 min
+[21:36:54] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=6
+[22:44:41] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=6 exit=0  67 min
+[22:44:41] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=7
+[23:52:38] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=7 exit=0  67 min
+[23:52:38] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=8
+[00:59:40] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=8 exit=0  67 min
+[00:59:40] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=9
+[02:07:08] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=9 exit=0  67 min
+[02:07:08] RUN DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=10
+[03:15:08] DONE DET uniform p=0.1987 (recall 0.3 fpr 0.05) seed=10 exit=0  68 min
+[03:15:08] ----- detector pair stopped or complete -----
+    s=1.0   [n0.0 r0.5,20 bvd] 0.32 -> 0.14 -> 0.12 -> 0.09 -> 0.09
+    s=1.0   [n0.0 r0.5,20 synthetic-r0.3 GROUND-TRUTH] 0.35 -> 0.19 -> 0.17 -> 0.15 -> 0.14
+    s=1.0   [n0.0 r0.5,20 synthetic-r0.5 GROUND-TRUTH] 0.36 -> 0.24 -> 0.21 -> 0.18 -> 0.17
+    s=1.0   [n0.0 r0.5,20 synthetic-r0.9 GROUND-TRUTH] 0.43 -> 0.31 -> 0.27 -> 0.29 -> 0.27
+    s=1.0   [n0.0 r0.6,1.5 bvd] 0.63 -> 0.90 -> 0.86 -> 0.79 -> 0.74
+    s=1.0   [n0.0 r0.5,20 bvd] 0.33 -> 0.19 -> 0.17 -> 0.17 -> 0.18
+    s=1.0   [n0.4 r0.6,1.5 bvd] 0.59 -> 0.85 -> 0.84 -> 0.77 -> 0.75
+
+==============================================================================
+2. DETECTION -- backoff vs its cost-matched fixed rate
+==============================================================================
+  flag rate = attackers ever flagged / attacker-appearances at risk.
+  This uses EVERY attacker, censored ones included, so it is the
+  comparison statistic. Median delay is over flagged attackers only
+  and is therefore optimistic for whichever arm censors more.
+
+  cell                                         cost   flagged   flag rate med delay
+  backoff s=0.25 [t0.3 n0.4 r0.6,1.5 bvd]    0.9081     25/30      0.0279       2.0
+  backoff s=0.5 [t0.3 n0.4 r0.6,1.5 bvd]     0.8446     22/30      0.0207       1.0
+  backoff s=1.0 [t0.3 n0.0 r0.5,20 bvd]      0.2101     17/20      0.0191      25.0
+  backoff s=1.0 [t0.0 n0.0 r0.5,20 bvd REFALL]   0.1502     16/30      0.0101       3.0
+  backoff s=1.0 [t0.0 n0.0 r0.5,20 bvd]      0.2135    79/100      0.0235       3.0
+Traceback (most recent call last):
+  File "/Users/mkanaka/Documents/GitHub/fl_adaptive/experiments/analyse_long500.py", line 403, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/Users/mkanaka/Documents/GitHub/fl_adaptive/experiments/analyse_long500.py", line 339, in main
+    label, f"{m:.4f}", f"{f}/{a}", f"{f / e:.4f}",
+                                      ~~^~~
+ZeroDivisionError: division by zero
+===== RECALL 0.3 seeds 4-10 finished, exit=0 =====
