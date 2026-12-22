@@ -207,17 +207,31 @@ def claims():
          lambda: attacker_budget_share(load(**DET5_B))),
         ("recall-0.5 hazard ratio", "Result 5b", 1.93, 0.03,
          lambda: hazard(load(**DET5_B)) / hazard(load(**DET5_U))),
-        ("recall-0.3 backoff cost", "recall sweep", 0.1987, 0.002,
+        ("recall-0.3 backoff cost", "recall sweep", 0.1984, 0.002,
          lambda: statistics.mean(cost(d) for d in load(**DET3_B))),
-        ("recall-0.3 uniform cost", "recall sweep", 0.2114, 0.002,
+        ("recall-0.3 uniform cost", "recall sweep", 0.2087, 0.002,
          lambda: statistics.mean(cost(d) for d in load(**DET3_U))),
-        ("recall-0.3 hazard ratio", "recall sweep", 0.98, 0.03,
+        ("recall-0.3 hazard ratio", "recall sweep", 1.7103, 0.03,
          lambda: hazard(load(**DET3_B)) / hazard(load(**DET3_U))),
+        # n=10. B8 asks whether the PRIMARY endpoint clears on a second
+        # adjacent quality. It does not: 2 of 10 seeds move, exact
+        # p = 0.5000. But the SECONDARY endpoint reverses sign against
+        # real BVD (-6.27 vs +9.10 appearances) and is driven by TIMING
+        # (-8.27) not cure (+2.00), which is the opposite of what B3
+        # pre-declared. Median delay among caught: 6.0 vs 14.8.
+        # NO DUPLICATE ANCHORS. A first version of this block added
+        # "... n10" copies of the hazard ratio and both costs, which are the
+        # same quantities already anchored above -- two anchors for one
+        # number is how two scripts came to return opposite verdicts on
+        # 0.1954. The existing anchors were moved to their n=10 values
+        # instead. Only genuinely new quantities are added here.
+        ("recall-0.3 uniform caught n10", "recall sweep", 100, 0,
+         lambda: caught(load(**DET3_U))[0]),
         ("recall-0.3 backoff never caught", "recall sweep", 2, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**DET3_B)))),
         ("recall-0.3 uniform never caught", "recall sweep", 0, 0,
          lambda: (lambda f, n: n - f)(*caught(load(**DET3_U)))),
-        ("recall-0.3 targeting", "recall sweep", 0.3512, 0.005,
+        ("recall-0.3 targeting", "recall sweep", 0.3445, 0.005,
          lambda: attacker_budget_share(load(**DET3_B))),
         ("rung 4 forced share", "4a-bis text", 0.778, 0.005,
          lambda: 1 - statistics.mean(
