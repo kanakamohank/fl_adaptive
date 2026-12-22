@@ -92,11 +92,46 @@ first.
 - Every headline number gets an **anchor** — an expected value with a
   tolerance tight enough to fail on drift — in a script that exits non-zero
   on mismatch. Anchors catch guesses: one failed because 0.333 was an
-  estimate and 0.3512 was the measurement.
+  estimate and 0.3512 was the measurement. (That anchor has since moved
+  again, to 0.3445 at n = 10 — which is the point: an anchor that moves when
+  the data grows is working.)
 - Each script prints its own denominators.
 - **Never smoke-test against live output directories.** Write to scratch. **(2)**
 - A variant needed for a what-if goes in as an **option on the real code**,
   never as a copy. A copy is a different experiment wearing the same name.
+- **A verdict printed as a string literal is not a result.** If a script
+  states a conclusion ("nothing is significant", "all rows pass"), it must
+  *derive* that line from the values it just computed. One script asserted
+  "nothing is significant at the seed level" in a `print` sitting directly
+  beneath a loop whose own output contradicted it, and the false line
+  propagated into three documents.
+- **A declared endpoint with no committed code is an unverified claim**,
+  however many times it has been quoted. Check that each endpoint named in a
+  plan has a function behind it before reporting any number for it.
+
+---
+
+## Part 4a — Statistics that look fine and are not
+
+- **Compute the attainable floor before reading any null.** With a paired
+  permutation or sign-flip test the smallest reachable two-sided p is
+  2 / 2^(number of *non-tied* pairs). A "not significant" at or above its
+  own floor is uninformative **by construction** and must never be reported
+  as evidence of no effect. Ties cost informative pairs, so count the ties.
+- **Never rank a test statistic across groups of different n.** A `z` or `t`
+  grows with sample size, so ordering them across arms measures sample size,
+  not effect. Compare an effect size — a rate, a ratio, a standardised
+  difference. A "monotone trend" in `z` across four arms was withdrawn for
+  exactly this.
+- **Say which endpoint, every time.** A result on a secondary or exploratory
+  endpoint is not the registered result, even when it is significant and the
+  registered one is not — especially then. State whether the endpoint is
+  biased toward the thing being tested.
+- **Split any composite endpoint into its parts before interpreting it.** A
+  difference that looks like "detects faster" was 100% a restatement of
+  "detects more", in different units.
+- **`or` is not a null check when 0 is a legal value.** `cfg.get("seed") or
+  cfg.get("fallback")` silently discards seed 0. Write the `is None` test.
 
 ---
 

@@ -24,9 +24,41 @@ import verify_claims as VC  # noqa: E402
 def _cell(byz, **over):
     """A minimal cell as analyse_long500.group() consumes it."""
     base = dict(policy="backoff", s=1.0, p=None, floor=True, tlow=0.0,
-                noise=0.0, rs="0.5,20", det="bvd", recall=1.0, byz=byz)
+                noise=0.0, rs="0.5,20", det="bvd", recall=1.0, byz=byz,
+                refall=False)
     base.update(over)
     return base
+
+
+def test_fixture_covers_every_field_group_reads():
+    """Guard against the recurring grouping-field bug, 12 instances so far.
+
+    Each time a new grouping field was added (floor, theta_low, noise,
+    rescale, detector, recall, byz, refall) it had to be threaded through
+    several scripts, and it was repeatedly missed in the second or third.
+    This test fails in ONE place the next time a field is added to
+    group() without being added to this fixture, instead of surfacing as
+    three opaque KeyErrors.
+    """
+    import ast
+    import inspect
+    import textwrap
+    # Parse the AST rather than regex-matching `c["field"]`, so the guard
+    # does not quietly pass if the loop variable is renamed -- a silent
+    # false pass here is worse than no guard at all.
+    tree = ast.parse(textwrap.dedent(inspect.getsource(AL.group)))
+    needed = {
+        node.slice.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Subscript)
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, str)
+    }
+    assert needed, "found no subscripted field reads in group(); guard is blind"
+    have = set(_cell(0.2))
+    assert not (needed - have), (
+        "group() reads fields the test fixture does not set: %s"
+        % sorted(needed - have))
 
 
 def test_control_and_attacked_get_different_keys():

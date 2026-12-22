@@ -6,50 +6,46 @@ rather than demoted.
 
 ---
 
-## 1. Recall 0.3 to n = 10 — the only thing blocking a registered positive
+## 1. ~~Recall 0.3 to n = 10~~ — **DONE 2026-12-22. The question is answered, and the answer is "untestable".**
 
-**Why.** `PREREGISTRATION.md` B8 requires the primary endpoint to clear on
-**two adjacent detector qualities**. Real BVD cleared unadjusted at n = 10
-(7 of 10 seeds, exact p = 0.0156). Recall 0.3 sits at n = 3, where the
-permutation floor is 0.250 — it is **uninformative, not contradictory**. It
-is the only adjacent quality that can ever contribute, because recall 0.5 and
-0.9 have never-caught differences of identically [0, 0, 0] and no number of
-seeds moves them.
+**What was expected.** That this arm would decide `PREREGISTRATION.md` B8's
+two-adjacent-qualities clause, because recall 0.5 and 0.9 have never-caught
+differences of identically [0, 0, 0] and no number of seeds moves them, so
+recall 0.3 was the only adjacent quality that could ever contribute.
 
-**Cost.** 14 cells, ~16 h. Seeds 4–10, backoff and matched uniform.
+**What happened.** The seeds landed and the clause turned out to be
+**unsatisfiable at this quality too** — for the same structural reason, one
+step further along. At recall 0.3 the detector catches 98 of 100 attackers
+under backoff and 100 of 100 under uniform, so **8 of the 10 seeds tie
+exactly** on the primary endpoint. Two informative seeds remain and the
+attainable floor is **0.5000**, which is exactly the observed p.
 
-**Overnight command:**
+**So the item did not fail; the premise behind it was wrong.** It assumed the
+obstacle was seed count. The obstacle is that the primary endpoint has
+almost no variance wherever the detector is good enough to catch nearly
+everything. Recorded as `PREREGISTRATION.md` **B8a**.
 
-```
-nohup bash -c '
-DETECTOR_PAIR=1 DET_RECALLS="0.3" DET_FPR=0.05 MATCH_P=0.1987 \
-  BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
-  PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=18 PY=.venv/bin/python3 \
-  bash experiments/run_long500_all.sh
-echo "===== RECALL 0.3 seeds 4-10 finished, exit=$? ====="
-' > recall03_seeds.out 2>&1 &
-```
+**What the seeds did buy** (all at n = 10, `DETECTOR_LIMITS.md` §2a):
 
-**Both flag questions resolved before writing the command down**, rather
-than after:
-1. **`PLAIN_ONLY` is deliberately absent — it would have been dead code.**
-   The dispatcher tests `DETECTOR_PAIR` at line 415 and `PLAIN_ONLY` at
-   line 434, so with both set `DETECTOR_PAIR` wins, runs
-   `det_backoff_stage` + `det_uniform_stage`, and exits before `PLAIN_ONLY`
-   is ever read — taking its `MATCH_P` guard with it. Hence point 2.
-2. **`MATCH_P=0.1987` is mandatory and unguarded on this path.** It is the
-   recall-0.3 backoff cost, not the rung-1b 0.213. `det_uniform_stage`
-   honours `MATCH_P` when set and otherwise recomputes the rate from
-   whatever cells exist — which adding seven backoff seeds would move,
-   changing the uniform tag and forking the arm. Verified: 0.1987 produces
-   the `unif0199` tag that the three committed recall-0.3 uniform cells
-   already carry, so `--skip-completed` keeps recognising them.
+| | real BVD | recall 0.3 |
+|---|---|---|
+| never caught (of 100) | 21 vs 10 | 2 vs 0 |
+| primary endpoint, exact p | **0.0156** | 0.5000 (= floor) |
+| RMTTD total | +9.10 | **−6.27** |
+| &nbsp;&nbsp;of which cure | +11.00 | +2.00 |
+| &nbsp;&nbsp;of which **timing** | −1.90 | **−8.27** |
+| caught-within-4, exact p | 0.7812 | **0.0059** |
 
-**What it decides.** If recall 0.3 clears at n = 10 in the same direction,
-B8 is satisfied and the campaign has a registered positive result — that
-trust-adaptive backoff is *worse* than a cost-matched fixed rate at weak
-detectors. If it does not clear, the result stands as a consistent direction
-with an unmet registered bar, which is still reportable and still honest.
+The mechanism, measured and decomposed: **backoff trades tail coverage for
+speed.** Against a weak detector the tail dominates and backoff loses the
+registered endpoint; at recall 0.3 the tail nearly vanishes and backoff wins
+decisively on speed. Whether that trade is worth taking is a question about
+the detector and the deployment, **not about the schedule** — which is the
+honest headline the campaign now supports.
+
+**Still not a registered positive result**, and the reason has changed: not
+the Holm correction (at m ≤ 3 it does not carry the conclusion) and not seed
+count, but clause (b) being unsatisfiable at every adjacent quality.
 
 ---
 
@@ -71,6 +67,16 @@ amended **before** the recall-0.3 seeds land, otherwise the amendment is
 post-hoc. The amendment should state a rule for excluding structurally
 degenerate tests — zero variance, or n below the level where the floor
 exceeds α — decided on the design, never on the observed p.
+
+**Status 2026-12-22: amended in time** (B5a, before the seeds landed), and
+the recall-0.3 result has now **vindicated the rule it asked for**. The
+degenerate-test problem was real and was worse than B5a stated: recall 0.3
+at n = 10 is *also* degenerate on the primary endpoint (8 ties, floor
+0.5000), so **seven** of the eight registered tests could never reject, not
+six. `attainable_floor()` in `verify_targeting_decomposition.py` implements
+the exclusion test on the observed tie structure, and the script now labels
+any p sitting at its own floor. The remaining gap is that the rule is
+applied in code but still not written into B5 as a *design-time* criterion.
 
 ---
 
@@ -105,7 +111,7 @@ that score. It is the only framing where rationing has economic force —
 cost to ration". But it is **inert at the measured score quality**: with real
 BVD driving the schedule, attackers receive **19.5%** of the budget —
 marginally *below* their 20% population share, i.e. no targeting at all. The measured requirement is already in hand
-(0.1954 / 0.3512 / 0.4571 / 0.5878 at recall 0.155 / 0.3 / 0.5 / 0.9), so this
+(0.1954 / 0.3445 / 0.4571 / 0.5878 at recall 0.155 / 0.3 / 0.5 / 0.9), so this
 is a design decision, not an experiment.
 
 ---

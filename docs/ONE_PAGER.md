@@ -6,14 +6,24 @@ the conditions under which it reverses". That no longer matches the
 evidence, on two counts. The negative result — backoff losing on the real
 BVD detector — does **not clear the pre-registered bar** (hazard 0.6358×;
 exact p = 0.0156 unadjusted at 10 seeds, 0.0625 after the amended Holm correction (B5a)). The only **significant** detection result in the
-campaign is the *positive* one at a synthetic detector of recall 0.5
-(hazard 1.93×, p = 0.0085). Calling the work "a negative result" would
-overstate the one that is weakest and bury the one that is strongest.
+campaign at the *attacker* level is the *positive* one at a synthetic
+detector of recall 0.5 (hazard 1.93×, p = 0.0085). Calling the work "a
+negative result" would overstate the one that is weakest and bury the one
+that is strongest.
 
-The caveat that keeps the claim honest: the significant result uses a
-**synthetic detector that reads ground truth**, so it is a controlled
-experiment, not a deployable system. What is measured on the real detector
-is directionally negative and underpowered.
+The caveat that keeps the claim honest: every significant *positive* result
+uses a **synthetic detector that reads ground truth**, so it is a controlled
+experiment, not a deployable system.
+
+**Updated 2026-12-22, at n = 10 on two arms.** On the **real** detector the
+primary endpoint is no longer underpowered — it is significant and it goes
+**against** backoff (21 vs 10 of 100 never caught, exact p = 0.0156). At the
+**seed** level, the only independent unit, there is now exactly one
+significant win for backoff, at recall 0.3, and it sits on an endpoint
+(caught within 4 appearances) that the preregistration explicitly declined
+as primary because it rewards front-loading. So the sharpest honest summary
+is: **the one registered result goes against the method; the wins are on
+endpoints or detectors chosen in backoff's favour.**
 
 **Terms.** *Appearance-round*: a round in which a client is sampled. *d*:
 probability a faulty client is caught, given it is checked this round.
@@ -244,15 +254,17 @@ n = 10, two of three tests clear 0.05 and one does not: exact sign-flip on
 never-caught **p = 0.0156**, Fisher on never-caught **p = 0.0494**, log-rank
 **p = 0.085** (descriptive only — the curves cross). **The registered bar is
 still unmet**: the registered Holm family is under-specified — the adjusted p runs 0.0156 (m = 1) to 0.1250 (m = 8) and the registered text does not settle it (`PREREGISTRATION.md` B5a) —
-and the two-adjacent-qualities clause needs recall 0.3 at n = 10. See
-`docs/PREREGISTRATION.md` Part B and `docs/TODO.md` item 1.
+and the two-adjacent-qualities clause turned out to be **untestable** on the
+primary endpoint at recall 0.3 — that arm is now at n = 10 and 8 of its 10
+seeds are exact ties, giving an attainable floor of 0.5000. See
+`docs/PREREGISTRATION.md` Part B and `DETECTOR_LIMITS.md` §2a.
 
 **Adding seeds attenuated the effect rather than confirming it**, which is
-worth stating plainly: hazard ratio 0.71× (3 seeds) → 0.52× (4) → **0.65×**
-(7), and log-rank p 0.380 → 0.100 → 0.194. The 4-seed point was the outlier
-and the 7-seed estimate is the better one. A power calculation at the
-*attenuated* effect size needs **15 seeds per arm** (~34 h), not the 7 I
-projected from the 4-seed figure.
+worth stating plainly: hazard ratio 0.71× (3 seeds) → 0.52× (4) → 0.65× (7)
+→ **0.6358×** (10), and log-rank p 0.380 → 0.100 → 0.194 → **0.085**. The
+4-seed point was the outlier; the estimate has been stable from 7 seeds on.
+A power calculation at the *attenuated* effect size needs **15 seeds per
+arm** (~34 h), not the 7 projected from the 4-seed figure.
 
 **4b-bis. RESOLVED — the theory does explain the measurement, once the
 streak-reset term is added and the two reset rates are kept apart.** Result
@@ -457,7 +469,7 @@ The three-point targeting curve is now measured end to end:
 | detector | backoff targeting | hazard ratio |
 |---|---|---|
 | BVD, `d` = 0.155 | **19.5%** | 0.6358× (loses) |
-| synthetic, `d` = 0.3 | 35.1% | 0.98× (tie, p = 0.390) |
+| synthetic, `d` = 0.3 (n = 10) | 34.5% | **1.7103× (wins, p = 0.001)** |
 | synthetic, `d` = 0.5 | **45.7%** | **1.93× (wins, p = 0.008)** |
 | synthetic, `d` = 0.9 | 58.8% | 0.89× (tie, ceiling) |
 
@@ -466,18 +478,35 @@ off pays.** Too weak and the schedule has nothing to steer by; too strong
 and there is nothing left to win. Both ends were measured before the
 middle, which is why the result looked like a flat negative for so long.
 
-Recall 0.3 is now a **complete pair at 3 seeds** (superseding this
-paragraph's previous "incomplete, no uniform arm" text). Cost 0.1987 vs
-0.2114 matched to 6.4%, never caught 2 vs 0 of 30, hazard 0.98×, median
-delay 3 vs 9 appearances, log-rank z = +0.861, **p = 0.390**. Targeting
-**35.1%** against a predicted 34.7%.
+Recall 0.3 is now a **complete pair at 10 seeds** (landed 2026-12-22,
+superseding this paragraph's 3-seed figures). Cost 0.1984 vs 0.2087 matched
+to 5.2%, never caught **2 vs 0 of 100**, hazard **1.7103×**, median delay
+**3 vs 9 appearances**, log-rank z = **+3.453**, p = 0.001 — attacker-level
+and therefore descriptive only. Targeting **34.5%**.
 
-It is **underpowered, not null**: at 3 seeds the smallest attainable
-two-sided permutation p is 0.250, so it cannot reach significance whatever
-the effect. It is also the only detector quality that can ever satisfy the
-registered two-adjacent-qualities clause — recall 0.5 and 0.9 have
-never-caught differences of identically [0, 0, 0]. Extending it to n = 10 is
-`docs/TODO.md` item 1.
+**What the 10 seeds settled, and it is not what was expected.** This arm was
+queued to test the registered *two-adjacent-qualities* clause
+(`PREREGISTRATION` B8) on the **primary** endpoint, never-caught fraction.
+It cannot: at recall 0.3 almost every attacker is caught in both arms
+(98/100 and 100/100), so **8 of the 10 seeds are exactly tied**, leaving two
+informative seeds and an attainable floor of **p = 0.5000** — which is
+precisely the observed value. The clause is **untestable** here, not failed.
+
+> **Correction (2026-12-22).** Two statements in earlier versions of this
+> paragraph are withdrawn. (1) "It is underpowered, not null" — the 3-seed
+> power argument was right in form but the n = 10 data shows the limit is
+> not seed count, it is that **the endpoint is nearly degenerate at this
+> recall**; more seeds will not fix a tie. (2) "It is the only detector
+> quality that can ever satisfy the clause" — an absolute claim that the
+> data now contradicts, since this quality cannot satisfy it either.
+
+**What they did show.** On the **secondary** endpoint (RMTTD at τ = 100) the
+sign **reverses**: +9.10 appearances at real BVD against **−6.27** here, and
+the reversal is carried by **timing (−8.27)**, not coverage (+2.00). And on
+a **non-primary** endpoint, attackers caught within 4 appearances, recall 0.3
+is seed-level significant (exact p = 0.0059) — reported with the caveat that
+this endpoint rewards front-loading and so favours backoff by construction.
+`DETECTOR_LIMITS.md` §2a has the full decomposition.
 
 **Limits.** Results 2 and 3 are analytical. Result 4 tests them: the
 backoff rule's own cost does decay, at 1.7–3.0× the law, but is swamped by a

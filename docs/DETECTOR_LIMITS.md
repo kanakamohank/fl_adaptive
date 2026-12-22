@@ -1,6 +1,6 @@
 # Does trust-adaptive verification beat a fixed rate?
 
-### Measured: the direction turns with detector quality, but nothing survives a seed-level test — and the attack it was all measured against does no measurable damage.
+### Measured: the direction turns with detector quality; the one seed-level result that survives is on a non-primary endpoint biased towards backoff; the registered primary endpoint cannot be settled at recall 0.3; and the attack it was all measured against does no measurable damage.
 
 > ## Three claims on this page are retracted
 >
@@ -25,7 +25,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all twelve corrections. This version contains only claims a
+and §9 records all seventeen corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -44,12 +44,32 @@ an attacker never caught at all.
 We built a scheduler that checks trusted clients less often (`backoff`) and
 asked whether it catches attackers faster than checking everyone at a fixed
 rate, for the same budget. **The direction turns as the detector improves**
-— against our real detector backoff is behind, at synthetic recall 0.3 it is
-ahead, at 0.5 further ahead — **but at the seed level, the only independent
-unit, none of it is statistically significant.** And **the attack it was all
-measured against does no measurable damage to the model.** So the honest
-state of the work is: a consistent direction, no significant result, and a
-missing security premise underneath both.
+— against our real detector backoff is behind, at synthetic recall 0.3 and
+0.5 it is ahead.
+
+At the seed level, the only independent unit, the picture is split and the
+split is the finding:
+
+- On the **registered primary endpoint** (never-caught fraction), backoff is
+  **worse** against the real detector — 21 vs 10 of 100 never caught, exact
+  p = 0.0156. That is the campaign's one clean registered result, and it
+  goes against the method.
+- At **recall 0.3 the primary endpoint cannot be settled at all**: 98 of 100
+  and 100 of 100 attackers are caught, so 8 of 10 seeds are exactly tied and
+  the smallest p the test could return is **0.5000**. The observed p *is*
+  0.5000. This is uninformative by construction, **not** evidence of no
+  effect.
+- On a **non-primary** endpoint (caught within 4 appearances) recall 0.3 is
+  significant, p = 0.0059 — but that endpoint rewards front-loading, which
+  is what backoff does, so it is biased towards backoff and decides nothing.
+- On the **secondary** endpoint (RMTTD, §2a) the sign **reverses** between
+  detector qualities, and at recall 0.3 it is driven by speed, not coverage.
+
+And **the attack it was all measured against does no measurable damage to
+the model.** So the honest state of the work is: a consistent direction, one
+registered result that goes the wrong way, a second quality on which the
+registered endpoint is untestable, and a missing security premise underneath
+all of it.
 
 ---
 
@@ -61,40 +81,118 @@ paired on seeds, log-rank censoring-aware.
 | detector | cost (backoff vs fixed) | matched | never caught | log-rank z | p | direction |
 |---|---|---|---|---|---|---|
 | **real BVD (~0.15)** | 0.2135 vs 0.2194 | 2.8% | **21 vs 10 of 100** | **−1.721** | **0.085** | backoff behind |
-| **synthetic 0.3** | 0.1987 vs 0.2114 | 6.4% | 2 vs 0 of 30 | **+0.861** | 0.390 | **backoff ahead** |
+| **synthetic 0.3** (n = 10) | 0.1984 vs 0.2087 | 5.2% | 2 vs 0 of 100 | **+3.453** | **0.001** | **backoff ahead** |
 | **synthetic 0.5** | 0.2317 vs 0.2392 | 3.2% | 0 vs 0 of 30 | **+2.632** | **0.008** | **backoff ahead** |
 | synthetic 0.9 | 0.3155 vs 0.3205 | 1.6% | 0 vs 0 of 30 | −0.745 | 0.456 | saturated |
 
 **Read the sign, not the p-value.** In `logrank(survival(backoff),
 survival(uniform))` the statistic is `z = (O − E)/√V` over the backoff arm,
-so **positive z means backoff detected faster**. At recall 0.3, O = 28
-against E = 25.01; at recall 0.5, O = 30 against E = 22.25. Both are the
-same direction.
+so **positive z means backoff detected faster**.
 
-So the test statistic itself moves monotonically with detector quality:
-**−1.721 → +0.861 → +2.632**, with the sign turning between real BVD and
-recall 0.3. Recall 0.9 falls back only because the problem saturates —
-every attacker is caught in about one appearance in both arms, leaving
-nothing to differentiate.
+**The sign turns between real BVD and recall 0.3, and that is the only part
+of this column that is interpretable.** The magnitudes are **not** comparable
+across rows: `z` grows with the number of attackers, and these rows do not
+have the same number — real BVD and recall 0.3 are at n = 10 seeds (100
+attackers), recall 0.5 and 0.9 are still at n = 3 (30). Recall 0.3's
+**+3.453** therefore does **not** mean it beats recall 0.5's **+2.632**; it
+mostly means it has 3.3× the attackers.
 
-**But none of it survives a seed-level test.** The 30 "attackers" in a row
-are 10 clients × 3 seeds — pseudo-replication. At the seed level, the only
-unit that was actually randomised (endpoint: attackers caught within 4
-appearances, `s_max_appearances`):
+> **Correction (2026-12-22).** An earlier version of this section read the
+> sequence **−1.721 → +0.861 → +2.632** as the statistic "moving
+> monotonically with detector quality". That was wrong twice over: the
+> +0.861 was the 3-seed value (it is +3.453 at 10 seeds), and a `z` is not
+> a comparable effect size across arms of different n. The monotone claim
+> is **withdrawn**. What survives is the **sign change**, and the targeting
+> trend in §5, which is a rate and is comparable.
 
-| detector | per-seed differences | t | critical (df) | |
+Recall 0.9 falls back only because the problem saturates — every attacker
+is caught in about one appearance in both arms, leaving nothing to
+differentiate.
+
+**These log-rank p-values are attacker-level and therefore
+pseudo-replicated** (100 "attackers" are 10 clients × 10 seeds, one
+randomisation per seed). They are descriptive only. The seed-level tests
+below are the ones that count.
+
+**At the seed level — the only unit actually randomised.** Endpoint:
+attackers caught within 4 appearances (`s_max_appearances`). The test is
+`PREREGISTRATION` B4's **exact paired sign-flip**; the t-test is shown
+only as the assumption-bearing version.
+
+| detector | per-seed differences | t | **exact p** | |
 |---|---|---|---|---|
-| real BVD (n = 10) | [0, 1, −1, 1, 0, 1, 2, −2, 0, 0] | **0.56** | 2.000 | not significant |
-| synthetic 0.3 | [2, 2, 7] | 2.20 | 4.303 (2) | not significant |
-| synthetic 0.5 | [2, 0, 5] | 1.61 | 4.303 (2) | not significant |
-| synthetic 0.9 | [−1, 0, 0] | −1.00 | 4.303 (2) | not significant |
+| real BVD (n = 10) | [0, 1, −1, 1, 0, 1, 2, −2, 0, 0] | 0.56 | **0.7812** | not significant |
+| **synthetic 0.3 (n = 10)** | [2, 2, 7, −1, 1, 3, 4, 2, 2, 2] | 3.67 | **0.0059** | **significant** |
+| synthetic 0.5 (n = 3) | [2, 0, 5] | 1.61 | 0.5000 | not significant |
+| synthetic 0.9 (n = 3) | [−1, 0, 0] | −1.00 | 1.0000 | not significant |
 
-**Nine of the twelve non-tied per-seed differences are positive (7 of the
-19 are ties), and nothing is significant on this endpoint.** (Recall 0.9 is included for completeness and is
-the one arm that leans negative — it is saturated, so there is no early-catch
-margin left to win.) The direction is consistent; the evidence is not sufficient.
-The recall-0.5 row's p = 0.008 is an attacker-level figure and is therefore
-anti-conservative — it must not be quoted without this caveat.
+> **Correction (2026-12-22).** This section previously asserted that
+> **nothing** in the campaign is significant at the seed level. The
+> recall-0.3 seeds 4–10 falsify that: the arm is significant here on the
+> exact test, p = 0.0059. The sentence was a hardcoded line in
+> `verify_targeting_decomposition.py` that the script's own output had
+> already contradicted; it is now computed rather than asserted.
+
+**This is significant, and it is still not a registered positive result.**
+`PREREGISTRATION` B2 chose never-caught as the primary endpoint *precisely
+because* "caught within k appearances" rewards a schedule for front-loading
+its own checks — and front-loading is exactly what backoff does (§3 of the
+script: backoff checks every client more often at appearances 2–4, honest
+ones included). So this endpoint is biased **towards** backoff by
+construction. It is reported because it is real, not because it decides
+anything.
+
+The recall-0.5 row's p = 0.008 quoted elsewhere is an attacker-level figure
+and is anti-conservative — it must not be quoted without this caveat.
+
+---
+
+## 2a. The secondary endpoint, and why the sign reverses
+
+`PREREGISTRATION` B3's secondary endpoint is **restricted mean time to
+detection at τ = 100 appearances** — average appearances until an attacker
+is caught, with never-caught attackers entering at 100. **Positive means
+backoff took longer, i.e. backoff is worse.** B3 requires it to be reported
+with its two components, because one of them is just the primary endpoint in
+different units:
+
+- **cure** = 100 × (difference in never-caught rate). This is B2 restated.
+- **timing** = the remainder. This is the only part about *speed*.
+
+| detector | total | = cure | + timing | exact p |
+|---|---|---|---|---|
+| real BVD (n = 10) | **+9.10** | +11.00 | −1.90 | 0.0312 |
+| synthetic 0.3 (n = 10) | **−6.27** | +2.00 | **−8.27** | 0.0469 |
+| synthetic 0.5 (n = 3) | −2.60 | 0.00 | −2.60 | 0.2500 (= floor) |
+| synthetic 0.9 (n = 3) | +0.23 | 0.00 | +0.23 | 0.7500 |
+
+**The mechanism, in one sentence: backoff trades tail coverage for speed.**
+Against the real detector the tail dominates — the +9.10 is almost entirely
+cure (+11.00), meaning backoff loses because more attackers are never caught
+at all, and it is *slightly* faster on the ones it does catch. At recall 0.3
+the tail nearly vanishes (2 vs 0 never caught), so what is left is speed, and
+backoff wins it decisively: timing **−8.27** appearances.
+
+**What this does and does not establish.** *Measured:* the sign of the total
+reverses between the two qualities, and the reversal is carried by the
+timing component. *Not established:* that the trade is worth taking. Whether
+you prefer "catches faster" or "catches more" is a property of the detector
+and the deployment, not of the schedule — and at recall 0.3 the two
+qualities disagree about which endpoint is even measurable. *Not ruled out:*
+that the recall-0.3 timing win is partly the same front-loading artefact
+that inflates the "caught within 4" endpoint.
+
+Neither p-value here is Holm-adjusted; per `PREREGISTRATION` B5a no adjusted
+p is claimable while the family is under-specified, and at m = 4 the 0.0469
+would not clear α.
+
+**Reproduce:** `python3 experiments/verify_targeting_decomposition.py`,
+section 6. Before 2026-12-22 this endpoint had **no committed
+implementation** and its figures came from an ad-hoc calculation; the
+numbers above are the first that a script in the repo reproduces, and 20
+anchors in that script now hold them.
+
+---
 
 **The crucial caveat, and it is not small.** The synthetic detector flags
 clients by a coin weighted on **ground truth**
@@ -129,7 +227,7 @@ why the scheduler has little to steer by.
 
 **Withdrawn: the attacker-budget-share trend.** This page previously offered
 the monotone rise in attacker share of the verification budget (**0.1954** →
-0.3512 → 0.4571 → 0.5878 across the four detectors) as the mechanism's
+0.3445 → 0.4571 → 0.5878 across the four detectors) as the mechanism's
 dose-response. It is mostly an artefact.
 `verify_targeting_decomposition.py` splits each figure at the moment the
 attacker is first flagged:
@@ -137,13 +235,13 @@ attacker is first flagged:
 | detector | at-risk share | post-flag share | total |
 |---|---|---|---|
 | real BVD | **0.0564** | 0.1390 | **0.1954** |
-| synthetic 0.3 | **0.0349** | 0.3163 | 0.3512 |
+| synthetic 0.3 (n = 10) | **0.0291** | 0.3154 | 0.3445 |
 | synthetic 0.5 | **0.0147** | 0.4425 | 0.4571 |
 | synthetic 0.9 | **0.0082** | 0.5795 | 0.5878 |
 
 The **at-risk** share — the only budget that can cause a detection — *falls*
 as the detector improves. The rise is backoff re-verifying attackers it has
-**already caught**, whose trust has collapsed: **90.1%** of the recall-0.3
+**already caught**, whose trust has collapsed: **91.5%** of the recall-0.3
 figure is post-flag. A better detector catches sooner, leaving less at-risk
 time and more post-flag time, so the trend is a downstream consequence of
 the thing being measured. It cannot speak to detection.
@@ -301,9 +399,9 @@ In order. Each is cheap relative to what it decides.
 4. **Recompute the headline on the 40%-noise cells** so §2 and §5 describe
    one system.
 5. **Seeds 4–10 on the recall pairs**, sized at the **seed** level, not the
-   attacker level: ~6–7 seeds for the recall-0.3 effect and ~12 for the
-   recall-0.5 effect. Every comparison in §2 is currently underpowered at
-   n = 3.
+   attacker level. **Done for recall 0.3** (n = 10, landed 2026-12-22); the
+   recall-0.5 and 0.9 pairs are still at n = 3 and their exact tests cannot
+   return below 0.250 whatever the effect. Recall 0.5 needs ~12 seeds.
 
 **Deliberately not next: the spectral/correlation detector.** It was the
 previous version's recommendation. It is withdrawn — see §9, item 3.
@@ -402,26 +500,66 @@ Every item was verified against our own code or data before being accepted.
 
 ### Corrected again after the recall-0.3 arm landed
 
-9. **"Recall 0.3 did not reverse the sign."** Wrong. `z = +0.861` carries
-   the **same** sign as recall 0.5's `z = +2.632`, and in this file positive
-   means **backoff better** (O = 28 vs E = 25.01). Recall 0.3 points the
-   same way as recall 0.5; it is **underpowered**, not null — power ≈ 0.128
-   at the observed effect. The error was reading the hazard ratio (0.98×, a
-   *rate* statistic that is near-neutral) instead of the direction of the
-   *timing* statistic. The two measure different things: backoff's catch
-   rate was equal, its median delay was **3 vs 9 appearances**.
+9. **"Recall 0.3 did not reverse the sign."** Wrong. `z` carries the
+   **same** sign as recall 0.5's, and in this file positive means **backoff
+   better**. The error was reading the hazard ratio (a *rate* statistic that
+   was near-neutral at n = 3) instead of the direction of the *timing*
+   statistic. The two measure different things: backoff's catch rate was
+   equal, its median delay was **3 vs 9 appearances**. *(At n = 10 the
+   figures are z = +3.453 and hazard 1.7103×; the 3-seed values quoted in
+   the original entry were 0.98× and +0.861.)*
 10. **"The monotone targeting trend is the strongest surviving result."**
     Withdrawn within one message of being made. The trend is ~90%
     re-verification of attackers already caught; the at-risk component falls
     (§3). A clean monotone trend in noisy data was taken at face value
     instead of being decomposed.
 11. **Every attacker-level p-value is anti-conservative.** 30 attackers are
-    10 clients × 3 seeds. At the seed level nothing is significant, including
-    recall-0.5's p = 0.008 (§2). The independent unit was never named.
+    10 clients × 3 seeds; 100 are 10 × 10. Recall-0.5's p = 0.008 is one of
+    these (§2). The independent unit was never named. *(The original entry
+    added "at the seed level nothing is significant". That is now false —
+    see correction 13.)*
 12. **"These are R100 cells."** They are **40-round** cells; the directory
     name says R100 and the config says `num_rounds: 40`. The damage figure
     covers 8% of the campaign horizon, not 20%. A setting was read off a
     path instead of from the config.
+
+### Corrected again when recall 0.3 reached n = 10 (2026-12-22)
+
+13. **"Nothing in the campaign is significant at the seed level."** False
+    from the moment seeds 4–10 landed: recall 0.3 is significant on the
+    caught-within-4 endpoint, exact p = 0.0059 (§2). The claim survived
+    because it was a **hardcoded `print` line** in
+    `verify_targeting_decomposition.py` sitting directly beneath a loop
+    whose own output contradicted it. It is now computed from the results.
+    *Lesson: a conclusion printed as a string literal is not a result; if a
+    script states a verdict, the script must derive it.*
+14. **"The log-rank statistic moves monotonically with detector quality."**
+    Withdrawn. `z` scales with the number of attackers, and the arms do not
+    share one: recall 0.3 is n = 10 (100 attackers) while recall 0.5 and 0.9
+    are n = 3 (30). Recall 0.3's +3.453 exceeding recall 0.5's +2.632 is
+    mostly sample size. Only the **sign change** is interpretable.
+    *Lesson: never order a test statistic across groups of different n —
+    compare an effect size.*
+15. **"B8's two-adjacent-qualities clause fails."** Too strong, and wrong in
+    kind. At recall 0.3, 8 of 10 seeds are exactly tied on the primary
+    endpoint (98/100 vs 100/100 caught), leaving 2 informative seeds and an
+    attainable floor of **0.5000** — the observed value. The clause is
+    **untestable** on that endpoint, not failed. *Lesson: before reading a
+    null, compute the smallest p the test could have returned;
+    `attainable_floor()` now does this and the script labels it.*
+16. **B3's secondary endpoint had no committed implementation.** RMTTD at
+    τ = 100 was a *registered* endpoint whose figures came from an ad-hoc
+    calculation outside the repo. It is now in
+    `verify_targeting_decomposition.py` §6 with 12 anchors and 14 unit
+    tests; the implementation reproduces the previously quoted +9.10 /
+    +11.00 / −1.90 exactly. *Lesson: a registered endpoint without
+    committed code is an unverified claim, however often it is quoted.*
+17. **A latent seed-0 defect.** Two functions keyed runs by
+    `cfg.get("seed") or cfg.get("random_seed")`; 0 is falsy, so seed 0 would
+    be silently re-keyed and every seed-0 run collapsed onto one key. No
+    committed result is affected — the campaign's seeds are 1–10 — but the
+    idiom was wrong and is replaced by an explicit `_seed_of()`.
+    *Lesson: `or` is not a null check when 0 is a legal value.*
 
 **The practice lessons, now standing.**
 - A number quoted in conversation but not backed by a committed script is
@@ -432,6 +570,11 @@ Every item was verified against our own code or data before being accepted.
 - **Decompose any clean monotone trend before believing it** (item 10).
 - **Check the direction of a test statistic, not a neighbouring one**
   (item 9).
+- **A verdict printed as a string literal is not a result** (item 13).
+- **Never rank a test statistic across groups of different n** (item 14).
+- **Compute the attainable floor before reading a null** (item 15).
+- **A registered endpoint without committed code is an unverified claim**
+  (item 16).
 
 These are now the gate in `docs/SESSION_RULES.md`, to be run *before*
 analysis rather than after a reviewer finds the gap.
@@ -440,13 +583,23 @@ analysis rather than after a reviewer finds the gap.
 
 ## 10. What the thesis can honestly claim today
 
-- A **consistent direction across four detector qualities**, cost-matched
-  and seed-paired: the log-rank statistic moves **−1.721 → +0.861 →
-  +2.632** as recall rises from ~0.15 to 0.5, with the sign turning between
-  real BVD and recall 0.3, and recall 0.9 saturating. This is a **direction,
-  not a result** — nothing is significant at the seed level — and the
-  synthetic rows read ground truth, so they measure the scheduler, not a
-  defence.
+- A **direction that turns with detector quality**, cost-matched and
+  seed-paired: the log-rank statistic changes **sign** between real BVD and
+  recall 0.3 and stays positive at 0.5, with recall 0.9 saturating. Only the
+  sign is interpretable — the magnitudes are not comparable across arms of
+  different n (§2, correction 14). The synthetic rows read ground truth, so
+  they measure the scheduler, not a defence.
+- One **registered, seed-level, significant result** — and it goes
+  **against** the method: against the real detector backoff leaves **21 vs
+  10 of 100** attackers never caught, exact p = 0.0156 on the pre-registered
+  primary endpoint.
+- A **mechanism for the reversal**, measured and decomposed (§2a): backoff
+  **trades tail coverage for speed**. The RMTTD difference is +9.10
+  appearances at real BVD, almost all of it the never-caught component
+  (+11.00), and −6.27 at recall 0.3, almost all of it timing (−8.27).
+- A **significant result on a non-primary endpoint** at recall 0.3 (caught
+  within 4 appearances, exact p = 0.0059), reported with the caveat that the
+  endpoint rewards front-loading and so favours backoff by construction.
 - A **measured dose-response curve** (AUC 0.5555 → 0.8486 → 0.9881) showing
   that detectability of a variance-envelope attack is a signal-to-noise
   question, not a structural blind spot.
@@ -456,8 +609,10 @@ analysis rather than after a reviewer finds the gap.
   itself a methodological contribution.
 
 What it **cannot** claim: any impossibility or information-theoretic
-ceiling; any *statistically significant* detection result, at any detector
-quality, until the seed count rises (§7 item 5); any security consequence,
+ceiling; **a registered positive result for backoff** — the one significant
+seed-level win is on a non-primary endpoint chosen against precisely because
+it favours front-loading, and at recall 0.3 the primary endpoint is
+untestable (floor 0.5000); any security consequence,
 until the damage result is established at more than 3 seeds; any targeting claim from the
 budget-share metric; or that the detector works against an adaptive
 adversary.

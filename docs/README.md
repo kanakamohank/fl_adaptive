@@ -1,6 +1,6 @@
 # Start here
 
-**As of 2026-12-21.** Twelve documents, ~3,600 lines. This page says what is
+**As of 2026-12-22.** Twelve documents, ~3,600 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
@@ -26,8 +26,23 @@ ten seeds): exact sign-flip **p = 0.0156**, Fisher **p = 0.0494**, log-rank
 **Why it still does not count as a positive result.** Our own pre-registered
 criteria, fixed before the seeds existed, require (a) Holm correction across
 the registered family, which takes 0.0156 to **0.0625** (amended family of 4; see `PREREGISTRATION.md` B5a), and (b) the same
-direction on **two adjacent detector qualities**, which needs recall 0.3 at
-n = 10 and it is at n = 3. Both unmet. `PREREGISTRATION.md` Part B.
+direction on **two adjacent detector qualities**.
+
+Clause (b) was tested at recall 0.3 and came back **untestable rather than
+unmet** (10 seeds, landed 2026-12-22): at that recall 98 of 100 and 100 of
+100 attackers are caught, so 8 of 10 seeds tie exactly on the primary
+endpoint and the smallest p the registered test can return is **0.5000** —
+which is what it returns. More seeds cannot fix a tie. `PREREGISTRATION.md`
+Part B and `DETECTOR_LIMITS.md` §2a.
+
+**One thing did change at 10 seeds.** At the seed level there is now a
+significant win for backoff at recall 0.3 — but on the *secondary*
+endpoint's speed component (RMTTD timing **−8.27** appearances) and on a
+**non-primary** endpoint (caught within 4 appearances, exact p = 0.0059)
+that the preregistration declined as primary precisely because it rewards
+front-loading. The mechanism, measured: **backoff trades tail coverage for
+speed.** That is a finding about the detector, not a positive result for the
+schedule.
 
 **Why backoff loses.** The detector carries almost no information: AUC
 **0.5151** pooled, **0.5220** even at full verification where nothing is

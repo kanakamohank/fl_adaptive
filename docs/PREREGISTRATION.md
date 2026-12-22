@@ -109,6 +109,18 @@ is largely a restatement of B2 with the sign supplied by it, and the sign is
 therefore reported **alongside** its two components, never as independent
 corroboration of B2.
 
+> **Status note (2026-12-22).** Until this date **no committed script
+> computed this endpoint** — the figures above, and every RMTTD number
+> quoted in conversation, came from an ad-hoc calculation outside the repo.
+> That is a registered endpoint resting on an unverified claim, which the
+> project's own rules forbid. It is now implemented in
+> `verify_targeting_decomposition.py` (`rmttd_by_seed`,
+> `rmttd_components`), anchored, and covered by 14 unit tests. **At n = 10
+> the real-BVD figures are +9.10 = cure +11.00 + timing −1.90** (exact
+> p = 0.0312); the +7.9 / +11.4 / −3.5 above was a smaller-n measurement and
+> is superseded. The structure it predicted — cure dominates, timing
+> opposes — is confirmed.
+
 ### B4. Test: **exact paired sign-flip permutation**, two-sided, α = 0.05.
 
 Not the t-test. The seed differences contain exact ties and n is small;
@@ -172,9 +184,12 @@ conclusion. What is determinate:
 - **The unadjusted exact p is 0.0156**, on the registered primary endpoint,
   with the registered test, in the registered direction, with 7 of 10 seeds
   moving against a registered requirement of ≥ 6.
-- **B8's second clause is unmet regardless of m**: the same direction on two
-  adjacent detector qualities. Recall 0.3 is at n = 3, where nothing can
-  reach 0.05.
+- **B8's second clause is not satisfied regardless of m**: the same
+  direction on two adjacent detector qualities. Recall 0.3 is now at n = 10
+  and the clause is **untestable** there — see B8a. *(This bullet read
+  "unmet … recall 0.3 is at n = 3, where nothing can reach 0.05" until
+  2026-12-22. The arm has since landed and the reason changed: it is not
+  seed count.)*
 
 **The conclusion "not a registered positive result" therefore rests on
 clause (b) alone, not on the correction.** The first version of this section
@@ -212,11 +227,64 @@ A **primary-endpoint** difference (B2) at **exact p < 0.05 after Holm
 (B5)**, in the same direction, on at least two adjacent detector qualities.
 Anything less is reported as a direction, not a result.
 
+### B8a. AMENDMENT, dated 2026-12-22 — B8's second clause is untestable at recall 0.3, and B9's precondition does not hold there
+
+**Recorded as an amendment, not a retro-edit.** B8 and B9 stand as written.
+
+**What was assumed.** B9 says a non-significant primary endpoint at n = 10
+is a *real* negative result "where the floor is p = 0.002 and power is
+adequate". The floor of 0.002 is 2/2¹⁰ — the floor when **all ten seeds are
+informative**.
+
+**What was measured** (`verify_targeting_decomposition.py` §5, 10 seeds per
+arm):
+
+| arm | never-caught diffs | informative seeds | attainable floor | observed p |
+|---|---|---|---|---|
+| real BVD | [0.0, 0.2, 0.2, 0.1, 0.3, 0.0, 0.0, 0.1, 0.1, 0.1] | 7 | 0.0156 | **0.0156** |
+| recall 0.3 | [0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] | 2 | **0.5000** | **0.5000** |
+
+At recall 0.3 the detector catches 98 of 100 attackers under backoff and 100
+of 100 under uniform. The primary endpoint is therefore **nearly
+degenerate** at that recall: eight seeds differ by exactly zero, two
+informative seeds remain, and the smallest p the registered exact test can
+return is 0.5000. It returns 0.5000.
+
+**Consequences, stated plainly.**
+
+1. **B8's second clause cannot be satisfied or refuted at recall 0.3.** It is
+   untestable on this endpoint, not unmet. Adding seeds will not help: the
+   ties are structural, not sampling noise.
+2. **B9 does not apply to the recall-0.3 arm.** Its stated precondition —
+   floor 0.002, adequate power — is false there. A non-significant result at
+   a floor of 0.5 is uninformative by construction and must not be reported
+   as a negative result.
+3. **Both observed p-values sit exactly at their own floors.** For real BVD
+   that is the *most extreme outcome available* and is significant; for
+   recall 0.3 the floor is above α, so the same fact is uninformative. The
+   two must not be described in the same words.
+4. **The conclusion "not a registered positive result" still stands**, and
+   now rests on clause (b) being *unsatisfiable* at the only adjacent
+   quality available, rather than on the Holm correction (which at m ≤ 3
+   does not carry it) or on seed count.
+
+**What the campaign should have registered, for any future plan.** An
+endpoint's *attainable floor given the observed ties* must be computed and
+reported beside every non-significant result. `attainable_floor()` in
+`verify_targeting_decomposition.py` now does this and the script labels any
+p sitting at its floor. A plan that fixes a primary endpoint without
+checking that the endpoint has variance at every arm it will be tested on
+can produce an untestable clause, which is what happened here.
+
 ### B9. What would count as a negative result.
 
 Primary endpoint not significant at n = 10, where the floor is p = 0.002 and
 power is adequate for the effect sizes observed at n = 3–7. That is a real
 negative result — unlike n = 3, where nothing can be concluded.
+
+> **See B8a (2026-12-22):** this holds only where the seeds are
+> informative. At recall 0.3 eight of ten tie and the floor is 0.5000, so
+> B9's precondition fails and its conclusion must not be drawn there.
 
 ---
 
