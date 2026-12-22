@@ -276,12 +276,26 @@ Being straight about the limits is part of the result.
    0.0156 (family of 1) to 0.1250 (family of 8) and the registered text does
    not settle which. `PREREGISTRATION.md` B5a sets out the arithmetic rather
    than picking the flattering end.
-5. **The attack barely hurts.** ALIE costs **−0.0171** accuracy over 500
-   rounds (95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a no-attack
-   control differing in exactly one setting — but the exact test returns
-   **0.250**, the floor at 3 seeds, so the magnitude is not established.
-   A defence result needs an attack with a cost; this one is marginal.
-   `verify_attack_damage.py`.
+5. **The attack barely hurts, and that caps what any of this can show.**
+   Against a no-attack control differing in exactly one setting, ALIE costs
+   **−0.0171** accuracy *at the final round* (95% CI [−0.0268, −0.0074]) and
+   **−0.0192** as the mean of the last 20 rounds — say which window you mean,
+   because they differ. Either way the exact test returns **0.250**, the
+   floor at 3 seeds, so the magnitude is not established.
+   `verify_attack_damage.py`, `verify_damage_before_detection.py` block 5.
+
+   This is not a side note. §7's mechanism says backoff leaves attackers
+   unflagged for longer, and that is **measured**: against the real detector
+   backoff carries **+444.4 attacker-rounds** more unflagged exposure per
+   seed (exact p = 0.0391). But the accuracy cost of that exposure is
+   **+0.0001 in the wrong direction** (p = 0.8379) — because the whole attack
+   is only worth 1.2 accuracy points, so a 27% slice of the exposure predicts
+   ~0.003 even under a linear damage model, which is under the seed noise.
+   **Exposure and damage are decoupled at this attack strength.** So "backoff
+   is more dangerous" is not established, and cannot be established with this
+   attack however many seeds are added. It needs an attack with a cost
+   (`sign_flip` loses −0.0656 with an interval excluding zero).
+   `DETECTOR_LIMITS.md` §2b.
 6. **Measured versus inferred.** The decomposition in §6 is *measured*. The
    mechanism in §7 is *consistent with* it, and the front-loading effect is
    separately measured (`verify_targeting_decomposition.py` §3) — but it is
@@ -297,11 +311,13 @@ Being straight about the limits is part of the result.
 ## 10. How to check any of this yourself
 
 ```bash
-python3 experiments/verify_claims.py                     # 26 anchored claims
-python3 experiments/verify_targeting_decomposition.py    # §§5-6, 20 anchors
-python3 experiments/analyse_long500.py                   # the raw comparison
-python3 -I experiments/verify_auc.py                     # detector AUC
-python3 -I experiments/verify_attack_damage.py           # attack damage
+python3 experiments/verify_claims.py                      # 26 anchored claims
+python3 experiments/verify_targeting_decomposition.py     # §§5-6, 20 anchors
+python3 experiments/analyse_long500.py                    # the raw comparison
+python3 -I experiments/verify_auc.py                      # detector dose curve
+python3 -I experiments/verify_detector_cohort.py          # pooled AUC
+python3 -I experiments/verify_attack_damage.py            # attack damage
+python3 -I experiments/verify_damage_before_detection.py  # exposure vs damage
 ```
 
 Each exits non-zero if any anchored number has moved. If a figure on this

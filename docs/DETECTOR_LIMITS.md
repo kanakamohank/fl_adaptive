@@ -13,7 +13,8 @@
 >
 > **§5 is superseded in the thesis's favour.** A 500-round no-attack control
 > now exists, differing from the attacked arm in exactly one setting. ALIE's
-> damage there is **−0.0171** (95% CI [−0.0268, −0.0074], all 3 seeds
+> damage there is **−0.0171** at the final round (95% CI [−0.0268,
+> −0.0074], all 3 seeds
 > negative) — about 1.7 accuracy points, against "no measurable damage" at
 > 40 rounds. The exact test still returns 0.250, the n = 3 floor, so the
 > direction is consistent but not established. `PREREGISTRATION.md` Part C.
@@ -25,7 +26,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all eighteen corrections. This version contains only claims a
+and §9 records all nineteen corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -194,6 +195,69 @@ anchors in that script now hold them.
 
 ---
 
+---
+
+## 2b. Does the exposure difference cost anything? No — measurably not
+
+§2a shows backoff leaves attackers unflagged for longer against the real
+detector. The obvious next question is what that costs, and it is the
+quantity the whole method trades against. `verify_damage_before_detection.py`
+measures it from runs already on disk.
+
+**Exposure** is attacker-appearances spent attacking while not yet flagged —
+the `exposure_appearances` field that `verify_claims.hazard()` already
+divides by, so block 1 reproduces its flag rate exactly (0.023519 both ways).
+
+| arm | backoff exposure | fixed-rate exposure | paired diff | exact p |
+|---|---|---|---|---|
+| real BVD | 3,359 | 2,433 | **+92.6 /seed** | 0.0312 |
+| recall 0.3 | 840 | 1,466 | **−62.6 /seed** | 0.0469 |
+| recall 0.5 (n = 3) | 84 | 162 | −26.0 /seed | 0.2500 (= floor) |
+| recall 0.9 (n = 3) | 61 | 54 | +2.3 /seed | 0.7500 |
+
+As attacker-**rounds** of unflagged presence, real BVD is **+444.4** per seed
+(p = 0.0391) and recall 0.3 is **−309.0** (p = 0.0508). So the schedule moves
+exposure by a large, significant amount, in the direction §2a predicts.
+
+**And accuracy does not follow.** Paired backoff-minus-uniform accuracy, over
+the window in which that exposure actually accrued:
+
+| arm | exposure window | whole run | last 20 rounds |
+|---|---|---|---|
+| real BVD | +0.0001 (p = 0.84) | −0.0000 (p = 0.96) | −0.0017 (p = 0.11) |
+| recall 0.3 | +0.0014 (p = 0.027) | +0.0009 (p = 0.16) | −0.0001 (p = 0.92) |
+
+**The headline of this section:** +444 attacker-rounds of extra exposure
+produced an accuracy change of +0.0001 in the *wrong direction* for a damage
+story, and nothing anywhere near significance. The recall-0.3 figure that
+does clear 0.05 holds in **one window of three** and is labelled not robust
+in the script for that reason.
+
+**Why, in one line of arithmetic.** The no-attack control says ALIE costs
+**−0.0122** accuracy over the whole run (3 seeds; −0.0171 at the final round
+alone, −0.0192 as the 20-round mean). Backoff's extra 444 attacker-rounds
+are about 27% of its ~1,617 total, so even a perfectly linear damage model
+predicts ≈0.003 — under the seed-to-seed spread. **There is no room in this
+attack for the schedule to matter.**
+
+**What that settles.** It is not that backoff is harmless. It is that *this
+experiment cannot tell*, and no number of extra seeds on ALIE will change
+that, because the ceiling is the attack's own weakness. A defence claim needs
+an attack with a cost — `sign_flip` loses **−0.0656** with an interval
+excluding zero. That is the dependency, and it is now a measured dependency
+rather than a suspicion.
+
+**Two cautions on reading the table.** The "exposure window" is per-arm (the
+round by which 90% of that arm's load accrued) and is **not comparable across
+arms**: an arm that never catches some attackers carries load to the horizon,
+so real BVD's window is rounds 1–426 (85% of the run, because 21 of 100 are
+never caught) while recall 0.5's is 1–50. Compare each arm with itself across
+windows. And the arms are cost-matched to 2.8%, which bounds but does not
+remove the possibility that any accuracy difference reflects verification
+cost rather than attacker exposure.
+
+---
+
 **The crucial caveat, and it is not small.** The synthetic detector flags
 clients by a coin weighted on **ground truth**
 (`tavs_esp_strategy.py:2030`, `synthetic_detect`). The code's own comment says these runs
@@ -292,8 +356,8 @@ section measured whether the attack **hurts**, and its answer changed when
 the 500-round control landed.
 
 **The earlier answer — "it does not, measurably" — was from 40-round cells
-and is superseded.** At 500 rounds ALIE costs **−0.0171** accuracy
-(95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a control differing in
+and is superseded.** At 500 rounds ALIE costs **−0.0171** accuracy at the
+final round (95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a control differing in
 exactly one setting. The exact test still returns **0.250, the floor at
 n = 3**, so the direction is consistent and the magnitude is not
 established. The 40-round figures below are kept for the contrast.
@@ -386,16 +450,30 @@ In order. Each is cheap relative to what it decides.
 
 1. **A no-attack baseline for the 500-round campaign.** **DONE.** 3 cells, 500 rounds, seeds 1–3, differing from
    the real-BVD arm in exactly one setting. ALIE's damage there is
-   **−0.0171** (95% CI [−0.0268, −0.0074], 3 of 3 seeds) — but the exact
+   **−0.0171** at the final round (95% CI [−0.0268, −0.0074], 3 of 3 seeds;
+   −0.0192 as the 20-round mean) — but the exact
    test returns **0.250, the floor at n = 3**, so the direction is
    consistent and the magnitude is not established.
 2. **At least one attack arm that demonstrably hurts** (sign_flip already
    does: −0.0656, CI excludes zero). Re-run the backoff-vs-fixed comparison
    against it. If scheduling matters, it matters against an attack with a
    cost.
-3. **Damage before detection** — accuracy lost per attacker before its first
-   flag. This is the quantity a verification schedule actually trades
-   against, and nothing in the repo measures it.
+3. ~~**Damage before detection**~~ — **DONE 2026-12-22**,
+   `verify_damage_before_detection.py` (16 anchors, 18 unit tests, zero new
+   compute — it is analysis of runs already on disk). **Exposure and damage
+   are decoupled at this attack strength**: against the real detector backoff
+   leaves **+444.4 attacker-rounds** more unflagged exposure (exact
+   p = 0.0391) and ends up **+0.0001** accuracy *better* over that window
+   (p = 0.8379) — the wrong sign for a damage story and indistinguishable
+   from zero. The reason is arithmetic: the entire attack costs **−0.0122**
+   accuracy over the whole run, so a 27% slice of the exposure predicts
+   ~0.003 even under a perfectly linear damage model, which is below the
+   seed-to-seed noise. **"Backoff leaves attackers at large longer" is true
+   and measured; that it costs accuracy is not shown, and cannot be shown
+   with this attack.** See §2b.
+   *Per-attacker* attribution remains impossible here — accuracy is global
+   and all ten attackers start within a few rounds — and needs staggered
+   start times (item 3 of `TODO.md`).
 4. **Recompute the headline on the 40%-noise cells** so §2 and §5 describe
    one system.
 5. **Seeds 4–10 on the recall pairs**, sized at the **seed** level, not the
@@ -567,6 +645,16 @@ Every item was verified against our own code or data before being accepted.
     wrong line was then copied into a new page before being checked.
     *Lesson: a file:line citation is a claim like any other — open it before
     repeating it, and never inherit one from another document.*
+19. **"ALIE costs −0.0171 over 500 rounds" never said over which rounds.**
+    The number is the **final round alone** — a single evaluation point, the
+    noisiest estimator available. The 20-round mean of the same comparison is
+    **−0.0192**, with a wider interval that still excludes zero. The quoted
+    CI [−0.0268, −0.0074] does belong to −0.0171, so nothing was mismatched,
+    but five documents presented a one-point estimate as "the 500-round
+    damage" without naming the window. Both are now printed side by side by
+    `verify_damage_before_detection.py` block 5, each with a reproduce check.
+    *Lesson: a time window is a setting. State it explicitly, every time —
+    "at 500 rounds" is not a window.*
 
 **The practice lessons, now standing.**
 - A number quoted in conversation but not backed by a committed script is

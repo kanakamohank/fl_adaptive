@@ -55,12 +55,24 @@ rationed. So the schedule has nothing to steer by — attackers receive
 **19.5%** of the verification budget against a 20% population base rate,
 i.e. no targeting at all.
 
-**Does the attack matter?** At 500 rounds the direction is consistent:
-**−0.0171** accuracy (95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a
-no-attack control differing in exactly one setting. **But the exact test
-returns 0.250 — the floor at n = 3** — so the magnitude is not established,
-and the CI must not be quoted without that floor beside it. At 40 rounds it was indistinguishable from
-zero, which is why earlier versions of these documents said it did not.
+**Does the attack matter?** The direction is consistent: **−0.0171** accuracy
+**at the final round** (95% CI [−0.0268, −0.0074], 3 of 3 seeds), or
+**−0.0192** as the mean of the last 20 rounds, against a no-attack control
+differing in exactly one setting. **But the exact test returns 0.250 — the
+floor at n = 3** — so the magnitude is not established, and the CI must not be
+quoted without that floor beside it. At 40 rounds it was indistinguishable
+from zero, which is why earlier versions of these documents said it did not.
+
+**And that caps the whole method's case.** Backoff demonstrably leaves
+attackers unflagged for longer — **+444.4 attacker-rounds** per seed against
+the real detector, exact p = 0.0391 — but the accuracy cost of that exposure
+is **+0.0001, in the wrong direction** for a damage story (p = 0.8379).
+**Exposure and damage are decoupled at this attack strength**, because the
+entire attack is worth ~1.2 accuracy points and the schedule's share of that
+is below seed noise. So "backoff is more dangerous" is **not established and
+cannot be** with this attack, at any seed count. It needs an attack with a
+cost (`sign_flip`: −0.0656, interval excludes zero).
+`DETECTOR_LIMITS.md` §2b, `verify_damage_before_detection.py`.
 
 ---
 
