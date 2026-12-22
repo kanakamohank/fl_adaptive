@@ -25,7 +25,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all seventeen corrections. This version contains only claims a
+and §9 records all eighteen corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -196,7 +196,7 @@ anchors in that script now hold them.
 
 **The crucial caveat, and it is not small.** The synthetic detector flags
 clients by a coin weighted on **ground truth**
-(`tavs_esp_strategy.py:2002`). The code's own comment says these runs
+(`tavs_esp_strategy.py:2030`, `synthetic_detect`). The code's own comment says these runs
 measure *the scheduler under a chosen detector strength and are NOT a
 defence result*. The significant row is a controlled experiment, not a
 deployable system.
@@ -560,6 +560,13 @@ Every item was verified against our own code or data before being accepted.
     committed result is affected — the campaign's seeds are 1–10 — but the
     idiom was wrong and is replaced by an explicit `_seed_of()`.
     *Lesson: `or` is not a null check when 0 is a legal value.*
+18. **The synthetic detector was cited at the wrong line.** This page said
+    `tavs_esp_strategy.py:2002` for several revisions; line 2002 is the
+    `return` of an aggregation method. The synthetic detector is
+    `synthetic_detect()` at **line 2030**, documented at lines 414–424. The
+    wrong line was then copied into a new page before being checked.
+    *Lesson: a file:line citation is a claim like any other — open it before
+    repeating it, and never inherit one from another document.*
 
 **The practice lessons, now standing.**
 - A number quoted in conversation but not backed by a committed script is

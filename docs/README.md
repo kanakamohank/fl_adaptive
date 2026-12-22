@@ -1,8 +1,13 @@
 # Start here
 
-**As of 2026-12-22.** Twelve documents, ~3,600 lines. This page says what is
+**As of 2026-12-22.** Thirteen documents, ~3,900 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
+
+> **New to the project, or to federated learning?** Read
+> **`docs/HEADLINE.md`** first. It builds the whole finding from nothing,
+> assumes no background, and names the script behind every number. This page
+> assumes you already know the setting.
 
 ---
 
