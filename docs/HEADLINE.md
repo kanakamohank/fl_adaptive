@@ -146,7 +146,10 @@ to the total.
 | synthetic, recall 0.9 | 0.00 | +0.23 | +0.23 | 0.7500 |
 
 Units are **appearances**. Source:
-`python3 experiments/verify_targeting_decomposition.py`, section 6.
+`python3 experiments/verify_targeting_decomposition.py`, section 6. The same
+table as a picture is **figure 1** in `docs/FIGURES.md`; figure 2 shows why
+the detection curves make "which arm is ahead" a question with no single
+answer.
 
 Read the two middle columns and the pattern falls out:
 
