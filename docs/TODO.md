@@ -153,10 +153,34 @@ more damaging attack did not rescue the method.
 
 **What is still open, and it is the binding limit.** n = 3, so every exact
 test here sits at its **0.250 floor** and *nothing* is significant —
-including the damage figure. Extending this arm to 10 seeds is now the
-highest-value remaining run: **14 cells ≈ 15.7 h**, two passes as below,
-with `MATCH_P=0.2985` pinned on the second. At 10 seeds the floor falls to
-0.002 and this becomes decidable rather than indicative.
+including the damage figure. At 10 seeds the floor falls to 0.002 and this
+becomes decidable rather than indicative.
+
+### The 10-seed extension is prepped and ready to start
+
+**Commands:** `RUNBOOK_SIGNFLIP.md`, the boxed section at the top — verified
+against the dispatcher, not written from memory. **14 cells ≈ 15.7 h** in
+two passes.
+
+**Plan:** `PREREGISTRATION.md` **Part B10**, written before the seeds exist.
+It names the **accuracy difference** as this arm's primary endpoint (B2's
+never-caught is degenerate here — floor 1.0000 at n = 3), fixes a
+practical-significance threshold of **0.0071** (10% of the attack's own
+cost) so a tiny-but-significant result cannot be sold as the method working,
+and records five falsifiable predictions.
+
+**Preflight, and it is not optional:**
+
+```
+python3 experiments/preflight_match_p.py 0.2985 sign_flip   # must exit 0
+```
+
+`MATCH_P` must be exactly **0.2985**. The arithmetic sits on a knife edge:
+0.2985 × 1000 = **298.5**, and Python rounds halves to **even**, giving the
+`unif0298` directory that holds seeds 1–3. **0.2986 tags `unif0299`, forks
+the arm and wastes the run** — the same failure that cost three cells when a
+recomputed rate moved 0.2178 → 0.2130. The preflight checks this in a second
+and refuses on a near miss.
 
 `DETECTOR_LIMITS.md` §2c has the full table.
 

@@ -1,5 +1,82 @@
 # Runbook: the sign_flip arm, start to finish
 
+> ## Seeds 1–3 are DONE (2026-12-23). To extend to 10, use this section and skip the rest.
+>
+> **Result so far:** sign_flip costs **−0.0709** accuracy against the control
+> (5.8× ALIE), and the two schedules still differ by only **−0.0028**
+> (exact p = 0.7500) with a dead-tie log-rank (z = −0.012, p = 0.990). Every
+> test sits at the n = 3 floor of 0.250, so nothing is decided.
+> `DETECTOR_LIMITS.md` §2c. The plan for this extension — including which
+> endpoint is primary and what would falsify the current conclusion — is
+> **`PREREGISTRATION.md` Part B10**. Read it before you start, not after.
+>
+> **Cost:** 14 cells, **~15.7 h** at the measured 4,008–4,067 s per cell.
+>
+> ### Step A — preflight the pinned rate (10 seconds, do not skip)
+>
+> ```bash
+> python3 experiments/preflight_match_p.py 0.2985 sign_flip
+> ```
+>
+> **Must print `OK` and exit 0.** It checks that `0.2985` still names the
+> `unif0298` directory holding seeds 1–3, so `--skip-completed` will
+> recognise them. The arithmetic is on a knife edge: `0.2985 × 1000` is
+> exactly **298.5**, and Python rounds halves to **even**, giving 298.
+> **`0.2986` would tag `unif0299`, fork the arm, and waste the run** — which
+> is not hypothetical, it is what happened to the ALIE arm when a recomputed
+> rate moved 0.2178 → 0.2130 and three cells were lost.
+>
+> ### Step B — the backoff seeds (~7.8 h)
+>
+> ```bash
+> nohup bash -c '
+> ATTACK_TYPES=sign_flip PLAIN_ONLY=1 BACKOFF_ONLY=1 \
+>   BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+>   PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=10 PY=.venv/bin/python3 \
+>   bash experiments/run_long500_all.sh
+> echo "===== sign_flip backoff 4-10 finished, exit=$? ====="
+> ' > signflip_backoff_10.out 2>&1 &
+> ```
+>
+> ### Step C — the matched uniform seeds (~7.8 h)
+>
+> **`MATCH_P` is mandatory here and must be exactly `0.2985`.** Without it the
+> stage recomputes the rate from all ten backoff cells, which will move it off
+> 0.2985 and fork the arm.
+>
+> ```bash
+> nohup bash -c '
+> ATTACK_TYPES=sign_flip PLAIN_ONLY=1 MATCH_P=0.2985 \
+>   BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+>   PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=10 PY=.venv/bin/python3 \
+>   bash experiments/run_long500_all.sh
+> echo "===== sign_flip uniform 4-10 finished, exit=$? ====="
+> ' > signflip_uniform_10.out 2>&1 &
+> ```
+>
+> ### Step D — check, then analyse
+>
+> ```bash
+> python3 experiments/preflight_match_p.py 0.2985 sign_flip   # still ONE tag
+> python3 experiments/long500_gate.py                         # PASS everywhere
+> python3 experiments/verify_claims.py                        # must stay 26/26
+> python3 experiments/analyse_long500.py | grep -A9 sign_flip
+> python3 -I experiments/verify_damage_before_detection.py
+> python3 experiments/verify_targeting_decomposition.py
+> python3.13 experiments/make_figures.py
+> ```
+>
+> **Two things must hold or something is wrong:** `verify_claims` stays at
+> **26/26** (no ALIE claim may move), and the preflight still reports exactly
+> **one** uniform tag for sign_flip. A second tag means the arm forked and the
+> seeds are not comparable.
+>
+> **Then apply B10 as written** — primary endpoint first, floors computed
+> before any null is read, and the 0.0071 practical threshold applied
+> whatever the p-value says.
+
+---
+
 **What this is for.** `TODO.md` item 3c: an attack arm that demonstrably
 hurts. Run it on the machine with the GPU/MPS, not in a cloud session.
 
