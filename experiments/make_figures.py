@@ -89,12 +89,7 @@ plt.rcParams.update({
     "figure.dpi": 110,
 })
 
-ARMS = (
-    ("real BVD", VC.RUNG1B_B, VC.RUNG1B_U),
-    ("recall 0.3", VC.DET3_B, VC.DET3_U),
-    ("recall 0.5", VC.DET5_B, VC.DET5_U),
-    ("recall 0.9", VC.DET_B, VC.DET_U),
-)
+ARMS = VC.CAMPAIGN_ARMS   # defined once in verify_claims.py
 
 
 def _despine(ax, keep=("left", "bottom")):
@@ -193,9 +188,15 @@ def fig1_mechanism(anchors):
     ax.set_yticks(y)
     ax.set_yticklabels([r[0] for r in rows], fontsize=9.5)
     ax.set_xlabel("appearances  \u00b7  positive = backoff slower (worse)")
+    # The title states the n = 10 finding. The n = 3 rows sit at their exact
+    # floor and decide nothing -- sign_flip's split is even REVERSED (cure
+    # negative) -- so the subtitle says so rather than letting a reader take
+    # those rows as support.
     ax.set_title("Backoff trades tail coverage for detection speed\n"
-                 "RMTTD at \u03c4 = 100, split into its two mandated components",
-                 loc="left")
+                 "RMTTD at \u03c4 = 100, split into its two mandated components."
+                 "  Only the n = 10 rows decide anything:\n"
+                 "every n = 3 row sits at its exact-test floor of 0.250",
+                 loc="left", fontsize=9.5)
     ax.set_xlim(-11, 18.2)
     ax.set_ylim(-0.62, len(rows) - 0.42)
     ax.grid(axis="y", visible=False)

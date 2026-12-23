@@ -124,7 +124,45 @@ weakness. It is now the highest-value remaining experiment, and it is
 
 ---
 
-## 3c. An attack arm that demonstrably hurts — HIGHEST VALUE, and blocked by a code defect
+## 3c. ~~An attack arm that demonstrably hurts~~ — **RUN 2026-12-23. The premise now holds, and the method still does not.**
+
+**What it was for.** Item 3b established that ALIE is too weak for exposure
+to cost measurable accuracy, so every scheduling comparison was anchored to
+an adversary with no demonstrated cost.
+
+**The premise now holds.** Against the same no-attack control, over the whole
+run: **sign_flip −0.0709** (per-seed −0.0624, −0.0788, −0.0714) against
+**ALIE −0.0122**. That is **5.8×**, with all three seeds agreeing. The
+campaign finally has a consequential adversary.
+
+**And the schedule still does not matter.** Cost-matched to 1.8% (0.2985 vs
+0.3039 — note sign_flip costs 40% more to verify than ALIE, so the rate had
+to be re-measured, exactly as the runbook insisted):
+
+- log-rank **z = −0.012, p = 0.990** — a dead tie;
+- paired accuracy difference between the schedules **−0.0028**
+  (exact p = 0.7500) against an attack worth **−0.0709**, i.e. the schedule
+  moves about **4%** of what the attack does;
+- never-caught **0 vs 1 of 30** — the direction *reverses* versus ALIE, but
+  with 2 of 3 seeds tied the attainable floor is **1.0000**, so the test
+  could not have returned anything else.
+
+**This closes the standing objection to §2b.** "Exposure and damage look
+decoupled only because ALIE is too weak" has now been tested, and a 5.8×
+more damaging attack did not rescue the method.
+
+**What is still open, and it is the binding limit.** n = 3, so every exact
+test here sits at its **0.250 floor** and *nothing* is significant —
+including the damage figure. Extending this arm to 10 seeds is now the
+highest-value remaining run: **14 cells ≈ 15.7 h**, two passes as below,
+with `MATCH_P=0.2985` pinned on the second. At 10 seeds the floor falls to
+0.002 and this becomes decidable rather than indicative.
+
+`DETECTOR_LIMITS.md` §2c has the full table.
+
+---
+
+## 3c-bis. How the arm was unblocked (kept for the method, not the result)
 
 **Why it is now first.** Item 3b established that ALIE is too weak for
 exposure to cost measurable accuracy. Every scheduling comparison in the

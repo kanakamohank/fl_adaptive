@@ -1,6 +1,7 @@
 # Figures
 
-Six figures, one per finding. **Regenerate with:**
+Six figures, one per finding, now covering **five arms** (real BVD, the
+three synthetic recalls, and sign_flip). **Regenerate with:**
 
 ```bash
 python3.13 experiments/make_figures.py      # needs matplotlib
@@ -11,6 +12,10 @@ It writes PNG (200 dpi, for screen) and PDF (vector, for the thesis) to
 committed numbers from the raw runs and exits non-zero if any has moved. A
 figure here therefore cannot quietly disagree with the tables — if the text
 and a figure differ, the script is the arbiter and one of them is stale.
+
+The arm list itself is `verify_claims.CAMPAIGN_ARMS`, shared with the
+analysis scripts — when three scripts each kept their own copy, a new arm
+was silently dropped from the figures while every anchor still passed.
 
 **Every number is computed from the same loaders the tables use**
 (`verify_claims.load`, `verify_targeting_decomposition`,

@@ -66,12 +66,7 @@ exact_sign_flip = _VTD.exact_sign_flip
 attainable_floor = _VTD.attainable_floor
 _seed_of = _VTD._seed_of
 
-ARMS = (
-    ("real BVD", VC.RUNG1B_B, VC.RUNG1B_U),
-    ("recall 0.3", VC.DET3_B, VC.DET3_U),
-    ("recall 0.5", VC.DET5_B, VC.DET5_U),
-    ("recall 0.9", VC.DET_B, VC.DET_U),
-)
+ARMS = VC.CAMPAIGN_ARMS   # defined once in verify_claims.py
 
 
 def exposure_by_seed(docs):
@@ -303,6 +298,7 @@ def main() -> int:
               "  => %+.2e accuracy per attacker-round"
               % (name, dload, dacc, dacc / dload))
 
+    got_damage = {}
     print("\n== 5. ABSOLUTE damage: attacked vs the no-attack control ==")
     print("   Blocks 1-4 compare two ATTACKED arms, so they can only show")
     print("   which schedule is worse, never how much the attack costs. Only")
@@ -315,6 +311,29 @@ def main() -> int:
         print("   SKIP: no 500-round control cells found")
     else:
         ctl = [json.load(open(f)) for f in ctl_files]
+        # The control is a valid comparator for BOTH attacked backoff arms:
+        # it differs from each in exactly one setting (whether attackers
+        # exist). Comparing them side by side is what turns "does the
+        # schedule matter?" from unanswerable into answerable, because ALIE
+        # alone is too weak for any schedule effect to show above noise.
+        for alab, afilt in (("ALIE", VC.RUNG1B_B),
+                            ("sign_flip backoff", VC.SIGNFLIP_B),
+                            ("sign_flip fixed rate", VC.SIGNFLIP_U)):
+            adocs = VC.load(**afilt)
+            ca = acc_window_by_seed(ctl, 1, 500)
+            aa = acc_window_by_seed(adocs, 1, 500)
+            ss = sorted(set(ca) & set(aa))
+            if len(ss) < 2:
+                continue
+            diffs = [aa[s] - ca[s] for s in ss]
+            got_damage[alab] = statistics.mean(diffs)
+            print(_test_line("%s \u2212 control, whole run" % alab, diffs))
+        print("   sign_flip costs about %.1fx what ALIE costs. That is the"
+              % (got_damage.get("sign_flip backoff", 0)
+                 / (got_damage.get("ALIE") or 1)))
+        print("   premise the campaign was missing: an adversary whose")
+        print("   detection actually buys something.")
+        print()
         atk = VC.load(**VC.RUNG1B_B)
         # The control has no attackers, so it has no exposure window of its
         # own. Use the ATTACKED arm's R90 -- the window during which the
@@ -359,7 +378,8 @@ def main() -> int:
             ("real BVD", 3359, 2433, 1617.3, 1172.9),
             ("recall 0.3", 840, 1466, 379.7, 688.7),
             ("recall 0.5", 84, 162, 92.0, 214.3),
-            ("recall 0.9", 61, 54, 45.0, 56.3)):
+            ("recall 0.9", 61, 54, 45.0, 56.3),
+            ("sign_flip", 327, 415, 427.3, 616.0)):
         if name in exposure:
             be, ue, seeds = exposure[name]
             for lbl, g, w in (("exp backoff", sum(be[s][0] for s in seeds),
@@ -380,6 +400,16 @@ def main() -> int:
                 print("   %s %-11s %-12s got %8.1f  expected %8.1f"
                       % (mark, name, lbl, g, w))
 
+    for lbl, want in (("ALIE", -0.0122),
+                      ("sign_flip backoff", -0.0709),
+                      ("sign_flip fixed rate", -0.0681)):
+        g = got_damage.get(lbl)
+        mark = "OK " if g is not None and abs(g - want) <= 5e-4 else "FAIL"
+        if mark == "FAIL":
+            ok = False
+        print("   %s %-22s damage got %s  expected %+.4f"
+              % (mark, lbl, "%+.4f" % g if g is not None else "n/a", want))
+
     print("\n== THE FINDING ==")
     print("   EXPOSURE AND DAMAGE ARE DECOUPLED AT THIS ATTACK STRENGTH.")
     print("   The schedule moves exposure a great deal and accuracy almost")
@@ -393,9 +423,21 @@ def main() -> int:
     print("   predicts ~0.003 -- below the seed-to-seed noise.")
     print("   CONSEQUENCE: 'backoff leaves attackers at large longer' is")
     print("   TRUE and MEASURED, but it cannot be shown to cost accuracy")
-    print("   here. Demonstrating that scheduling matters needs an attack")
-    print("   with a cost, not more seeds on this one (sign_flip: -0.0656,")
-    print("   CI excludes zero). That is the dependency to clear next.")
+    print("   under ALIE.")
+    print()
+    print("   AND THE OBVIOUS ESCAPE HATCH IS NOW LARGELY CLOSED. The")
+    print("   standing objection was 'ALIE is too weak for the schedule to")
+    print("   matter -- try a real attack'. sign_flip IS a real attack: it")
+    print("   costs -0.0709 accuracy against the same control, about 5.8x")
+    print("   ALIE's -0.0122, with all 3 seeds agreeing. Against it the two")
+    print("   schedules still differ by only -0.0028 (exact p=0.7500), and")
+    print("   the log-rank is a dead tie at z=-0.012, p=0.990. So a 5.8x")
+    print("   more damaging adversary did NOT make the schedule matter.")
+    print("   CAVEAT, and it is the binding one: n=3, so every exact test")
+    print("   here sits at its 0.250 floor and NOTHING is significant. What")
+    print("   is measured is that the schedule's effect is small RELATIVE to")
+    print("   an attack cost that is now large and consistent -- not that it")
+    print("   is zero. Ten seeds would decide it; see TODO 3c.")
     print("   NOT ROBUST: recall 0.3's +0.0014 over its exposure window")
     print("   (p=0.0273) does NOT survive the other two windows (0.1641,")
     print("   0.9238). One window in three is not a result; it is reported")

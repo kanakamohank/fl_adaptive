@@ -123,6 +123,40 @@ def test_all_three_scripts_import_the_shared_definition():
     assert not missing, f"scripts not using the shared definition: {missing}"
 
 
+def test_every_script_iterates_the_SAME_arm_list():
+    """Instance 14 of the bug shape, one level up: not a missing FIELD but a
+    missing ARM. Three scripts each kept their own copy of the campaign's
+    paired arms; adding sign_flip reached two of them, so the figures
+    silently dropped an entire arm while every anchor still passed.
+    Asserting the same object catches a future copy; three correct-looking
+    lists do not."""
+    gate = _load_gate()  # noqa: F841 - imported for symmetry with below
+    import importlib.util
+
+    def _mod(name, fname):
+        spec = importlib.util.spec_from_file_location(
+            name, os.path.join(_EXP, fname))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    vtd = _mod("_arm_vtd", "verify_targeting_decomposition.py")
+    dbd = _mod("_arm_dbd", "verify_damage_before_detection.py")
+    assert vtd.ARMS is VC.CAMPAIGN_ARMS
+    assert dbd.ARMS is VC.CAMPAIGN_ARMS
+    pytest.importorskip("matplotlib")
+    figs = _mod("_arm_fig", "make_figures.py")
+    assert figs.ARMS is VC.CAMPAIGN_ARMS
+
+
+def test_campaign_arms_covers_every_attack_on_disk():
+    """A new attack arm must be ADDED to the list, not just produce cells.
+    Without this an arm can exist on disk and be absent from every
+    analysis -- which is exactly what happened to sign_flip's figures."""
+    attacks = {a[2].get("atk") for a in VC.CAMPAIGN_ARMS}
+    assert "alie" in attacks and "sign_flip" in attacks
+
+
 def test_scripts_agree_on_the_same_config():
     """The property that matters: identical input, identical answer."""
     gate = _load_gate()

@@ -55,10 +55,7 @@ import verify_claims as VC  # noqa: E402
 
 VC.GLOB = os.path.join(_ROOT, VC.GLOB)
 
-ARMS = (("real BVD", VC.RUNG1B_B, VC.RUNG1B_U),
-        ("recall 0.3", VC.DET3_B, VC.DET3_U),
-        ("recall 0.5", VC.DET5_B, VC.DET5_U),
-        ("recall 0.9", VC.DET_B, VC.DET_U))
+ARMS = VC.CAMPAIGN_ARMS   # defined once in verify_claims.py
 
 # t critical values, two-sided alpha = .05. Stated, not taken from a library.
 T_CRIT = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447}
