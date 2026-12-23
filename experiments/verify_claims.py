@@ -149,6 +149,32 @@ DET3_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
               detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
 DET3_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
               detector="synthetic", det_recall=0.3, byz=0.2, refall=False, atk="alie")
+# SIGN_FLIP: the same real-BVD rung-1b comparison against an attack that
+# demonstrably hurts. ALIE costs -0.0171 accuracy and could not be shown to
+# make the schedule matter (verify_damage_before_detection.py); this arm
+# exists to test the same question against a consequential adversary.
+# Landed 2026-12-23, 3 seeds per arm.
+SIGNFLIP_B = dict(policy="backoff", tlow=0.0, noise=0.0, rs_hi=20.0,
+                  detector="bvd", det_recall=1.0, byz=0.2, refall=False,
+                  atk="sign_flip")
+SIGNFLIP_U = dict(policy="uniform", tlow=0.3, noise=0.0, rs_hi=20.0,
+                  detector="bvd", det_recall=1.0, byz=0.2, refall=False,
+                  atk="sign_flip")
+
+# THE CAMPAIGN'S PAIRED ARMS, DEFINED ONCE. Three scripts used to carry
+# their own copy of this list, and adding the sign_flip arm reached two of
+# them -- so the figures silently dropped a whole arm while every anchor
+# still passed. That is the same bug shape as the grouping fields (13
+# instances), one level up: not a missing FIELD but a missing ARM.
+# Every script that iterates the campaign imports THIS tuple;
+# src/tests/test_attack_type_plumbing.py asserts they share the object.
+CAMPAIGN_ARMS = (
+    ("real BVD", RUNG1B_B, RUNG1B_U),
+    ("recall 0.3", DET3_B, DET3_U),
+    ("recall 0.5", DET5_B, DET5_U),
+    ("recall 0.9", DET_B, DET_U),
+    ("sign_flip", SIGNFLIP_B, SIGNFLIP_U),
+)
 
 
 def attacker_budget_share(docs):

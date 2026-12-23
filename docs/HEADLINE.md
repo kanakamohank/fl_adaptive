@@ -146,7 +146,10 @@ to the total.
 | synthetic, recall 0.9 | 0.00 | +0.23 | +0.23 | 0.7500 |
 
 Units are **appearances**. Source:
-`python3 experiments/verify_targeting_decomposition.py`, section 6.
+`python3 experiments/verify_targeting_decomposition.py`, section 6. The same
+table as a picture is **figure 1** in `docs/FIGURES.md`; figure 2 shows why
+the detection curves make "which arm is ahead" a question with no single
+answer.
 
 Read the two middle columns and the pattern falls out:
 
@@ -293,9 +296,17 @@ Being straight about the limits is part of the result.
    ~0.003 even under a linear damage model, which is under the seed noise.
    **Exposure and damage are decoupled at this attack strength.** So "backoff
    is more dangerous" is not established, and cannot be established with this
-   attack however many seeds are added. It needs an attack with a cost
-   (`sign_flip` loses −0.0656 with an interval excluding zero).
-   `DETECTOR_LIMITS.md` §2b.
+   attack however many seeds are added. `DETECTOR_LIMITS.md` §2b.
+
+   **The obvious reply — "ALIE is just too weak" — was tested on 2026-12-23
+   and it does not rescue the method.** `sign_flip` costs **−0.0709** against
+   the same control, **5.8×** ALIE's −0.0122, with all 3 seeds agreeing. So
+   the campaign now has an adversary whose detection could buy something.
+   Against it, the two schedules differ by **−0.0028** (exact p = 0.7500) and
+   the log-rank is a **dead tie, z = −0.012, p = 0.990** — the schedule moves
+   roughly 4% of what the attack itself does. At n = 3 every one of those
+   tests sits at its 0.250 floor, so this is indicative, not decided; ten
+   seeds would settle it. `DETECTOR_LIMITS.md` §2c.
 6. **Measured versus inferred.** The decomposition in §6 is *measured*. The
    mechanism in §7 is *consistent with* it, and the front-loading effect is
    separately measured (`verify_targeting_decomposition.py` §3) — but it is

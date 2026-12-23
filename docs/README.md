@@ -1,6 +1,6 @@
 # Start here
 
-**As of 2026-12-22.** Fourteen documents, ~4,800 lines. This page says what is
+**As of 2026-12-23.** Fifteen documents, ~4,900 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
@@ -12,6 +12,11 @@ find the headline in under a minute, and before this page they could not.
 > **About to run the next experiment?** `docs/RUNBOOK_SIGNFLIP.md` is the
 > step-by-step for the sign_flip arm, including the decision rule fixed
 > before the data and the two reasons it must be two passes.
+>
+> **Want the findings as pictures?** `docs/FIGURES.md` indexes six figures in
+> `results/_figures/`, one per finding, regenerated from the raw runs by
+> `experiments/make_figures.py` with 13 anchors so they cannot drift from
+> the tables.
 
 ---
 
@@ -71,12 +76,20 @@ from zero, which is why earlier versions of these documents said it did not.
 attackers unflagged for longer — **+444.4 attacker-rounds** per seed against
 the real detector, exact p = 0.0391 — but the accuracy cost of that exposure
 is **+0.0001, in the wrong direction** for a damage story (p = 0.8379).
-**Exposure and damage are decoupled at this attack strength**, because the
-entire attack is worth ~1.2 accuracy points and the schedule's share of that
-is below seed noise. So "backoff is more dangerous" is **not established and
-cannot be** with this attack, at any seed count. It needs an attack with a
-cost (`sign_flip`: −0.0656, interval excludes zero).
-`DETECTOR_LIMITS.md` §2b, `verify_damage_before_detection.py`.
+**Exposure and damage are decoupled**, because the entire ALIE attack is
+worth ~1.2 accuracy points and the schedule's share of that is below seed
+noise. `DETECTOR_LIMITS.md` §2b.
+
+**The obvious objection has now been tested, and it does not rescue the
+method.** "That only shows ALIE is too weak" — so an attack with a real cost
+was run (2026-12-23). `sign_flip` costs **−0.0709** against the same control,
+**5.8×** ALIE's −0.0122, all 3 seeds agreeing. Against it the two schedules
+differ by **−0.0028** (exact p = 0.7500) and the log-rank is a dead tie,
+**z = −0.012, p = 0.990**. A 5.8× more damaging adversary did not make the
+schedule matter. **Caveat, and it binds:** n = 3, so every exact test there
+sits at its 0.250 floor and nothing is significant — what is measured is that
+the schedule's effect is small *relative to* a now-large attack cost, not
+that it is zero. `DETECTOR_LIMITS.md` §2c, `TODO.md` 3c.
 
 ---
 

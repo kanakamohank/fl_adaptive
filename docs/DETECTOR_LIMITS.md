@@ -26,7 +26,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all twenty corrections. This version contains only claims a
+and §9 records all twenty-two corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -243,9 +243,67 @@ attack for the schedule to matter.**
 **What that settles.** It is not that backoff is harmless. It is that *this
 experiment cannot tell*, and no number of extra seeds on ALIE will change
 that, because the ceiling is the attack's own weakness. A defence claim needs
-an attack with a cost — `sign_flip` loses **−0.0656** with an interval
-excluding zero. That is the dependency, and it is now a measured dependency
-rather than a suspicion.
+an attack with a cost. That was the dependency — and it has now been run.
+
+---
+
+## 2c. The sign_flip arm: a 5.8× more damaging attack did not make the schedule matter
+
+Landed 2026-12-23, 3 seeds per arm, real BVD, cost-matched to **1.8%**
+(0.2985 vs 0.3039). Note the cost itself: sign_flip runs at **0.2985**
+against ALIE's 0.2135 — a **40% higher** verification cost for the same
+scheduler, which is why the matched rate had to be re-measured rather than
+reused.
+
+**First, the premise finally holds.** Against the same no-attack control
+(differing in exactly one setting), measured over the whole run:
+
+| attack | accuracy cost vs control | per-seed |
+|---|---|---|
+| ALIE | **−0.0122** | −0.0068, −0.0190, −0.0108 |
+| **sign_flip** | **−0.0709** | −0.0624, −0.0788, −0.0714 |
+
+**sign_flip costs 5.8× what ALIE costs**, with all three seeds agreeing. The
+campaign finally has an adversary whose detection could buy something. (The
+previously quoted −0.0656 was from 40-round cells; −0.0709 is the 500-round
+figure against the real control.)
+
+**And the schedule still does not matter.**
+
+| | backoff | fixed rate | |
+|---|---|---|---|
+| cost | 0.2985 | 0.3039 | matched to 1.8% |
+| never caught | **0 of 30** | **1 of 30** | direction *reverses* vs ALIE |
+| flag rate | 0.0917 | 0.0699 | 1.31× |
+| median delay | 2.0 | 1.0 | backoff slower here |
+| log-rank | — | — | **z = −0.012, p = 0.990** (a dead tie) |
+| accuracy vs control | −0.0709 | −0.0681 | difference **−0.0028** |
+
+The paired accuracy difference between the two schedules is **−0.0028**
+(exact p = 0.7500) against an attack that costs **−0.0709**. So the schedule
+moves about **4%** of what the attack itself does, in the noise.
+
+**Why this matters more than the ALIE result.** The standing objection to
+§2b was: *"exposure and damage look decoupled only because ALIE is too weak
+— try a real attack."* That objection has now been tested and it does not
+rescue the method. A 5.8× more damaging adversary produced a dead-tie
+log-rank and a schedule difference of 0.0028.
+
+**The binding caveat, and it is not small.** This arm is **n = 3**, so every
+exact test here sits at its **0.250 floor** and *nothing* is significant —
+including the damage figure itself. What is measured is that the schedule's
+effect is small **relative to** an attack cost that is now large and
+consistent across seeds. That is not the same as showing it is zero. Ten
+seeds would decide it; `TODO.md` 3c has the cost.
+
+**Two further measured oddities, both uninformative at n = 3 and both worth
+re-checking at 10 seeds.** The primary endpoint *reverses direction* here
+(backoff 0 never-caught against the fixed rate's 1), but with 2 of 3 seeds
+tied the attainable floor is **1.0000** — the test could not have returned
+anything else. And the RMTTD split reverses too: total −2.77 = cure
+**−3.33** + timing **+0.57**, the opposite arrangement from real BVD's
++11.00 / −1.90. Against this attack backoff's *coverage* is the better half
+and its *speed* the worse one.
 
 **Two cautions on reading the table.** The "exposure window" is per-arm (the
 round by which 90% of that arm's load accrued) and is **not comparable across
@@ -667,6 +725,27 @@ Every item was verified against our own code or data before being accepted.
     same mistake with a longer fuse. The definition now lives once, in
     `experiments/cell_identity.py`, and a test asserts all three scripts
     import the same function object. Fix the class, not the instance.*
+
+### Corrected when the sign_flip arm landed (2026-12-23)
+
+21. **The attack type was in the grouping key but not in the printed
+    label.** The arms were separated correctly — no pooling — but the report
+    printed two rows reading `backoff s=1.0 [t0.0 n0.0 r0.5,20 bvd]`,
+    distinguishable only by their cost. Correct grouping with an ambiguous
+    label is its own failure: a reader cannot tell which experiment a row
+    describes. *Lesson: a field that is part of a cell's identity belongs in
+    the LABEL as well as the key.*
+22. **Three scripts each kept their own copy of the campaign's arm list,
+    and adding sign_flip reached only two of them** — so the figures
+    silently dropped an entire arm while every anchor still passed, because
+    the anchors only check arms that are *in* the list. This is instance 14
+    of the recurring bug shape, one level up: not a missing field but a
+    **missing arm**. The list now lives once, as `verify_claims.CAMPAIGN_ARMS`,
+    and a test asserts all three scripts share the same object.
+    *Lesson: the Part 4b rule in `SESSION_RULES.md` was written for fields
+    and should have been applied to every list the scripts duplicate. When a
+    fix says "move the definition to one place", that applies to the next
+    duplicated thing too, not only the one that bit you.*
 
 **A note on how the fixes behaved.** Adding field 11 to `group()` immediately
 failed four tests in `test_control_never_pools.py`, including the AST guard

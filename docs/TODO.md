@@ -124,7 +124,69 @@ weakness. It is now the highest-value remaining experiment, and it is
 
 ---
 
-## 3c. An attack arm that demonstrably hurts — HIGHEST VALUE, and blocked by a code defect
+## 3c. ~~An attack arm that demonstrably hurts~~ — **RUN 2026-12-23. The premise now holds, and the method still does not.**
+
+**What it was for.** Item 3b established that ALIE is too weak for exposure
+to cost measurable accuracy, so every scheduling comparison was anchored to
+an adversary with no demonstrated cost.
+
+**The premise now holds.** Against the same no-attack control, over the whole
+run: **sign_flip −0.0709** (per-seed −0.0624, −0.0788, −0.0714) against
+**ALIE −0.0122**. That is **5.8×**, with all three seeds agreeing. The
+campaign finally has a consequential adversary.
+
+**And the schedule still does not matter.** Cost-matched to 1.8% (0.2985 vs
+0.3039 — note sign_flip costs 40% more to verify than ALIE, so the rate had
+to be re-measured, exactly as the runbook insisted):
+
+- log-rank **z = −0.012, p = 0.990** — a dead tie;
+- paired accuracy difference between the schedules **−0.0028**
+  (exact p = 0.7500) against an attack worth **−0.0709**, i.e. the schedule
+  moves about **4%** of what the attack does;
+- never-caught **0 vs 1 of 30** — the direction *reverses* versus ALIE, but
+  with 2 of 3 seeds tied the attainable floor is **1.0000**, so the test
+  could not have returned anything else.
+
+**This closes the standing objection to §2b.** "Exposure and damage look
+decoupled only because ALIE is too weak" has now been tested, and a 5.8×
+more damaging attack did not rescue the method.
+
+**What is still open, and it is the binding limit.** n = 3, so every exact
+test here sits at its **0.250 floor** and *nothing* is significant —
+including the damage figure. At 10 seeds the floor falls to 0.002 and this
+becomes decidable rather than indicative.
+
+### The 10-seed extension is prepped and ready to start
+
+**Commands:** `RUNBOOK_SIGNFLIP.md`, the boxed section at the top — verified
+against the dispatcher, not written from memory. **14 cells ≈ 15.7 h** in
+two passes.
+
+**Plan:** `PREREGISTRATION.md` **Part B10**, written before the seeds exist.
+It names the **accuracy difference** as this arm's primary endpoint (B2's
+never-caught is degenerate here — floor 1.0000 at n = 3), fixes a
+practical-significance threshold of **0.0071** (10% of the attack's own
+cost) so a tiny-but-significant result cannot be sold as the method working,
+and records five falsifiable predictions.
+
+**Preflight, and it is not optional:**
+
+```
+python3 experiments/preflight_match_p.py 0.2985 sign_flip   # must exit 0
+```
+
+`MATCH_P` must be exactly **0.2985**. The arithmetic sits on a knife edge:
+0.2985 × 1000 = **298.5**, and Python rounds halves to **even**, giving the
+`unif0298` directory that holds seeds 1–3. **0.2986 tags `unif0299`, forks
+the arm and wastes the run** — the same failure that cost three cells when a
+recomputed rate moved 0.2178 → 0.2130. The preflight checks this in a second
+and refuses on a near miss.
+
+`DETECTOR_LIMITS.md` §2c has the full table.
+
+---
+
+## 3c-bis. How the arm was unblocked (kept for the method, not the result)
 
 **Why it is now first.** Item 3b established that ALIE is too weak for
 exposure to cost measurable accuracy. Every scheduling comparison in the

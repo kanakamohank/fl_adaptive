@@ -264,6 +264,11 @@ def main() -> int:
             dtag += " NO-ATTACK CONTROL"
         if refall:
             dtag += " REPAIRED-DETECTOR"
+        # WHICH ATTACK. Without this two arms print IDENTICAL labels and
+        # are told apart only by cost -- the key separates them correctly
+        # but the report does not, which is its own kind of silent pooling.
+        if atk not in ("alie", "none"):
+            dtag += f" ATK-{atk}"
         rung = f"tlow={tl} noise={nz} rs={rs} det={dtag}"
         label = (f"backoff s={key} [{rung}]" if pol == "backoff" else
                  f"uniform p={key}{'+floor' if f else ''} [{rung}]")
@@ -354,6 +359,8 @@ def main() -> int:
             dtag += " CONTROL"
         if refall:
             dtag += " REFALL"
+        if atk not in ("alie", "none"):
+            dtag += f" {atk}"
         label = (f"backoff s={key} [t{tl} n{nz} r{rs} {dtag}]"
                  if pol == "backoff" else
                  f"uniform p={key}{'+fl' if fl else ''} [t{tl} n{nz} r{rs} {dtag}]")

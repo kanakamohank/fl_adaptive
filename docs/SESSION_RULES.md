@@ -149,6 +149,19 @@ instances.
   share it**, not merely that each is correct today. Asserting that three
   modules reference the *same function object* catches a future copy; three
   passing unit tests do not.
+- **The rule applies to every duplicated thing, not just the one that bit
+  you.** After moving a duplicated FIELD to one place, the next week a
+  duplicated LIST did the same damage: three scripts each held their own
+  copy of the experiment arms, a new arm reached two of them, and an
+  entire arm vanished from the figures while every check still passed.
+  When you centralise one thing, grep for its siblings the same day.
+- **A check only covers what is in its own list.** Anchors that iterate a
+  list cannot notice something missing FROM that list, so they pass
+  while the output is incomplete. Pair every "all anchors reproduced"
+  with a count of what was analysed.
+- **Identity belongs in the LABEL as well as the key.** Grouping can be
+  correct while the report is ambiguous: two rows printed identically and
+  were told apart only by a cost column.
 - **Add the guard that fails loudly on the next one.** A test that walks the
   grouping function's AST and checks the fixture covers every field it reads
   turns the fourteenth instance into one clear failure instead of several

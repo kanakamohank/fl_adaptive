@@ -288,6 +288,85 @@ negative result — unlike n = 3, where nothing can be concluded.
 
 ---
 
+## Part B10 — Registered plan for the sign_flip arm at n = 10
+
+**Written 2026-12-23, before seeds 4–10 of that arm exist.** The 3-seed
+result is already on disk and is summarised in `DETECTOR_LIMITS.md` §2c; this
+section fixes what the extension would have to show, so the answer cannot be
+chosen after the fact. Part A of this document records what happened the last
+time an endpoint was picked after seeing the data.
+
+### B10.1 The question this arm answers, which is not B8's question
+
+B1–B9 ask whether backoff *detects* better. This arm asks the prior
+question: **against an attack that demonstrably costs accuracy, does the
+choice of schedule change the outcome at all?** ALIE could not answer it —
+it costs only −0.0122, so no schedule effect could clear the noise
+(§2b). sign_flip costs **−0.0709**, 5.8×, so the question becomes askable.
+
+### B10.2 Primary endpoint for this arm: the paired accuracy difference
+
+Backoff minus fixed rate, mean server accuracy over **rounds 1–500**, paired
+per seed, **exact sign-flip test**, two-sided, α = 0.05.
+
+**Why not B2's never-caught.** Because it is degenerate here and that is
+already measured, not guessed: at n = 3 it is 0 vs 1 of 30, giving per-seed
+differences [0.0, −0.1, 0.0] and an attainable floor of **1.0000**. An
+endpoint that cannot return a significant answer is not a primary endpoint.
+It is still reported, as a secondary, **with its floor beside it**.
+
+**Why accuracy is the right primary here.** The attack's cost is in
+accuracy, so "does the schedule matter" means "does it change what the
+attack costs". Measuring that directly needs no assumption about which
+detection statistic is the relevant one.
+
+### B10.3 Secondary endpoints, reported with floors, never as the headline
+
+Never-caught fraction; RMTTD at τ = 100 with its cure/timing split;
+exposure in attacker-rounds. Each is reported beside
+`attainable_floor()`, and a p at or above its own floor is labelled
+uninformative rather than null.
+
+### B10.4 The rule that must be applied BEFORE reading any result
+
+Compute the attainable floor first. If the floor exceeds 0.05, that endpoint
+is **uninformative by construction** for this arm and may not be reported as
+evidence of no effect — the lesson of B8a, where recall 0.3's 0.5000 was
+mistaken for a failed clause.
+
+### B10.5 A practical-significance threshold, fixed now
+
+The attack costs **−0.0709**. A schedule difference smaller than **0.0071**
+(10% of the attack's own cost) is declared in advance to be **not
+practically meaningful**, whatever its p-value. This is recorded now so that
+a statistically significant but tiny difference at n = 10 cannot be
+presented as the method working.
+
+### B10.6 Registered predictions, so they can be wrong
+
+Stated before the seeds exist, from the 3-seed values:
+
+| quantity | 3-seed value | prediction at n = 10 |
+|---|---|---|
+| accuracy difference (backoff − fixed) | −0.0028 | stays within **±0.0071**, i.e. below the B10.5 threshold |
+| its exact p | 0.7500 (= floor) | **does not clear 0.05** |
+| log-rank z | −0.012 | stays within **±1.5** |
+| sign_flip damage vs control | −0.0709 | stays within **±0.015** of it |
+| never-caught floor | 1.0000 | **still above 0.05**, i.e. still uninformative |
+
+**If the accuracy difference clears 0.05 AND exceeds 0.0071, the conclusion
+in §2c is wrong and must be retracted**, not qualified. That is the point of
+writing it down.
+
+### B10.7 What this arm cannot settle whatever it returns
+
+It is one attack, one detector, non-adaptive, attacking from round 0. A null
+here is evidence about *this* adversary, not a general claim that schedules
+never matter. `THREAT_MODEL.md` names the attacker's start-time choice as
+the capability that would decide the thesis, and no on-off arm has been run.
+
+---
+
 ## Part C — The 500-round control result
 
 Run before this plan and reported here because it is the premise everything
