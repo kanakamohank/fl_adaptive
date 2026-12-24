@@ -1,0 +1,26 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[09:18:15] rescale window 0.5,20.0; plain seeds: 4 5 6 7 8 9 10
+[09:18:15] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[09:18:15] detector: stock (reference centre from VERIFIED clients only)
+[09:18:15] campaign start -- budget 10h, 68 min/cell (measured), interpreter .venv/bin/python3
+  device: mps
+[09:18:16] PLAIN_ONLY=1: rung-1b backoff + matched uniform, seeds 4 5 6 7 8 9 10, then stop.
+[09:18:16] BACKOFF_ONLY=1: no matched uniform stage (within-cell measurement).
+[09:18:16] RUN PLAIN backoff s=1.0 (no trust floor) seed=4
+[10:26:01] DONE PLAIN backoff s=1.0 (no trust floor) seed=4 exit=0  67 min
+[10:26:01] RUN PLAIN backoff s=1.0 (no trust floor) seed=5
+[11:31:56] DONE PLAIN backoff s=1.0 (no trust floor) seed=5 exit=0  65 min
+[11:31:56] RUN PLAIN backoff s=1.0 (no trust floor) seed=6
+[12:39:04] DONE PLAIN backoff s=1.0 (no trust floor) seed=6 exit=0  67 min
+[12:39:04] RUN PLAIN backoff s=1.0 (no trust floor) seed=7
+[13:47:32] DONE PLAIN backoff s=1.0 (no trust floor) seed=7 exit=0  68 min
+[13:47:32] RUN PLAIN backoff s=1.0 (no trust floor) seed=8
+[14:55:52] DONE PLAIN backoff s=1.0 (no trust floor) seed=8 exit=0  68 min
+[14:55:52] RUN PLAIN backoff s=1.0 (no trust floor) seed=9
+[16:03:00] DONE PLAIN backoff s=1.0 (no trust floor) seed=9 exit=0  67 min
+[16:03:00] RUN PLAIN backoff s=1.0 (no trust floor) seed=10
+[17:09:41] DONE PLAIN backoff s=1.0 (no trust floor) seed=10 exit=0  66 min
+[17:09:41] ----- BACKOFF_ONLY COMPLETE: every seed written -----
+===== sign_flip backoff 4-10 finished, exit=0 =====

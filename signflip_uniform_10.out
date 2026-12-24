@@ -1,0 +1,70 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[17:15:21] rescale window 0.5,20.0; plain seeds: 4 5 6 7 8 9 10
+[17:15:21] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[17:15:21] detector: stock (reference centre from VERIFIED clients only)
+[17:15:21] campaign start -- budget 10h, 68 min/cell (measured), interpreter .venv/bin/python3
+  device: mps
+[17:15:22] PLAIN_ONLY=1: rung-1b backoff + matched uniform, seeds 4 5 6 7 8 9 10, then stop.
+[17:15:22] RUN PLAIN backoff s=1.0 (no trust floor) seed=4
+[17:15:24] DONE PLAIN backoff s=1.0 (no trust floor) seed=4 exit=0  0 min
+[17:15:24] RUN PLAIN backoff s=1.0 (no trust floor) seed=5
+[17:15:26] DONE PLAIN backoff s=1.0 (no trust floor) seed=5 exit=0  0 min
+[17:15:26] RUN PLAIN backoff s=1.0 (no trust floor) seed=6
+[17:15:28] DONE PLAIN backoff s=1.0 (no trust floor) seed=6 exit=0  0 min
+[17:15:28] RUN PLAIN backoff s=1.0 (no trust floor) seed=7
+[17:15:30] DONE PLAIN backoff s=1.0 (no trust floor) seed=7 exit=0  0 min
+[17:15:30] RUN PLAIN backoff s=1.0 (no trust floor) seed=8
+[17:15:31] DONE PLAIN backoff s=1.0 (no trust floor) seed=8 exit=0  0 min
+[17:15:32] RUN PLAIN backoff s=1.0 (no trust floor) seed=9
+[17:15:33] DONE PLAIN backoff s=1.0 (no trust floor) seed=9 exit=0  0 min
+[17:15:33] RUN PLAIN backoff s=1.0 (no trust floor) seed=10
+[17:15:35] DONE PLAIN backoff s=1.0 (no trust floor) seed=10 exit=0  0 min
+[17:15:35] matched rate PINNED to 0.2985 (MATCH_P set), not recomputed
+[17:15:35] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=4
+[18:21:49] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=4 exit=0  66 min
+[18:21:49] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=5
+[19:28:27] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=5 exit=0  66 min
+[19:28:27] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=6
+[20:36:09] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=6 exit=0  67 min
+[20:36:09] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=7
+[21:40:31] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=7 exit=0  64 min
+[21:40:31] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=8
+[22:47:39] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=8 exit=0  67 min
+[22:47:39] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=9
+[23:54:28] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=9 exit=0  66 min
+[23:54:28] RUN PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=10
+[01:01:23] DONE PLAIN uniform p=0.2985 (no floor, vs s=1.0) seed=10 exit=0  66 min
+[01:01:23] ----- PLAIN_ONLY COMPLETE: every seed written -----
+
+    [tlow=0.0(backoff) vs 0.3(uniform) noise=0.0 rs=0.5,20 det=synthetic-recall0.3 (READS GROUND TRUTH)] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.1987   seeds=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      cost        backoff 0.1984  uniform 0.2087   (gap 0.0102 -- matched to 5.2%)
+      flag rate   backoff 0.1167  uniform 0.0682   backoff/uniform 1.71x
+      never caught backoff 2  uniform 0   (of 100 attackers each)
+      med delay   backoff 3.0  uniform 9.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 10, 11, 11, 13, 14, 15, 15, 15, 15, 16, 19, 19, 19, 21, 22, 26, 54, 66]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 9, 10, 10, 11, 12, 13, 13, 14, 14, 15, 15, 16, 17, 18, 19, 19, 19, 20, 21, 21, 22, 23, 24, 24, 24, 25, 25, 26, 26, 27, 28, 30, 31, 32, 35, 35, 36, 38, 38, 40, 44, 46, 53, 56, 56, 57, 68]
+      log-rank   z=+3.453  p=0.001   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5747  uniform 0.5748   delta -0.0001
+
+    [tlow=0.0(backoff) vs 0.3(uniform) noise=0.0 rs=0.5,20 det=synthetic-recall0.5 (READS GROUND TRUTH)] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.2317   seeds=[1, 2, 3]
+      cost        backoff 0.2317  uniform 0.2392   (gap 0.0075 -- matched to 3.2%)
+      flag rate   backoff 0.3571  uniform 0.1852   backoff/uniform 1.93x
+      never caught backoff 0  uniform 0   (of 30 attackers each)
+      med delay   backoff 2.0  uniform 3.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 8, 9]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 4, 5, 6, 6, 7, 7, 7, 8, 9, 11, 11, 13, 13, 14, 23]
+      log-rank   z=+2.632  p=0.008   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5782  uniform 0.5796   delta -0.0014
+
+    [tlow=0.0(backoff) vs 0.3(uniform) noise=0.0 rs=0.5,20 det=synthetic-recall0.9 (READS GROUND TRUTH)] backoff s=1.0  vs  uniform, NO floor (confounded: backoff has a floor, this does not), p=0.3155   seeds=[1, 2, 3]
+      cost        backoff 0.3155  uniform 0.3205   (gap 0.0050 -- matched to 1.6%)
+      flag rate   backoff 0.4918  uniform 0.5556   backoff/uniform 0.89x
+      never caught backoff 0  uniform 0   (of 30 attackers each)
+      med delay   backoff 1.0  uniform 1.0  (flagged only)
+      delays      backoff [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 4, 4, 11, 12]
+                  uniform [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 23]
+      log-rank   z=-0.745  p=0.456   (censoring-aware; censored attackers contribute time at risk)
+      late acc    backoff 0.5732  uniform 0.5817   delta -0.0086
+===== sign_flip uniform 4-10 finished, exit=0 =====
