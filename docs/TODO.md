@@ -112,7 +112,7 @@ per seed against the real detector (exact p = 0.0391), **−309.0** at recall
 accuracy cost of it is **+0.0001** over that window, in the *wrong* direction
 (p = 0.8379).
 
-**Why: arithmetic, not noise.** The whole attack costs −0.0122 accuracy over
+**Why: arithmetic, not noise.** The whole attack costs −0.0116 accuracy over
 the run, so a 27% slice of exposure predicts ≈0.003 even under a linear
 damage model — below seed-to-seed spread. `DETECTOR_LIMITS.md` §2b.
 
@@ -131,8 +131,9 @@ to cost measurable accuracy, so every scheduling comparison was anchored to
 an adversary with no demonstrated cost.
 
 **The premise now holds.** Against the same no-attack control, over the whole
-run: **sign_flip −0.0709** (per-seed −0.0624, −0.0788, −0.0714) against
-**ALIE −0.0122**. That is **5.8×**, with all three seeds agreeing. The
+run: **sign_flip −0.0665** against **ALIE −0.0116**. That is **5.7×**, and
+at 10 control seeds both are **established** (exact p = 0.0020, all ten
+seeds agreeing). The
 campaign finally has a consequential adversary.
 
 **And the schedule still does not matter — now shown at n = 10.** The
@@ -158,36 +159,35 @@ Every secondary agreed at floor 0.0020: exposure +4.0 appearances
 **The 3-seed figures were noise, as their floor warned**: never-caught went
 0 vs 1 to **6 vs 4** and the direction flipped.
 
-**Cheapest remaining strengthening — PREPPED, see item 3d.** Extend the
-no-attack control to 10 seeds. The attacked arms are at 10 but the control
-is at 3, and a paired comparison can only use shared seeds — so the
-headline damage figure of −0.0709 is still a 3-seed number at its 0.250
-floor.
+**The control is now at 10 seeds too (item 3d, done 2026-12-24)**, so the
+damage figures are no longer 3-seed numbers: both are established at
+exact p = 0.0020.
 
 `DETECTOR_LIMITS.md` §2c has the full table.
 
 ---
 
-## 3d. Extend the no-attack control to 10 seeds — PREPPED, 7 cells, ~7.8 h
+## 3d. ~~Extend the no-attack control to 10 seeds~~ — **DONE 2026-12-24.**
 
-**What it decides.** Every damage figure in the campaign is still a 3-seed
-number at its 0.250 floor, because a paired comparison can only use the
-seeds both sides share and the control has 3. That includes the **−0.0709**
-the sign_flip argument rests on. This run decides the *premise* of §2c.
+**The premise is now established, not merely directional.** With the
+control at 10 seeds the damage figures stop being 3-seed numbers at their
+0.250 floor:
 
-**What it cannot change.** The schedule result. B10's primary endpoint is
-backoff vs fixed rate, both already at 10 seeds, and the control is not in
-that comparison. Recorded now so a stronger premise is not later mistaken
-for a changed conclusion.
+| | damage vs control | exact p | floor |
+|---|---|---|---|
+| ALIE | **−0.0116** | **0.0020** | 0.0020 |
+| sign_flip (backoff) | **−0.0665** | **0.0020** | 0.0020 |
+| sign_flip (fixed rate) | **−0.0673** | **0.0020** | 0.0020 |
 
-**Commands:** `RUNBOOK_SIGNFLIP.md`, the NEXT UP box at the top — traced
-through the dispatcher. **Plan and predictions:** `PREREGISTRATION.md`
-Part B11.
+All ten seeds agree in direction in every row, so each p sits at its floor
+— here that means the *most extreme outcome available*, and it clears
+α = 0.05 comfortably. **All four B11 predictions held**, including the
+discipline one: B10's primary endpoint is byte-identical at +0.0008,
+p = 0.6289, because the control is not in that comparison.
 
-**Preflight:** `python3 experiments/preflight_match_p.py --control` — must
-show ONE control directory with seeds [1, 2, 3] and [4..10] missing.
-`BYZ=0` is mandatory; `CLEAN_CONTROL=1` refuses a positive BYZ, so a typo
-stops the run rather than producing an attacked arm under a control name.
+**So §2c's conclusion stands on a premise that is now measured rather than
+assumed:** against an adversary costing −0.0665 accuracy — established, not
+directional — the choice of schedule still changes nothing measurable.
 
 ---
 

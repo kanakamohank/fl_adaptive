@@ -26,7 +26,7 @@
 **Rewritten 2026-12-20**, then corrected again the same day after the
 recall-0.3 arm landed and an independent re-derivation of it. The original
 claim — an information-theoretic impossibility result — **does not hold**,
-and §9 records all twenty-two corrections. This version contains only claims a
+and §9 records all twenty-three corrections. This version contains only claims a
 committed script reproduces.
 
 Companion pages: `docs/THREAT_MODEL.md` (the setting), `docs/ANALYSIS.md`
@@ -234,8 +234,9 @@ does clear 0.05 holds in **one window of three** and is labelled not robust
 in the script for that reason.
 
 **Why, in one line of arithmetic.** The no-attack control says ALIE costs
-**−0.0122** accuracy over the whole run (3 seeds; −0.0171 at the final round
-alone, −0.0192 as the 20-round mean). Backoff's extra 444 attacker-rounds
+**−0.0116** accuracy over the whole run (10 seeds, exact p = 0.0020;
+−0.0174 at the final round alone, −0.0171 as the 20-round mean). Backoff's
+extra 444 attacker-rounds
 are about 27% of its ~1,617 total, so even a perfectly linear damage model
 predicts ≈0.003 — under the seed-to-seed spread. **There is no room in this
 attack for the schedule to matter.**
@@ -296,7 +297,8 @@ different attack.
 > that restraint turned out to be correct.
 
 **What it establishes, stated carefully.** Against an adversary that costs
-**−0.0709** accuracy — 5.8× ALIE — with ten seeds and a floor of 0.002, the
+**−0.0665** accuracy — 5.7× ALIE, established at exact p = 0.0020 — with ten
+seeds and a floor of 0.002, the
 choice between trust-adaptive backoff and a cost-matched fixed rate changes
 **nothing measurable**: not accuracy, not exposure, not detection time, not
 coverage. The standing objection to §2b — *"exposure and damage look
@@ -316,12 +318,13 @@ remaining strengthening: 7 cells, ~7.8 h.
 
 | attack | accuracy cost vs control | per-seed |
 |---|---|---|
-| ALIE | **−0.0122** | −0.0068, −0.0190, −0.0108 |
-| **sign_flip** | **−0.0709** | −0.0624, −0.0788, −0.0714 |
+| ALIE | **−0.0116** | exact p = **0.0020**, 10 of 10 seeds |
+| **sign_flip** (backoff) | **−0.0665** | exact p = **0.0020**, 10 of 10 seeds |
+| **sign_flip** (fixed rate) | **−0.0673** | exact p = **0.0020**, 10 of 10 seeds |
 
-**sign_flip costs 5.8× what ALIE costs**, with all three seeds agreeing. The
+**sign_flip costs 5.7× what ALIE costs**, with all ten seeds agreeing. The
 campaign finally has an adversary whose detection could buy something. (The
-previously quoted −0.0656 was from 40-round cells; −0.0709 is the 500-round
+previously quoted −0.0656 was from 40-round cells; −0.0665 is the 500-round
 figure against the real control.)
 
 **sign_flip's damage is still a 3-seed figure**, and stays one until the
@@ -540,7 +543,7 @@ In order. Each is cheap relative to what it decides.
 1. **A no-attack baseline for the 500-round campaign.** **DONE.** 3 cells, 500 rounds, seeds 1–3, differing from
    the real-BVD arm in exactly one setting. ALIE's damage there is
    **−0.0171** at the final round (95% CI [−0.0268, −0.0074], 3 of 3 seeds;
-   −0.0192 as the 20-round mean) — but the exact
+   −0.0171 as the 20-round mean) — but the exact
    test returns **0.250, the floor at n = 3**, so the direction is
    consistent and the magnitude is not established.
 2. **At least one attack arm that demonstrably hurts** (sign_flip already
@@ -554,7 +557,7 @@ In order. Each is cheap relative to what it decides.
    leaves **+444.4 attacker-rounds** more unflagged exposure (exact
    p = 0.0391) and ends up **+0.0001** accuracy *better* over that window
    (p = 0.8379) — the wrong sign for a damage story and indistinguishable
-   from zero. The reason is arithmetic: the entire attack costs **−0.0122**
+   from zero. The reason is arithmetic: the entire attack costs **−0.0116**
    accuracy over the whole run, so a 27% slice of the exposure predicts
    ~0.003 even under a perfectly linear damage model, which is below the
    seed-to-seed noise. **"Backoff leaves attackers at large longer" is true
@@ -737,7 +740,7 @@ Every item was verified against our own code or data before being accepted.
 19. **"ALIE costs −0.0171 over 500 rounds" never said over which rounds.**
     The number is the **final round alone** — a single evaluation point, the
     noisiest estimator available. The 20-round mean of the same comparison is
-    **−0.0192**, with a wider interval that still excludes zero. The quoted
+    **−0.0171**, with a wider interval that still excludes zero. The quoted
     CI [−0.0268, −0.0074] does belong to −0.0171, so nothing was mismatched,
     but five documents presented a one-point estimate as "the 500-round
     damage" without naming the window. Both are now printed side by side by
@@ -777,6 +780,23 @@ Every item was verified against our own code or data before being accepted.
     and should have been applied to every list the scripts duplicate. When a
     fix says "move the definition to one place", that applies to the next
     duplicated thing too, not only the one that bit you.*
+
+### Corrected when the control reached 10 seeds (2026-12-24)
+
+23. **`verify_attack_damage.py` printed a hardcoded verdict its own output
+    had already contradicted** — correction 13's bug shape, recurring. The
+    block read *"all three seeds agree ... the exact test returns 0.250,
+    which is the FLOOR at n=3 ... n=3 cannot establish significance"*, while
+    two lines above it the script was printing **n = 10** and **p = 0.002**.
+    Its header still said "seeds 1-3" as well. The paragraph is now
+    **derived** from the computed p, floor and seed count, so it states
+    "established effect" or "at its floor, uninformative" according to what
+    was actually measured.
+    *Lesson, for the second time: a script that states a conclusion must
+    derive it. Correction 13 fixed one such line in one file and I did not
+    grep for its siblings — the same omission as correction 22, where
+    centralising one duplicated thing left the next one in place. **When a
+    bug class is found, search for every instance that day.***
 
 **A note on how the fixes behaved.** Adding field 11 to `group()` immediately
 failed four tests in `test_control_never_pools.py`, including the AST guard

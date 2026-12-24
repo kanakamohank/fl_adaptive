@@ -282,7 +282,7 @@ Being straight about the limits is part of the result.
 5. **The attack barely hurts, and that caps what any of this can show.**
    Against a no-attack control differing in exactly one setting, ALIE costs
    **−0.0171** accuracy *at the final round* (95% CI [−0.0268, −0.0074]) and
-   **−0.0192** as the mean of the last 20 rounds — say which window you mean,
+   **−0.0171** as the mean of the last 20 rounds — say which window you mean,
    because they differ. Either way the exact test returns **0.250**, the
    floor at 3 seeds, so the magnitude is not established.
    `verify_attack_damage.py`, `verify_damage_before_detection.py` block 5.
@@ -299,8 +299,9 @@ Being straight about the limits is part of the result.
    attack however many seeds are added. `DETECTOR_LIMITS.md` §2b.
 
    **The obvious reply — "ALIE is just too weak" — was tested, and it does
-   not rescue the method.** `sign_flip` costs **−0.0709** against the same
-   control, **5.8×** ALIE's −0.0122. Against that adversary, at **10 seeds**,
+   not rescue the method.** `sign_flip` costs **−0.0665** against the same
+   control, **5.7×** ALIE's −0.0116 — both established at exact p = 0.0020
+   with all ten seeds agreeing. Against that adversary, at **10 seeds**,
    the two schedules differ by **+0.0008** in accuracy (exact p = 0.6289) and
    the log-rank is **z = −0.737, p = 0.461**. The attainable floor there is
    **0.0020**, so unlike every other null in this campaign the test *could*

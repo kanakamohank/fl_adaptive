@@ -336,7 +336,9 @@ mistaken for a failed clause.
 
 ### B10.5 A practical-significance threshold, fixed now
 
-The attack costs **−0.0709**. A schedule difference smaller than **0.0071**
+The attack costs **−0.0709** (the 3-seed figure available when this was
+written; −0.0665 at 10 control seeds, which does not move the threshold
+materially). A schedule difference smaller than **0.0071**
 (10% of the attack's own cost) is declared in advance to be **not
 practically meaningful**, whatever its p-value. This is recorded now so that
 a statistically significant but tiny difference at n = 10 cannot be
@@ -367,7 +369,7 @@ writing it down.
 | accuracy difference within ±0.0071 | **+0.0008** | correct |
 | its exact p does not clear 0.05 | **0.6289** | correct |
 | log-rank z within ±1.5 | **−0.737** | correct |
-| damage within ±0.015 of −0.0709 | **−0.0709** | correct (trivially — the control is still 3 seeds, so this pairing did not change) |
+| damage within ±0.015 of −0.0709 | **−0.0709** | correct, but trivially — the control was still 3 seeds, so this pairing could not change. Settled properly by B11: −0.0665 |
 | never-caught floor still above 0.05 | **0.0625** | correct, and only just |
 
 **The primary endpoint (B10.2) returns a REAL negative result, not an
@@ -453,6 +455,40 @@ Compute `attainable_floor()` first. All three control seeds agree in sign
 for both attacks, so if that holds at ten the floor is 0.002 and a null
 would be a real one. If seeds disagree, the floor rises and a non-significant
 result may again be uninformative rather than negative.
+
+### B11-RESULT. What the control seeds returned (2026-12-24)
+
+**All four predictions held.**
+
+| B11.3 prediction | returned | |
+|---|---|---|
+| sign_flip damage within ±0.015, p clears 0.05 | **−0.0665**, p = **0.0020** | correct |
+| ALIE damage within ±0.010, p clears 0.05 | **−0.0116**, p = **0.0020** | correct |
+| ratio between 3× and 9× | **5.7×** | correct |
+| B10 primary unchanged | **+0.0008, p = 0.6289** — byte-identical | correct |
+
+**Every p sits at its floor of 0.0020, and here that is the strong case,
+not the weak one:** the floor is attained because *all ten seeds agree in
+direction*, which is the most extreme outcome available — and 0.0020 clears
+α = 0.05 comfortably. Contrast the 3-seed version, where the floor was
+0.250 and attaining it meant nothing could be concluded. Same arithmetic,
+opposite reading, which is exactly why B11.4 requires the floor to be
+computed before the p is interpreted.
+
+**The premise of §2c is now measured rather than assumed.** Both attacks
+demonstrably cost accuracy; the sign_flip arm is anchored to an adversary
+whose harm is established at p = 0.0020.
+
+**And the conclusion is unchanged, as registered.** B11.1 said this run
+could not touch the schedule comparison, and it did not: +0.0008 before and
+after, to the digit. Writing that down in advance is what makes it a check
+rather than a coincidence.
+
+**Windows, stated explicitly** (correction 19): whole run **−0.0116**,
+last 20 rounds **−0.0171**, final round **−0.0174** — all at p = 0.0020.
+The 3-seed values were −0.0122 / −0.0192 / −0.0171; note that the old
+final-round figure and the new 20-round figure are both −0.0171, which is a
+coincidence and not the same quantity.
 
 ---
 
