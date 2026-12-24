@@ -1,0 +1,28 @@
+/Users/mkanaka/Documents/GitHub/fl_adaptive/.venv/lib/python3.13/site-packages/ray/_private/worker.py:2051: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
+  warnings.warn(
+  simulation backend OK: flwr 1.33.0, ray 2.55.1
+[03:40:06] rescale window 0.5,20.0; plain seeds: 4 5 6 7 8 9 10
+[03:40:07] noise: fraction 0 rate 0 (0.4/1.0 default; 0/0 isolates the schedule)
+[03:40:07] detector: stock (reference centre from VERIFIED clients only)
+[03:40:07] campaign start -- budget 10h, 68 min/cell (measured), interpreter .venv/bin/python3
+  device: mps
+[03:40:07] NO-ATTACK CONTROL: plain backoff s=1.0, byz=0, noise=0,
+[03:40:07] rescale=0.5,20.0, theta_low=0, seeds 4 5 6 7 8 9 10
+[03:40:07] detector: common() passes no --detector, so pilot_skip_comparison's
+[03:40:07] default (bvd) applies -- matching the rung-1b arm this controls for.
+[03:40:07] RUN PLAIN backoff s=1.0 (no trust floor) seed=4
+[04:47:00] DONE PLAIN backoff s=1.0 (no trust floor) seed=4 exit=0  66 min
+[04:47:00] RUN PLAIN backoff s=1.0 (no trust floor) seed=5
+[05:54:18] DONE PLAIN backoff s=1.0 (no trust floor) seed=5 exit=0  67 min
+[05:54:18] RUN PLAIN backoff s=1.0 (no trust floor) seed=6
+[07:01:51] DONE PLAIN backoff s=1.0 (no trust floor) seed=6 exit=0  67 min
+[07:01:51] RUN PLAIN backoff s=1.0 (no trust floor) seed=7
+[08:09:49] DONE PLAIN backoff s=1.0 (no trust floor) seed=7 exit=0  67 min
+[08:09:49] RUN PLAIN backoff s=1.0 (no trust floor) seed=8
+[09:16:59] DONE PLAIN backoff s=1.0 (no trust floor) seed=8 exit=0  67 min
+[09:16:59] RUN PLAIN backoff s=1.0 (no trust floor) seed=9
+[10:24:08] DONE PLAIN backoff s=1.0 (no trust floor) seed=9 exit=0  67 min
+[10:24:08] RUN PLAIN backoff s=1.0 (no trust floor) seed=10
+[11:32:16] DONE PLAIN backoff s=1.0 (no trust floor) seed=10 exit=0  68 min
+[11:32:16] ----- control COMPLETE: every seed written (gate skipped: no attackers by design) -----
+===== control 4-10 finished, exit=0 =====
