@@ -124,7 +124,7 @@ weakness. It is now the highest-value remaining experiment, and it is
 
 ---
 
-## 3c. ~~An attack arm that demonstrably hurts~~ — **RUN 2026-12-23. The premise now holds, and the method still does not.**
+## 3c. ~~An attack arm that demonstrably hurts~~ — **COMPLETE at n = 10, 2026-12-24. The campaign's first genuine negative result.**
 
 **What it was for.** Item 3b established that ALIE is too weak for exposure
 to cost measurable accuracy, so every scheduling comparison was anchored to
@@ -135,54 +135,59 @@ run: **sign_flip −0.0709** (per-seed −0.0624, −0.0788, −0.0714) against
 **ALIE −0.0122**. That is **5.8×**, with all three seeds agreeing. The
 campaign finally has a consequential adversary.
 
-**And the schedule still does not matter.** Cost-matched to 1.8% (0.2985 vs
-0.3039 — note sign_flip costs 40% more to verify than ALIE, so the rate had
-to be re-measured, exactly as the runbook insisted):
+**And the schedule still does not matter — now shown at n = 10.** The
+3-seed schedule figures that stood here until 2026-12-24 (log-rank
+z = −0.012, accuracy difference −0.0028, never-caught 0 vs 1) all sat at
+the 0.250 floor and are superseded by the result below; the never-caught
+direction flipped once the seeds arrived.
 
-- log-rank **z = −0.012, p = 0.990** — a dead tie;
-- paired accuracy difference between the schedules **−0.0028**
-  (exact p = 0.7500) against an attack worth **−0.0709**, i.e. the schedule
-  moves about **4%** of what the attack does;
-- never-caught **0 vs 1 of 30** — the direction *reverses* versus ALIE, but
-  with 2 of 3 seeds tied the attainable floor is **1.0000**, so the test
-  could not have returned anything else.
+### DONE. The extension ran and the answer is a real null.
 
-**This closes the standing objection to §2b.** "Exposure and damage look
-decoupled only because ALIE is too weak" has now been tested, and a 5.8×
-more damaging attack did not rescue the method.
+At n = 10 the registered primary endpoint (`PREREGISTRATION.md` B10.2,
+paired accuracy over the whole run) returns **+0.0008, exact p = 0.6289**,
+against an attainable floor of **0.0020**. The floor is the point: the test
+*could* have found an effect and did not, so by B9's definition this is a
+**genuine negative result**, not an uninformative one — the campaign's
+first on this question. The effect is also 9× smaller than the practical
+threshold fixed in advance. All five registered predictions held.
 
-**What is still open, and it is the binding limit.** n = 3, so every exact
-test here sits at its **0.250 floor** and *nothing* is significant —
-including the damage figure. At 10 seeds the floor falls to 0.002 and this
-becomes decidable rather than indicative.
+Every secondary agreed at floor 0.0020: exposure +4.0 appearances
+(p = 0.8477), load +18.4 attacker-rounds (p = 0.8652), RMTTD +0.89
+(p = 0.7051), log-rank z = −0.737 (p = 0.461).
 
-### The 10-seed extension is prepped and ready to start
+**The 3-seed figures were noise, as their floor warned**: never-caught went
+0 vs 1 to **6 vs 4** and the direction flipped.
 
-**Commands:** `RUNBOOK_SIGNFLIP.md`, the boxed section at the top — verified
-against the dispatcher, not written from memory. **14 cells ≈ 15.7 h** in
-two passes.
-
-**Plan:** `PREREGISTRATION.md` **Part B10**, written before the seeds exist.
-It names the **accuracy difference** as this arm's primary endpoint (B2's
-never-caught is degenerate here — floor 1.0000 at n = 3), fixes a
-practical-significance threshold of **0.0071** (10% of the attack's own
-cost) so a tiny-but-significant result cannot be sold as the method working,
-and records five falsifiable predictions.
-
-**Preflight, and it is not optional:**
-
-```
-python3 experiments/preflight_match_p.py 0.2985 sign_flip   # must exit 0
-```
-
-`MATCH_P` must be exactly **0.2985**. The arithmetic sits on a knife edge:
-0.2985 × 1000 = **298.5**, and Python rounds halves to **even**, giving the
-`unif0298` directory that holds seeds 1–3. **0.2986 tags `unif0299`, forks
-the arm and wastes the run** — the same failure that cost three cells when a
-recomputed rate moved 0.2178 → 0.2130. The preflight checks this in a second
-and refuses on a near miss.
+**Cheapest remaining strengthening — PREPPED, see item 3d.** Extend the
+no-attack control to 10 seeds. The attacked arms are at 10 but the control
+is at 3, and a paired comparison can only use shared seeds — so the
+headline damage figure of −0.0709 is still a 3-seed number at its 0.250
+floor.
 
 `DETECTOR_LIMITS.md` §2c has the full table.
+
+---
+
+## 3d. Extend the no-attack control to 10 seeds — PREPPED, 7 cells, ~7.8 h
+
+**What it decides.** Every damage figure in the campaign is still a 3-seed
+number at its 0.250 floor, because a paired comparison can only use the
+seeds both sides share and the control has 3. That includes the **−0.0709**
+the sign_flip argument rests on. This run decides the *premise* of §2c.
+
+**What it cannot change.** The schedule result. B10's primary endpoint is
+backoff vs fixed rate, both already at 10 seeds, and the control is not in
+that comparison. Recorded now so a stronger premise is not later mistaken
+for a changed conclusion.
+
+**Commands:** `RUNBOOK_SIGNFLIP.md`, the NEXT UP box at the top — traced
+through the dispatcher. **Plan and predictions:** `PREREGISTRATION.md`
+Part B11.
+
+**Preflight:** `python3 experiments/preflight_match_p.py --control` — must
+show ONE control directory with seeds [1, 2, 3] and [4..10] missing.
+`BYZ=0` is mandatory; `CLEAN_CONTROL=1` refuses a positive BYZ, so a typo
+stops the run rather than producing an attacked arm under a control name.
 
 ---
 

@@ -247,13 +247,69 @@ an attack with a cost. That was the dependency — and it has now been run.
 
 ---
 
-## 2c. The sign_flip arm: a 5.8× more damaging attack did not make the schedule matter
+## 2c. The sign_flip arm at n = 10: the campaign's first genuine negative result
 
-Landed 2026-12-23, 3 seeds per arm, real BVD, cost-matched to **1.8%**
-(0.2985 vs 0.3039). Note the cost itself: sign_flip runs at **0.2985**
-against ALIE's 0.2135 — a **40% higher** verification cost for the same
-scheduler, which is why the matched rate had to be re-measured rather than
-reused.
+**Completed 2026-12-24, 10 seeds per arm**, real BVD, cost-matched to
+**5.1%** (0.2920 vs 0.3068). Note the cost itself: sign_flip runs at
+**0.2920** against ALIE's 0.2135 — a **37% higher** verification cost for
+the same scheduler, which is why the matched rate had to be re-measured
+rather than reused.
+
+**Why this one is different from everything above it.** Every other null in
+this campaign sat at its own attainable floor, so it could not have
+returned a significant answer whatever the effect. Here the primary
+endpoint's floor is **0.0020** and the observed p is **0.6289** — the test
+*could* have found an effect and did not. By `PREREGISTRATION.md` B9's own
+definition, **that is a real negative result**, and it is the first one the
+campaign has produced on this question.
+
+**The registered primary endpoint (B10.2), paired accuracy, whole run:**
+
+| | value |
+|---|---|
+| backoff − fixed rate | **+0.0008** |
+| exact sign-flip p | **0.6289** (floor 0.0020) |
+| practical threshold (B10.5) | 0.0071 — the observed effect is **9× smaller** |
+
+**Every secondary endpoint agrees, and all are now real nulls** (floor
+0.0020 unless stated):
+
+| endpoint | value | exact p |
+|---|---|---|
+| exposure difference | +4.0 appearances | 0.8477 |
+| unflagged load | +18.4 attacker-rounds | 0.8652 |
+| RMTTD total | +0.89 (= cure +2.00 + timing −1.11) | 0.7051 |
+| log-rank | z = −0.737 | 0.461 |
+| never caught | 6 vs 4 of 100 | 0.7500 (floor **0.0625**, still > α) |
+
+**All five registered predictions held** (B10.6), including the awkward one:
+never-caught remains uninformative by construction even at 10 seeds — 5 of
+10 seeds tie, so its floor is 0.0625, *just* above α. That endpoint has now
+failed to be testable at three different detector qualities and one
+different attack.
+
+> **The 3-seed result was noise, exactly as its floor warned.** At n = 3 this
+> arm showed never-caught **0 vs 1** (backoff better) and a log-rank of
+> z = −0.012. At n = 10 it is **6 vs 4** (backoff slightly worse) and
+> z = −0.737. The direction flipped. Nothing was concluded from the 3-seed
+> values precisely because every one of them sat at the 0.250 floor — and
+> that restraint turned out to be correct.
+
+**What it establishes, stated carefully.** Against an adversary that costs
+**−0.0709** accuracy — 5.8× ALIE — with ten seeds and a floor of 0.002, the
+choice between trust-adaptive backoff and a cost-matched fixed rate changes
+**nothing measurable**: not accuracy, not exposure, not detection time, not
+coverage. The standing objection to §2b — *"exposure and damage look
+decoupled only because ALIE is too weak"* — is now answered on its own
+terms.
+
+**What it does not establish.** One attack, one detector, non-adaptive,
+attacking from round 0 (B10.7). A null here is evidence about *this*
+adversary, not a general law that schedules never matter. The absolute
+damage figure is still a **3-seed** number, because the no-attack control
+has only 3 seeds — the attacked arms have 10, but a paired comparison can
+only use the seeds both sides share. Extending the control is the cheapest
+remaining strengthening: 7 cells, ~7.8 h.
 
 **First, the premise finally holds.** Against the same no-attack control
 (differing in exactly one setting), measured over the whole run:
@@ -268,42 +324,17 @@ campaign finally has an adversary whose detection could buy something. (The
 previously quoted −0.0656 was from 40-round cells; −0.0709 is the 500-round
 figure against the real control.)
 
-**And the schedule still does not matter.**
+**sign_flip's damage is still a 3-seed figure**, and stays one until the
+no-attack control is extended: a paired comparison can only use seeds
+both sides share, and the control has 3.
 
-| | backoff | fixed rate | |
-|---|---|---|---|
-| cost | 0.2985 | 0.3039 | matched to 1.8% |
-| never caught | **0 of 30** | **1 of 30** | direction *reverses* vs ALIE |
-| flag rate | 0.0917 | 0.0699 | 1.31× |
-| median delay | 2.0 | 1.0 | backoff slower here |
-| log-rank | — | — | **z = −0.012, p = 0.990** (a dead tie) |
-| accuracy vs control | −0.0709 | −0.0681 | difference **−0.0028** |
-
-The paired accuracy difference between the two schedules is **−0.0028**
-(exact p = 0.7500) against an attack that costs **−0.0709**. So the schedule
-moves about **4%** of what the attack itself does, in the noise.
-
-**Why this matters more than the ALIE result.** The standing objection to
-§2b was: *"exposure and damage look decoupled only because ALIE is too weak
-— try a real attack."* That objection has now been tested and it does not
-rescue the method. A 5.8× more damaging adversary produced a dead-tie
-log-rank and a schedule difference of 0.0028.
-
-**The binding caveat, and it is not small.** This arm is **n = 3**, so every
-exact test here sits at its **0.250 floor** and *nothing* is significant —
-including the damage figure itself. What is measured is that the schedule's
-effect is small **relative to** an attack cost that is now large and
-consistent across seeds. That is not the same as showing it is zero. Ten
-seeds would decide it; `TODO.md` 3c has the cost.
-
-**Two further measured oddities, both uninformative at n = 3 and both worth
-re-checking at 10 seeds.** The primary endpoint *reverses direction* here
-(backoff 0 never-caught against the fixed rate's 1), but with 2 of 3 seeds
-tied the attainable floor is **1.0000** — the test could not have returned
-anything else. And the RMTTD split reverses too: total −2.77 = cure
-**−3.33** + timing **+0.57**, the opposite arrangement from real BVD's
-+11.00 / −1.90. Against this attack backoff's *coverage* is the better half
-and its *speed* the worse one.
+**The schedule result is above, at n = 10.** The 3-seed schedule figures
+that stood here until 2026-12-24 — never-caught 0 vs 1, log-rank
+z = −0.012, accuracy difference −0.0028, and an RMTTD split of
+−2.77 = cure −3.33 + timing +0.57 — are **superseded**. Every one of them
+sat at the 0.250 floor, and the never-caught direction flipped when the
+seeds arrived. They are recorded here only as the worked example of why
+a number at its floor must not be read as a result.
 
 **Two cautions on reading the table.** The "exposure window" is per-arm (the
 round by which 90% of that arm's load accrued) and is **not comparable across

@@ -1,6 +1,6 @@
 # Start here
 
-**As of 2026-12-23.** Fifteen documents, ~4,900 lines. This page says what is
+**As of 2026-12-24.** Fifteen documents, ~4,900 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
@@ -80,16 +80,18 @@ is **+0.0001, in the wrong direction** for a damage story (p = 0.8379).
 worth ~1.2 accuracy points and the schedule's share of that is below seed
 noise. `DETECTOR_LIMITS.md` §2b.
 
-**The obvious objection has now been tested, and it does not rescue the
-method.** "That only shows ALIE is too weak" — so an attack with a real cost
-was run (2026-12-23). `sign_flip` costs **−0.0709** against the same control,
-**5.8×** ALIE's −0.0122, all 3 seeds agreeing. Against it the two schedules
-differ by **−0.0028** (exact p = 0.7500) and the log-rank is a dead tie,
-**z = −0.012, p = 0.990**. A 5.8× more damaging adversary did not make the
-schedule matter. **Caveat, and it binds:** n = 3, so every exact test there
-sits at its 0.250 floor and nothing is significant — what is measured is that
-the schedule's effect is small *relative to* a now-large attack cost, not
-that it is zero. `DETECTOR_LIMITS.md` §2c, `TODO.md` 3c.
+**The obvious objection has now been tested at 10 seeds, and it does not
+rescue the method.** "That only shows ALIE is too weak" — so an attack with
+a real cost was run. `sign_flip` costs **−0.0709** against the same control,
+**5.8×** ALIE's −0.0122. Against it, the registered primary endpoint
+(paired accuracy, whole run) returns **+0.0008, exact p = 0.6289** with an
+attainable floor of **0.0020**. The floor is what makes this different from
+every other null here: the test **could** have found an effect and did not,
+so this is a **genuine negative result**, the campaign's first on this
+question. Every secondary agrees — exposure +4.0 appearances (p = 0.85),
+RMTTD +0.89 (p = 0.71), log-rank z = −0.737 (p = 0.46). All five predictions
+registered before the seeds existed held. `DETECTOR_LIMITS.md` §2c,
+`PREREGISTRATION.md` B10, `TODO.md` 3c.
 
 ---
 

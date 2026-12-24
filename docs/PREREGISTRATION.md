@@ -358,12 +358,101 @@ Stated before the seeds exist, from the 3-seed values:
 in §2c is wrong and must be retracted**, not qualified. That is the point of
 writing it down.
 
+### B10-RESULT. What the seeds returned (2026-12-24), against the predictions above
+
+**The plan was followed as written. All five predictions held.**
+
+| B10.6 prediction | returned | |
+|---|---|---|
+| accuracy difference within ±0.0071 | **+0.0008** | correct |
+| its exact p does not clear 0.05 | **0.6289** | correct |
+| log-rank z within ±1.5 | **−0.737** | correct |
+| damage within ±0.015 of −0.0709 | **−0.0709** | correct (trivially — the control is still 3 seeds, so this pairing did not change) |
+| never-caught floor still above 0.05 | **0.0625** | correct, and only just |
+
+**The primary endpoint (B10.2) returns a REAL negative result, not an
+uninformative one.** Its attainable floor is **0.0020** — the test could
+have detected an effect at α = 0.05 and did not. By B9's own definition that
+is a genuine negative, and it is the campaign's first on this question. The
+observed difference is also **9× smaller** than the B10.5 practical
+threshold, so it fails on both the statistical and the practical criterion
+that were fixed in advance.
+
+Every secondary agreed, all now with floors of 0.0020: exposure +4.0
+appearances (p = 0.8477), unflagged load +18.4 attacker-rounds (p = 0.8652),
+RMTTD +0.89 (p = 0.7051). `DETECTOR_LIMITS.md` §2c has the full table.
+
+**B10.5 was worth fixing in advance.** Nothing cleared significance, so the
+threshold was never load-bearing — but it was written before the data and
+would have stopped a tiny significant difference being sold as the method
+working. That it was not needed is not evidence it was unnecessary.
+
+**One prediction deserves attention rather than a tick.** Never-caught's
+floor is 0.0625 — above α, so *still* uninformative by construction, at ten
+seeds. That endpoint has now failed to be testable at three detector
+qualities (recall 0.3, 0.5, 0.9) and at a second attack. B2 chose it for a
+good reason, and it has turned out to be unmeasurable nearly everywhere the
+campaign has looked. Any future plan should check an endpoint's variance at
+each arm it will be tested on *before* registering it as primary — the
+lesson B8a drew, now with a fourth instance behind it.
+
 ### B10.7 What this arm cannot settle whatever it returns
 
 It is one attack, one detector, non-adaptive, attacking from round 0. A null
 here is evidence about *this* adversary, not a general claim that schedules
 never matter. `THREAT_MODEL.md` names the attacker's start-time choice as
 the capability that would decide the thesis, and no on-off arm has been run.
+
+---
+
+## Part B11 — Registered plan for extending the NO-ATTACK CONTROL to n = 10
+
+**Written 2026-12-24, before seeds 4–10 of the control exist.**
+
+### B11.1 What this does and does not decide
+
+The attacked arms are at 10 seeds; the control is at 3. A paired comparison
+can only use the seeds both sides share, so **every damage figure in this
+campaign is still a 3-seed number sitting at its 0.250 floor** — including
+the −0.0709 that the whole sign_flip argument rests on.
+
+**It decides:** whether the attacks demonstrably cost accuracy. That is the
+*premise* of §2c.
+
+**It does not touch:** the schedule comparison. B10's primary endpoint is
+backoff vs fixed rate, both already at 10 seeds, and neither arm involves
+the control. **No result in §2c can change because of this run.** Saying so
+now prevents a later temptation to re-read the schedule conclusion in light
+of a stronger premise.
+
+### B11.2 Endpoints
+
+Primary: **attacked − control**, mean server accuracy over rounds 1–500,
+paired per seed, exact sign-flip, α = 0.05 — computed separately for ALIE
+and for sign_flip. Secondary: the final-round and last-20-round windows,
+reported together so the window is never left implicit (correction 19).
+
+### B11.3 Registered predictions
+
+From the 3-seed values, which were unusually consistent:
+
+| quantity | 3-seed value | prediction at n = 10 |
+|---|---|---|
+| sign_flip damage | −0.0709 (−0.0624, −0.0788, −0.0714) | stays within **±0.015**, and its exact p **clears 0.05** |
+| ALIE damage | −0.0122 (−0.0068, −0.0190, −0.0108) | stays within **±0.010**, and its exact p **clears 0.05** |
+| sign_flip ÷ ALIE | 5.8× | stays between **3× and 9×** |
+| B10 primary (accuracy difference) | +0.0008, p = 0.6289 | **unchanged**, because the control is not in that comparison |
+
+**If either damage figure fails to clear 0.05 at ten seeds**, the premise of
+§2c is weaker than claimed and the section must say "direction consistent,
+magnitude not established" rather than quoting the figure as fact.
+
+### B11.4 The floor rule still applies
+
+Compute `attainable_floor()` first. All three control seeds agree in sign
+for both attacks, so if that holds at ten the floor is 0.002 and a null
+would be a real one. If seeds disagree, the floor rises and a non-significant
+result may again be uninformative rather than negative.
 
 ---
 

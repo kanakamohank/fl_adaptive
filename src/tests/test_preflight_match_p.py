@@ -102,14 +102,32 @@ def test_different_rescale_windows_are_different_experiments():
 
 def test_signflip_arm_resolves_cleanly_on_the_real_tree():
     """End to end on the committed cells: the pinned rate must name exactly
-    one experiment holding the three finished seeds."""
+    ONE experiment.
+
+    The seed COUNT is deliberately not asserted. An earlier version pinned
+    it at 3 and went red the moment the arm was legitimately extended to 10
+    -- a test that fails on correct work trains people to ignore it. The
+    property that matters, and that stays true at any seed count, is that
+    the rate resolves to a single directory: two would mean the arm forked.
+    """
     rungs = MOD.existing_uniform_tags("sign_flip")
     if not rungs:
         pytest.skip("sign_flip cells not present in this checkout")
     hits = [(r, t, s) for r, tags in rungs.items()
             for t, s in tags.items() if t == "unif0298"]
-    assert len(hits) == 1, hits
-    assert len(hits[0][2]) == 3
+    assert len(hits) == 1, "expected one uniform tag, got: %r" % (hits,)
+    assert hits[0][2], "the tag resolves but holds no seeds"
+
+
+def test_signflip_arm_has_not_forked():
+    """The failure this whole preflight exists to catch: a second rate
+    inside the same experiment."""
+    rungs = MOD.existing_uniform_tags("sign_flip")
+    if not rungs:
+        pytest.skip("sign_flip cells not present in this checkout")
+    for rung, tags in rungs.items():
+        assert len(tags) == 1, (
+            "sign_flip arm forked: %s holds %s" % (rung, sorted(tags)))
 
 
 def test_exit_zero_for_the_rate_we_will_pin():
@@ -133,3 +151,38 @@ def test_unknown_attack_reports_a_new_arm_rather_than_crashing():
 
 def test_no_arguments_prints_usage_and_fails():
     assert MOD.main(["preflight"]) == 2
+
+
+# --------------------------------------------------------- control mode
+
+def test_control_arm_is_a_single_directory():
+    """The control carries no byz/atk segments, so one rung = one directory.
+    Two would mean they differ in noise, rescale or theta_low -- different
+    controls, not one arm."""
+    dirs = MOD.control_dirs()
+    if not dirs:
+        pytest.skip("no control cells in this checkout")
+    assert len(dirs) == 1, sorted(dirs)
+
+
+def test_control_dirs_excludes_every_attacked_cell():
+    """An attacked directory carries byz and atk segments. Including one
+    would silently compare an attacked arm against itself."""
+    for base in MOD.control_dirs():
+        assert "byz" not in base, base
+        assert "atk-" not in base, base
+
+
+def test_control_preflight_reports_the_missing_seeds():
+    if not MOD.control_dirs():
+        pytest.skip("no control cells in this checkout")
+    assert MOD.main(["preflight", "--control", "1,2,3"]) == 0
+    assert MOD.main(["preflight", "--control",
+                     "1,2,3,4,5,6,7,8,9,10"]) == 0
+
+
+def test_control_mode_defaults_to_ten_seeds():
+    """`--control` with no list is the common case: are all ten there?"""
+    if not MOD.control_dirs():
+        pytest.skip("no control cells in this checkout")
+    assert MOD.main(["preflight", "--control"]) == 0

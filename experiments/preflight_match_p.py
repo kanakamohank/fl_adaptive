@@ -75,10 +75,70 @@ def existing_uniform_tags(attack):
     return out
 
 
+def control_dirs():
+    """No-attack control directories (backoff, byz = 0) and their seeds.
+
+    A control carries no byz/atk segments in its path, because the tag code
+    only adds them when byzantine_fraction > 0. So the control for one rung
+    is a single directory, and more than one means the rungs differ in
+    something -- noise, rescale, theta_low -- which makes them different
+    controls and not one arm.
+    """
+    out = {}
+    for d in sorted(glob.glob(os.path.join(
+            _ROOT, "results/long500/r500", "*pol-backoff*"))):
+        base = os.path.basename(d)
+        if "byz" in base or "atk-" in base:
+            continue
+        out[base] = sorted(
+            os.path.basename(s) for s in
+            glob.glob(os.path.join(d, "skip00", "*seed*")))
+    return out
+
+
+def check_control(want_seeds) -> int:
+    """Report the control arm: one directory, and which seeds are missing."""
+    dirs = control_dirs()
+    print("NO-ATTACK CONTROL (backoff, byzantine_fraction = 0)")
+    if not dirs:
+        print("\nNo control cells on disk at all.")
+        return 1
+    print("\nControl directories found: %d" % len(dirs))
+    for base, seeds in sorted(dirs.items()):
+        nums = sorted(int(re.search(r"seed(\d+)", s).group(1))
+                      for s in seeds if re.search(r"seed(\d+)", s))
+        print("   %s" % base)
+        print("      %2d seed(s): %s" % (len(nums), nums))
+    if len(dirs) > 1:
+        print("\nREFUSE: more than one control directory. These are different")
+        print("controls (they differ in noise, rescale or theta_low), not one")
+        print("arm -- adding seeds would extend whichever one your settings")
+        print("happen to name. Decide which rung you are controlling for.")
+        return 1
+
+    base, seeds = next(iter(dirs.items()))
+    have = sorted(int(re.search(r"seed(\d+)", s).group(1))
+                  for s in seeds if re.search(r"seed(\d+)", s))
+    missing = [s for s in want_seeds if s not in have]
+    print("\nWanted seeds: %s" % want_seeds)
+    if not missing:
+        print("OK: every wanted seed is already present. Nothing to run.")
+        return 0
+    print("MISSING:      %s   <-- the run will add exactly these" % missing)
+    print("\nOK: one control directory, so the new seeds land beside the")
+    print("existing ones. Re-run this after the run: it must still show ONE")
+    print("directory, now holding %d seeds." % len(want_seeds))
+    return 0
+
+
 def main(argv) -> int:
     if len(argv) < 2:
         print(__doc__)
         return 2
+    if argv[1] == "--control":
+        want = [int(x) for x in argv[2].split(",")] if len(argv) > 2 \
+            else list(range(1, 11))
+        return check_control(want)
     p = argv[1]
     attack = argv[2] if len(argv) > 2 else "alie"
     want = tag_for(p)
