@@ -1,17 +1,22 @@
 # Start here
 
-**As of 2026-12-24.** Fifteen documents, ~4,900 lines. This page says what is
+**As of 2026-12-24.** Sixteen documents, ~5,600 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
+> **Defending or assessing the work?** **`docs/FINAL_POSITION.md`** is the
+> page to read: what is claimed, what is not, and how strong each claim
+> is — graded ESTABLISHED / MEASURED / UNTESTABLE, with the open items and
+> the questions an examiner will press on.
+>
 > **New to the project, or to federated learning?** Read
 > **`docs/HEADLINE.md`** first. It builds the whole finding from nothing,
 > assumes no background, and names the script behind every number. This page
 > assumes you already know the setting.
 >
-> **About to run the next experiment?** `docs/RUNBOOK_SIGNFLIP.md` is the
-> step-by-step for the sign_flip arm, including the decision rule fixed
-> before the data and the two reasons it must be two passes.
+> **Every queued experiment is closed** (2026-12-24). `docs/TODO.md` holds
+> what remains, none of it blocking; `docs/RUNBOOK_SIGNFLIP.md` is kept as
+> the worked example of how an arm was run and checked.
 >
 > **Want the findings as pictures?** `docs/FIGURES.md` indexes six figures in
 > `results/_figures/`, one per finding, regenerated from the raw runs by
