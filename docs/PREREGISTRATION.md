@@ -405,6 +405,57 @@ the capability that would decide the thesis, and no on-off arm has been run.
 
 ---
 
+## Part B11 — Registered plan for extending the NO-ATTACK CONTROL to n = 10
+
+**Written 2026-12-24, before seeds 4–10 of the control exist.**
+
+### B11.1 What this does and does not decide
+
+The attacked arms are at 10 seeds; the control is at 3. A paired comparison
+can only use the seeds both sides share, so **every damage figure in this
+campaign is still a 3-seed number sitting at its 0.250 floor** — including
+the −0.0709 that the whole sign_flip argument rests on.
+
+**It decides:** whether the attacks demonstrably cost accuracy. That is the
+*premise* of §2c.
+
+**It does not touch:** the schedule comparison. B10's primary endpoint is
+backoff vs fixed rate, both already at 10 seeds, and neither arm involves
+the control. **No result in §2c can change because of this run.** Saying so
+now prevents a later temptation to re-read the schedule conclusion in light
+of a stronger premise.
+
+### B11.2 Endpoints
+
+Primary: **attacked − control**, mean server accuracy over rounds 1–500,
+paired per seed, exact sign-flip, α = 0.05 — computed separately for ALIE
+and for sign_flip. Secondary: the final-round and last-20-round windows,
+reported together so the window is never left implicit (correction 19).
+
+### B11.3 Registered predictions
+
+From the 3-seed values, which were unusually consistent:
+
+| quantity | 3-seed value | prediction at n = 10 |
+|---|---|---|
+| sign_flip damage | −0.0709 (−0.0624, −0.0788, −0.0714) | stays within **±0.015**, and its exact p **clears 0.05** |
+| ALIE damage | −0.0122 (−0.0068, −0.0190, −0.0108) | stays within **±0.010**, and its exact p **clears 0.05** |
+| sign_flip ÷ ALIE | 5.8× | stays between **3× and 9×** |
+| B10 primary (accuracy difference) | +0.0008, p = 0.6289 | **unchanged**, because the control is not in that comparison |
+
+**If either damage figure fails to clear 0.05 at ten seeds**, the premise of
+§2c is weaker than claimed and the section must say "direction consistent,
+magnitude not established" rather than quoting the figure as fact.
+
+### B11.4 The floor rule still applies
+
+Compute `attainable_floor()` first. All three control seeds agree in sign
+for both attacks, so if that holds at ten the floor is 0.002 and a null
+would be a real one. If seeds disagree, the floor rises and a non-significant
+result may again be uninformative rather than negative.
+
+---
+
 ## Part C — The 500-round control result
 
 Run before this plan and reported here because it is the premise everything

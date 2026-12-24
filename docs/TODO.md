@@ -158,13 +158,36 @@ Every secondary agreed at floor 0.0020: exposure +4.0 appearances
 **The 3-seed figures were noise, as their floor warned**: never-caught went
 0 vs 1 to **6 vs 4** and the direction flipped.
 
-**Cheapest remaining strengthening:** extend the NO-ATTACK CONTROL to 10
-seeds (7 cells, ~7.8 h). The attacked arms are at 10 but the control is at
-3, and a paired comparison can only use shared seeds — so the headline
-damage figure of −0.0709 is still a 3-seed number sitting at its 0.250
+**Cheapest remaining strengthening — PREPPED, see item 3d.** Extend the
+no-attack control to 10 seeds. The attacked arms are at 10 but the control
+is at 3, and a paired comparison can only use shared seeds — so the
+headline damage figure of −0.0709 is still a 3-seed number at its 0.250
 floor.
 
 `DETECTOR_LIMITS.md` §2c has the full table.
+
+---
+
+## 3d. Extend the no-attack control to 10 seeds — PREPPED, 7 cells, ~7.8 h
+
+**What it decides.** Every damage figure in the campaign is still a 3-seed
+number at its 0.250 floor, because a paired comparison can only use the
+seeds both sides share and the control has 3. That includes the **−0.0709**
+the sign_flip argument rests on. This run decides the *premise* of §2c.
+
+**What it cannot change.** The schedule result. B10's primary endpoint is
+backoff vs fixed rate, both already at 10 seeds, and the control is not in
+that comparison. Recorded now so a stronger premise is not later mistaken
+for a changed conclusion.
+
+**Commands:** `RUNBOOK_SIGNFLIP.md`, the NEXT UP box at the top — traced
+through the dispatcher. **Plan and predictions:** `PREREGISTRATION.md`
+Part B11.
+
+**Preflight:** `python3 experiments/preflight_match_p.py --control` — must
+show ONE control directory with seeds [1, 2, 3] and [4..10] missing.
+`BYZ=0` is mandatory; `CLEAN_CONTROL=1` refuses a positive BYZ, so a typo
+stops the run rather than producing an attacked arm under a control name.
 
 ---
 

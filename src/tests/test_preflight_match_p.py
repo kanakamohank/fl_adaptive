@@ -151,3 +151,38 @@ def test_unknown_attack_reports_a_new_arm_rather_than_crashing():
 
 def test_no_arguments_prints_usage_and_fails():
     assert MOD.main(["preflight"]) == 2
+
+
+# --------------------------------------------------------- control mode
+
+def test_control_arm_is_a_single_directory():
+    """The control carries no byz/atk segments, so one rung = one directory.
+    Two would mean they differ in noise, rescale or theta_low -- different
+    controls, not one arm."""
+    dirs = MOD.control_dirs()
+    if not dirs:
+        pytest.skip("no control cells in this checkout")
+    assert len(dirs) == 1, sorted(dirs)
+
+
+def test_control_dirs_excludes_every_attacked_cell():
+    """An attacked directory carries byz and atk segments. Including one
+    would silently compare an attacked arm against itself."""
+    for base in MOD.control_dirs():
+        assert "byz" not in base, base
+        assert "atk-" not in base, base
+
+
+def test_control_preflight_reports_the_missing_seeds():
+    if not MOD.control_dirs():
+        pytest.skip("no control cells in this checkout")
+    assert MOD.main(["preflight", "--control", "1,2,3"]) == 0
+    assert MOD.main(["preflight", "--control",
+                     "1,2,3,4,5,6,7,8,9,10"]) == 0
+
+
+def test_control_mode_defaults_to_ten_seeds():
+    """`--control` with no list is the common case: are all ten there?"""
+    if not MOD.control_dirs():
+        pytest.skip("no control cells in this checkout")
+    assert MOD.main(["preflight", "--control"]) == 0

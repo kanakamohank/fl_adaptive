@@ -1,79 +1,82 @@
 # Runbook: the sign_flip arm, start to finish
 
-> ## Seeds 1–3 are DONE (2026-12-23). To extend to 10, use this section and skip the rest.
+> ## NEXT UP — extend the NO-ATTACK CONTROL to 10 seeds (7 cells, ~7.8 h)
 >
-> **Result so far:** sign_flip costs **−0.0709** accuracy against the control
-> (5.8× ALIE), and the two schedules still differ by only **−0.0028**
-> (exact p = 0.7500) with a dead-tie log-rank (z = −0.012, p = 0.990). Every
-> test sits at the n = 3 floor of 0.250, so nothing is decided.
-> `DETECTOR_LIMITS.md` §2c. The plan for this extension — including which
-> endpoint is primary and what would falsify the current conclusion — is
-> **`PREREGISTRATION.md` Part B10**. Read it before you start, not after.
+> **Why.** The attacked arms are at 10 seeds; the control is at 3. A paired
+> comparison can only use the seeds both sides share, so **every damage
+> figure is still a 3-seed number at its 0.250 floor** — including the
+> **−0.0709** that the whole sign_flip argument rests on. This run decides
+> the *premise* of §2c.
 >
-> **Cost:** 14 cells, **~15.7 h** at the measured 4,008–4,067 s per cell.
+> **It cannot change the schedule result.** B10's primary endpoint is backoff
+> vs fixed rate, both already at 10, and the control is not in that
+> comparison. Plan and predictions: `PREREGISTRATION.md` **Part B11**.
 >
-> ### Step A — preflight the pinned rate (10 seconds, do not skip)
+> ### Step A — preflight
 >
 > ```bash
-> python3 experiments/preflight_match_p.py 0.2985 sign_flip
+> python3 experiments/preflight_match_p.py --control
 > ```
 >
-> **Must print `OK` and exit 0.** It checks that `0.2985` still names the
-> `unif0298` directory holding seeds 1–3, so `--skip-completed` will
-> recognise them. The arithmetic is on a knife edge: `0.2985 × 1000` is
-> exactly **298.5**, and Python rounds halves to **even**, giving 298.
-> **`0.2986` would tag `unif0299`, fork the arm, and waste the run** — which
-> is not hypothetical, it is what happened to the ALIE arm when a recomputed
-> rate moved 0.2178 → 0.2130 and three cells were lost.
+> Must show **one** control directory holding seeds `[1, 2, 3]` and list
+> `[4, 5, 6, 7, 8, 9, 10]` as missing. More than one directory means the
+> controls differ in noise, rescale or theta_low and are not one arm.
 >
-> ### Step B — the backoff seeds (~7.8 h)
+> ### Step B — the run (~7.8 h)
+>
+> **`BYZ=0` is mandatory.** `CLEAN_CONTROL=1` refuses to start with a
+> positive `BYZ`, so a typo stops the run rather than quietly producing an
+> attacked arm under a control name. No `MATCH_P` here: the control is
+> backoff-only, with no matched comparator to name.
 >
 > ```bash
 > nohup bash -c '
-> ATTACK_TYPES=sign_flip PLAIN_ONLY=1 BACKOFF_ONLY=1 \
->   BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
+> CLEAN_CONTROL=1 BYZ=0 \
+>   NOISE=0.0 RESCALE=0.5,20.0 \
 >   PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=10 PY=.venv/bin/python3 \
 >   bash experiments/run_long500_all.sh
-> echo "===== sign_flip backoff 4-10 finished, exit=$? ====="
-> ' > signflip_backoff_10.out 2>&1 &
+> echo "===== control 4-10 finished, exit=$? ====="
+> ' > control_10.out 2>&1 &
 > ```
 >
-> ### Step C — the matched uniform seeds (~7.8 h)
+> Expect `----- control COMPLETE: every seed written -----` and exit 0. The
+> gate is skipped for this arm **by design** — a control has no attackers,
+> so "attacks executed > 0" would fail on a correct run.
 >
-> **`MATCH_P` is mandatory here and must be exactly `0.2985`.** Without it the
-> stage recomputes the rate from all ten backoff cells, which will move it off
-> 0.2985 and fork the arm.
+> **The cells must land here**, the same directory as seeds 1–3 (no `byz` or
+> `atk` segment, because the tag code adds those only when attackers exist):
 >
-> ```bash
-> nohup bash -c '
-> ATTACK_TYPES=sign_flip PLAIN_ONLY=1 MATCH_P=0.2985 \
->   BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 \
->   PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=10 PY=.venv/bin/python3 \
->   bash experiments/run_long500_all.sh
-> echo "===== sign_flip uniform 4-10 finished, exit=$? ====="
-> ' > signflip_uniform_10.out 2>&1 &
+> ```
+> ..._pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_tlow000/
 > ```
 >
-> ### Step D — check, then analyse
+> ### Step C — check, then analyse
 >
 > ```bash
-> python3 experiments/preflight_match_p.py 0.2985 sign_flip   # still ONE tag
-> python3 experiments/long500_gate.py                         # PASS everywhere
-> python3 experiments/verify_claims.py                        # must stay 26/26
-> python3 experiments/analyse_long500.py | grep -A9 sign_flip
+> python3 experiments/preflight_match_p.py --control   # still ONE dir, now 10 seeds
+> python3 experiments/verify_claims.py                 # must stay 26/26
+> python3 -I experiments/verify_attack_damage.py
 > python3 -I experiments/verify_damage_before_detection.py
-> python3 experiments/verify_targeting_decomposition.py
-> python3.13 experiments/make_figures.py
 > ```
 >
-> **Two things must hold or something is wrong:** `verify_claims` stays at
-> **26/26** (no ALIE claim may move), and the preflight still reports exactly
-> **one** uniform tag for sign_flip. A second tag means the arm forked and the
-> seeds are not comparable.
+> Then apply **B11** as written: the damage figures are the primary endpoint,
+> the floor is computed before any null is read, and §2c's schedule
+> conclusion is **not** revisited — nothing in this run bears on it.
+
+---
+
+> ## The sign_flip arm is COMPLETE at 10 seeds (2026-12-24). Nothing below needs running.
 >
-> **Then apply B10 as written** — primary endpoint first, floors computed
-> before any null is read, and the 0.0071 practical threshold applied
-> whatever the p-value says.
+> **Result.** sign_flip costs **−0.0709** accuracy against the control
+> (5.8× ALIE). The registered primary endpoint — paired accuracy, whole
+> run — returns **+0.0008, exact p = 0.6289** against an attainable floor of
+> **0.0020**: the test could have found an effect and did not, so this is a
+> **genuine negative result**, not an uninformative one. All five registered
+> predictions held. `DETECTOR_LIMITS.md` §2c, `PREREGISTRATION.md`
+> B10-RESULT.
+>
+> The commands below are kept as the worked example of the two-pass
+> sequence, and because the same shape applies to any future attack arm.
 
 ---
 
