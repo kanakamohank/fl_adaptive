@@ -379,7 +379,9 @@ def main() -> int:
             ("recall 0.3", 840, 1466, 379.7, 688.7),
             ("recall 0.5", 84, 162, 92.0, 214.3),
             ("recall 0.9", 61, 54, 45.0, 56.3),
-            ("sign_flip", 327, 415, 427.3, 616.0)):
+            # n=10 values (2026-12-24). At n=3 they were 327 / 415 / 427.3 /
+            # 616.0 -- the anchors caught the change, which is their job.
+            ("sign_flip", 1349, 1309, 624.1, 605.7)):
         if name in exposure:
             be, ue, seeds = exposure[name]
             for lbl, g, w in (("exp backoff", sum(be[s][0] for s in seeds),
