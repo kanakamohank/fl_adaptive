@@ -1,4 +1,4 @@
-# Related work: three papers, and what each does to our position
+# Related work: four papers, and what each does to our position
 
 **Read 2026-12-25.** None of these has been reproduced locally. Every figure
 below is a *claim from the paper*, not a measurement — the standard this
@@ -9,8 +9,9 @@ project applies to its own numbers applies doubly to someone else's.
 | **ADAPT** (arXiv 2612.34076v1, Deressa & Hasan, Waterloo, 21 Dec 2026) | reputation-based client selection under regime-switching adversaries | **proves our empirical result as a theorem, and runs our missing experiment** |
 | **KeTS** (arXiv 2501.06729v1, Gangwal, Conti, Pauselli, 12 Jan 2025) | kernel trust segmentation, temporal self-consistency | complement: temporal signal vs our spatial one |
 | **"Where to check an AI alarm"** (arXiv 2612.24059v1, Xu, Cheng & Yu, 15 Dec 2026, math.ST) | where to place gold-standard labels when auditing a change-point alarm | **not federated learning**; the formal version of a bias we found empirically |
+| **LiBRA** (arXiv 2610.27357v1, Tijani, Jiang & Liu, Deakin, 19 Oct 2026) | Byzantine-robust selection from output logits instead of parameters | in scope but **not** a free detector: cost moves to the client, i.i.d. only |
 
-> **Note on the links given.** The uploaded PDF is ADAPT, arXiv
+> **Note on the links given.** The first uploaded PDF is ADAPT, arXiv
 > **2612.34076v1**. The URL supplied alongside it, arXiv **2612.24059v1**, is
 > a different paper — a statistics paper with no clients, rounds or
 > adversaries. Both are covered here because both bear on the work, but they
@@ -140,7 +141,72 @@ problem.
 
 ---
 
-## 4. What this does to our position
+## 4. LiBRA — a cheaper place to look, not a better one
+
+**What it is.** Krum, Multi-Krum and Bulyan decide who to trust by comparing
+clients' *parameter vectors* — tens of thousands to millions of numbers each.
+LiBRA replaces that with a **logit fingerprint**: the server sends each client
+a small fixed probe batch, the client returns its model's class-score matrix
+(C x C, so 10 x 10 on CIFAR-10), and the same selection rules run on those
+instead. Nothing about Krum changes except what it measures.
+
+**Why the thesis should care.** Our headline result is that the ceiling on a
+verification schedule is the detector it schedules, and our detector sits at
+**AUC 0.5151** (`verify_detector_cohort.py`, pooled over all cohort sizes,
+re-run this session). The obvious next question is whether a *better* signal
+exists. LiBRA is a candidate: it claims **AUC 0.988-1.000** against parameter
+distance's **0.993-1.000** (p. 8, Table 5).
+
+**Three reasons that comparison is not the rescue it looks like.**
+
+1. **The settings are not comparable.** LiBRA is evaluated **i.i.d.** on
+   Fashion-MNIST and CIFAR-10, with 100 clients, exactly f = 2 adversaries in
+   every cohort of 10, 100 rounds, 3 repeats. Ours is **Dirichlet alpha = 1.0**,
+   50 clients, cohort 10, ALIE at z = 1, 500 rounds, 10 seeds. The paper's own
+   limitations say heterogeneous data is **untested** and adaptive adversaries
+   are **future work** (Remark 4). ALIE is an adaptive adversary on
+   non-i.i.d. data: the two settings barely overlap. 0.988 vs 0.5151 is not a
+   like-for-like gap, and quoting it as one would be the exact mistake this
+   project keeps correcting.
+2. **It is not an improvement over what it replaces.** Per-cell medians differ
+   from parameter distance by **at most 0.006, and by 0.000 at the median**;
+   precision@m differs by **0.000** (Table 5). LiBRA's claim is *parity at
+   lower server cost*, not better detection. A tie at 0.99 in an i.i.d.
+   setting says nothing about a coin-flip at alpha = 1.0.
+3. **The cost is moved, not removed.** Server-side comparison is
+   **291x / 5,524x / 49,090x** cheaper (parameter dimensions d = 29,130 /
+   552,362 / 4,909,002), but the client must run the probe batch: **78% to
+   217% of a local training round**. The paper says so itself — *"a shift in
+   where the work is done ... rather than a reduction in total work."*
+   **This is the finding that matters for us.** TODO item 5's hybrid design
+   assumed a cheap always-on score that a verification schedule could consult
+   for free. LiBRA is not that. Budgeting it means budgeting roughly one extra
+   local epoch per client per probe, which is the same currency our cost-matched
+   arms already spend on verification. **Measured from the paper: there is no
+   free score here.** Whether a probe beats a verification at equal cost is an
+   open question, not a given.
+
+**The gap it does expose.** LiBRA's selection reads **no client parameters at
+all**, so it composes with secure aggregation. Our BVD reads projected
+parameter blocks, so it does not. That is a real limitation of our design that
+we have not stated anywhere, and it belongs in the limitations section whether
+or not we ever use logits.
+
+**Verdict: in scope, low priority, one honest sentence.** Not out of place —
+it is the same problem, one layer up. But it does not raise our detector, and
+adopting it would mean re-running the campaign on i.i.d. data to match a
+setting we deliberately left behind. The defensible use is a citation: *a
+contemporaneous line of work improves the cost and privacy profile of
+distance-based selection without improving its accuracy, and reports no
+results under heterogeneity.*
+
+**Provenance:** every number above is read from the supplied PDF (Table 5,
+p. 8; cost discussion p. 9; Remark 4). **Nothing was reproduced locally and
+no LiBRA code was run.** Our 0.5151 is ours, from `verify_detector_cohort.py`.
+
+---
+
+## 5. What this does to our position
 
 **Strengthened.** ADAPT independently derives the mechanism behind our
 headline result. `FINAL_POSITION.md` §1's corollary — *the ceiling on a
@@ -165,3 +231,13 @@ from *untestable*.
 3. **Measure the detector in all three systems** — ours (done: AUC 0.5151),
    KeTS (E1), ADAPT (alignment-score variance). None of the three papers
    reports an AUC. That is the gap our instrument already fills.
+4. **Re-scope TODO item 5 (hybrid architecture).** It assumed a cheap
+   always-on score. LiBRA is the closest published candidate and it is
+   **not cheap on the client** (78%-217% of a local training round, p. 9).
+   Item 5 should either name a score whose cost is actually known, or be
+   restated as a cost-accounting question rather than an architecture.
+
+**Also add to limitations:** BVD reads projected client parameters, so it is
+**not secure-aggregation compatible**. LiBRA's logit route is. We have never
+said this; it is a genuine limitation of our design, independent of whether we
+adopt logits.

@@ -234,6 +234,15 @@ def _config_tag(args) -> str:
         parts.append(f"byz{int(round(_bf * 100)):03d}")
         _at = str(getattr(args, "attack_types", "null_space") or "null_space")
         parts.append("atk-" + _at.replace(",", "-"))
+        # Tag the non-default schedule only. Every directory already on disk
+        # was produced by the always-on schedule, so adding a segment for it
+        # would orphan them from --skip-completed; omitting a segment for a
+        # real schedule would let --skip-completed reuse an always-on run as
+        # if it were a clean_surge run. Same failure mode as atk-, byz, floor
+        # and refall.
+        _sch = str(getattr(args, "attack_schedule", "always") or "always")
+        if _sch != "always":
+            parts.append("sch-" + _sch.replace("_", ""))
     # Only tag the non-default family. Every directory on disk was produced
     # by the dense Gaussian, so adding a segment for it would orphan them
     # from --skip-completed; omitting a segment for count_sketch would let
@@ -569,6 +578,8 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         num_clients=args.num_clients,
         clients_per_round=args.clients_per_round,
         byzantine_fraction=float(getattr(args, "byzantine_fraction", 0.0)),
+        attack_schedule=str(getattr(args, "attack_schedule", "always")
+                            or "always"),
         attack_types=[a.strip() for a in
                       str(getattr(args, "attack_types", "null_space")
                           or "null_space").split(",") if a.strip()],
@@ -1117,6 +1128,24 @@ def main():
                              "= inner-product manipulation), lambda for "
                              "scaling, noise fraction for gaussian, z for "
                              "alie. Default '1.0' = one intensity for all.")
+    parser.add_argument("--attack-schedule", default="always",
+                        dest="attack_schedule",
+                        metavar="always|clean_surge|gradual_infiltration|multi_regime",
+                        help="WHEN the attackers poison, as opposed to HOW. "
+                             "'always' (default) is every round, this repo's "
+                             "historical behaviour, so existing results "
+                             "reproduce unchanged. The other three are "
+                             "ADAPT's on-off threat models (arXiv "
+                             "2612.34076v1 pp. 22-23): clean_surge "
+                             "(0 -> 0.4 -> 0 of the population, boundaries at "
+                             "T/3 and 2T/3), gradual_infiltration (0.1 -> 0.5 "
+                             "linear), multi_regime (0.10/0.30/0.50/0.20 over "
+                             "four equal blocks). An attacker the schedule "
+                             "leaves inactive TRAINS HONESTLY that round. "
+                             "--byzantine-fraction must fund the schedule's "
+                             "peak (>= 0.4 for clean_surge, >= 0.5 for the "
+                             "other two) or the run is refused before it "
+                             "starts rather than silently clipped.")
     parser.add_argument("--no-adaptive-evasion", action="store_true",
                         dest="no_adaptive_evasion",
                         help="Make attackers NAIVE: poison every round, even "
@@ -1127,7 +1156,7 @@ def main():
                              "EFFECTIVE attack fraction well below the "
                              "nominal --byzantine-fraction, so report the "
                              "effective figure. Use this flag for the "
-                             "headline '20% Byzantine' arm.")
+                             "headline '20%% Byzantine' arm.")
     parser.add_argument("--allow-signal-to-override-detector",
                         action="store_true",
                         dest="allow_signal_to_override_detector",
@@ -1380,6 +1409,31 @@ def main():
             f"the Ray worker and raises 'Unknown client type' only after the "
             f"run has started."
         )
+    # Refuse an unknown or unfundable schedule HERE, not inside the Ray
+    # worker: a clipped run completes and its numbers look like the
+    # schedule's, which is worse than a crash.
+    _sch = str(getattr(args, "attack_schedule", "always") or "always")
+    from src.attacks.attack_schedule import SCHEDULES as _SCHEDULES
+    if _sch not in _SCHEDULES:
+        raise SystemExit(
+            f"--attack-schedule: unknown {_sch!r}. Known: "
+            f"{sorted(_SCHEDULES)}."
+        )
+    if _sch != "always":
+        from src.attacks.attack_schedule import schedule_shortfall
+        _pool = int(args.num_clients * args.byzantine_fraction)
+        _rep = schedule_shortfall(_sch, int(args.rounds),
+                                  int(args.num_clients), _pool)
+        if _rep["is_clipped"]:
+            raise SystemExit(
+                f"--attack-schedule={_sch} needs up to "
+                f"{_rep['peak_requested_attackers']} attackers active at "
+                f"once, but --byzantine-fraction={args.byzantine_fraction} "
+                f"gives a pool of {_pool} out of {args.num_clients}. "
+                f"{len(_rep['clipped_rounds'])} of {args.rounds} rounds "
+                f"would be clipped. Set --byzantine-fraction "
+                f">= {_rep['required_byzantine_fraction']}."
+            )
     if _exp is not None and int(getattr(args, "label_noise_num_classes", 10)) != _exp:
         raise SystemExit(
             f"--dataset={args.dataset} requires --label-noise-num-classes={_exp}; "

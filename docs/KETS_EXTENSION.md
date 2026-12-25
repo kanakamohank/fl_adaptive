@@ -67,8 +67,39 @@ the reason claimed.
 
 We already have the instrument: `verify_detector_cohort.py` computes
 exactly this (AUC by cohort, flag rates, anchored), and
-`verify_auc.py` computes the dose curve. Both would need only a new score
-column.
+`verify_auc.py` computes the dose curve.
+
+**Correction (2026-12-25): E1 cannot be done from the runs we already have.**
+An earlier draft of this section said both scripts "would need only a new
+score column". That was an assumption, and it is wrong. KeTS's signal is the
+**cosine similarity and L2 distance between a client's own update this round
+and its own update last round**. Checking a stored `pipeline_results.json`,
+the only per-client fields recorded each round are:
+
+```
+['argmax_block', 'cohort_size_at_argmax', 'max_z',
+ 'rank_raw_at_argmax', 'raw_dist_at_argmax', 'sigma_sq_at_argmax']
+```
+
+No raw update vectors, and the `verified_cosines` / `promoted_cosines` lists
+come back **empty**. There is nothing to compute a client-vs-its-own-past
+distance from. *(Evidence: direct read of a stored results file for the
+long500 ALIE arm, this session.)*
+
+**So the actual E1 task is one step earlier:** instrument the strategy to
+**log the KeTS temporal signal per client per round** (own-previous cosine
+and L2), then re-run. The payoff is better than reproducing KeTS's paper: one
+re-run yields **both detectors' AUC on identical data, identical clients,
+identical attack** — a head-to-head our existing instrument can score the
+moment the column exists. No public code for KeTS was found, so a from-scratch
+reproduction would in any case be our implementation of their description, not
+theirs.
+
+**Cost:** two floats per client per round (~10 per round at cohort 10;
+~5,000 floats over a 500-round run) plus one retained previous-update vector
+per client. Cheap to log, but the retained vector is the real cost at scale:
+one model-sized array per client, so it must be stored as the two scalars and
+the vector dropped, not accumulated.
 
 **Why it is decisive:** if the trust score has high AUC, KeTS is a genuinely
 strong detector and §E4 becomes the interesting question. If it is near
