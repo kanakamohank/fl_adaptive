@@ -1,0 +1,179 @@
+# KeTS (arXiv 2501.06729v1) — related work, and what our result says about extending it
+
+**Provenance.** The paper was read in full from
+`https://arxiv.org/html/2501.06729v1` on 2026-12-25. Every figure below is
+as reported there; **none of it has been reproduced locally**, and the paper
+has no public code link that was found. Treat all KeTS numbers on this page
+as *claims from the paper*, not as measurements, until reproduced — the
+distinction this project applies to its own numbers applies doubly here.
+
+**KeTS: Kernel-based Trust Segmentation against Model Poisoning Attacks.**
+Ankit Gangwal, Mauro Conti, Tommaso Pauselli. arXiv, 12 Jan 2025. No venue
+stated.
+
+---
+
+## 1. What KeTS does, and why it is the complement of our work
+
+**Their signal is temporal; ours is spatial.** That one sentence is the
+whole relationship.
+
+| | this thesis (TAVS-ESP) | KeTS |
+|---|---|---|
+| **what is measured** | cross-client: a client's block distance to a leave-one-out median of *other* verified clients, on ESP projections | temporal self-consistency: cosine similarity and L2 between **the same client's own** consecutive updates (Eq. 3–4) |
+| **what the score drives** | *who gets verified* — a verification schedule under a budget | *who gets aggregated* — segment and exclude |
+| **trust dynamics** | backoff with recovery; trust rises again | `Trust^t = max(0, Trust^{t−1} − β·d)`, **monotone decreasing**; a client at 0 is removed permanently |
+| **cross-client step** | the leave-one-out median itself | only the KDE over trust scores, to find a cut point |
+| **detector quality** | **measured: AUC 0.5151** pooled, 0.5220 unrationed | **not measured — no TPR, FPR, precision, recall or AUC is reported** |
+| **budget** | explicit, ~21% of client-rounds verified | none; every sampled client is scored for free |
+
+KeTS reports fidelity 83.67% / 61.31% (MNIST / Fashion-MNIST) against FedAvg
+83.77% / 61.30%, robustness ">82%" and ">60%" under attack, and an abstract
+claim of beating the best baseline by ">24%" and ">14%" — without stating
+whether those are points or relative.
+
+---
+
+## 2. The one observation that matters most
+
+**KeTS evaluates a detector using only end-task accuracy.** There are no
+detection metrics anywhere in the paper.
+
+This project's central methodological finding is that **end accuracy is a
+poor proxy for detector quality**. We measured a detector at **AUC 0.5151 —
+chance** — while the accuracy difference between two schedules built on it
+was **+0.0008** (p = 0.6289). Accuracy simply does not resolve the thing the
+defence is claiming to do. A defence can look excellent on accuracy for
+reasons that have nothing to do with detection, and KeTS has a concrete
+candidate for exactly that: flagged attackers' **data is removed from
+training**, and the paper notes this excluded data "may contain the majority
+of samples for a particular class". Whether the baselines receive the same
+exclusion is not stated. If they do not, the comparison is confounded and
+part of the reported gain is a data-curation effect rather than a detection
+effect.
+
+**So the first extension is not a new method — it is a measurement.**
+
+---
+
+## 3. Extensions, in priority order
+
+### E1. Measure KeTS's detector (highest value, lowest cost)
+
+Compute the **AUC of the trust score** as a classifier of malicious vs
+benign, per round, plus TPR/FPR at the KDE cut point. This is the number the
+paper never reports and the one that decides whether the method works for
+the reason claimed.
+
+We already have the instrument: `verify_detector_cohort.py` computes
+exactly this (AUC by cohort, flag rates, anchored), and
+`verify_auc.py` computes the dose curve. Both would need only a new score
+column.
+
+**Why it is decisive:** if the trust score has high AUC, KeTS is a genuinely
+strong detector and §E4 becomes the interesting question. If it is near
+chance, then the accuracy gains come from the data-removal confound, and
+that is a publishable correction.
+
+### E2. The adaptive adversary KeTS's assumption invites
+
+KeTS rests on malicious updates "changing inconsistently" round to round.
+Every attack it is tested against (Trim-Attack, Krum-Attack, Min-Max,
+Min-Sum) was designed against **other** aggregators and is not re-optimised
+against the cosine/L2 signal.
+
+The attack the design invites is immediate: **keep cosine high and
+consecutive L2 small while still poisoning** — project the poison onto the
+previous update's direction and bound the step, i.e. momentum-smoothed
+poisoning. Our `THREAT_MODEL.md` already names the adaptive adversary as the
+capability that decides a scheduling thesis, and `TODO.md` item 3 names
+on-off timing for the same reason. KeTS has the same exposure, and its
+permanent-exclusion rule makes a *slow* attacker strictly better off than a
+fast one.
+
+### E3. Permanent exclusion is a one-way door, and the false-positive rate is unreported
+
+Trust never increases and a zeroed client "is eliminated from the clients
+pool". The paper reports **no benign false-positive rate**, only aggregate
+accuracy — under Dirichlet α = 0.5 label skew, where benign clients
+genuinely drift.
+
+Our campaign measured that **79.1% of all flags land on honest clients**
+(1,221 vs 323). Under a monotone, irreversible rule, that is not a nuisance,
+it is permanent exclusion of honest participants — a fairness and
+availability failure that aggregate accuracy hides, especially if the
+excluded client holds most of a class. The experiment is cheap: run the
+no-attack control and count permanently removed benign clients.
+
+### E4. Verification scheduling on top of a better detector — the direct test of our thesis
+
+This is the cleanest thesis-level extension, because **our negative result
+makes a falsifiable prediction**.
+
+`FINAL_POSITION.md` §1 claims: *the ceiling on any verification schedule is
+the detector it schedules*; where the detector is at chance, concentrating
+checks is strictly worse than spreading them. We measured the turn: at
+synthetic recall 0.3 the schedule's advantage reverses sign and is carried
+by speed (RMTTD timing **−8.27** appearances, total −6.27, p = 0.0469).
+
+**The prediction:** give the scheduler a detector materially above chance and
+trust-adaptive scheduling should start to pay. If E1 shows KeTS's trust
+score is such a detector, then scheduling verification by it is a direct
+test — and a chance at the *positive* result this campaign could not produce,
+on a prediction registered before the data.
+
+Note this is also `TODO.md` item 5 made concrete. That item asks whether the
+hybrid architecture — "free statistical score on every sampled client;
+expensive proofs allocated by that score" — is worth building, and parks it
+as **inert at AUC 0.5151**. KeTS *is* a free per-client statistical score.
+It is the missing input, not a competing design.
+
+### E5. Combine the two signals
+
+Temporal self-consistency and cross-client deviation are orthogonal. Our
+dose curve shows the spatial signal is strong at high amplitude (AUC 0.9881
+at z = 10) and useless at low (0.5555 at z = 1); an attacker tuned to evade
+one has no reason to be quiet on the other. A two-signal detector is the
+obvious construction, and E2's smoothed attacker is precisely the case where
+the spatial signal should still fire.
+
+---
+
+## 4. Methodological gaps worth fixing in any build-on
+
+Reported as found in the paper; each would be fixed by this project's
+existing discipline.
+
+- **No variance.** "All the reported results are averaged over 10 runs" with
+  no SD, CI or test anywhere. Our equivalent discipline: exact sign-flip
+  tests, with the **attainable floor** printed beside every null.
+- **Figure-only sweeps.** The Dirichlet, attacker-fraction, local-epoch and
+  FLTrust-root results appear only as figures with no values in the text.
+- **Single operating point.** α = 0.5 and 20% attackers for all main
+  results; behaviour near the 50% bound is not shown in the text.
+- **Undefined round 0.** Cosine similarity needs a previous update; the
+  first round has none and the paper does not say what happens.
+- **Stale "previous" update under partial participation.** With 80 of 100
+  sampled, a client's "previous" update may be several rounds old; untested.
+- **Secure aggregation.** The method needs per-client plaintext updates, so
+  it is incompatible with secure aggregation. Not discussed.
+- **Overhead unquantified.** "Minimal computation and storage" with no
+  times, memory or bytes, while the server stores a full-model-sized
+  previous update per client.
+- **No limitations or future-work section.**
+
+---
+
+## 5. What I would do first
+
+1. **E1**, because it is a measurement, not a method, and it decides whether
+   the rest is worth doing. Reproducing KeTS on MNIST at α = 0.5 and
+   computing the trust score's AUC is a few days, and either outcome is
+   publishable.
+2. **E3** alongside it — same runs, just count permanently excluded benign
+   clients in the no-attack case.
+3. **E2** next, because it is the attack the design invites and nobody has
+   run it.
+4. **E4** only if E1 returns a detector above chance. If it does not, E4 is
+   this campaign's negative result repeated on someone else's detector, and
+   the honest move is to say so rather than run it.

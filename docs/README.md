@@ -1,6 +1,6 @@
 # Start here
 
-**As of 2026-12-24.** Sixteen documents, ~5,600 lines. This page says what is
+**As of 2026-12-25.** Seventeen documents, ~5,800 lines. This page says what is
 claimed today and which file to open. It exists because an examiner should
 find the headline in under a minute, and before this page they could not.
 
@@ -13,6 +13,10 @@ find the headline in under a minute, and before this page they could not.
 > **`docs/HEADLINE.md`** first. It builds the whole finding from nothing,
 > assumes no background, and names the script behind every number. This page
 > assumes you already know the setting.
+>
+> **Thinking about what comes next?** `docs/KETS_EXTENSION.md` reads a
+> closely related 2025 paper (KeTS) against this campaign's result and sets
+> out five extensions in priority order.
 >
 > **Every queued experiment is closed** (2026-12-24). `docs/TODO.md` holds
 > what remains, none of it blocking; `docs/RUNBOOK_SIGNFLIP.md` is kept as

@@ -49,7 +49,9 @@ count, but clause (b) being unsatisfiable at every adjacent quality.
 
 ---
 
-## 2. Fix the B5 family definition before any further registered test
+## 2. ~~Fix the B5 family definition~~ — **DONE, amended 2026-12-21 as B5a.**
+
+*Kept because the reasoning is load-bearing for any future registered test.*
 
 `PREREGISTRATION.md` B5 sets the Holm family at (2 endpoints) × (4 arms) = 8.
 Four of those tests **cannot** be significant: recall 0.5 and 0.9
@@ -191,7 +193,7 @@ directional — the choice of schedule still changes nothing measurable.
 
 ---
 
-## 3c-bis. How the arm was unblocked (kept for the method, not the result)
+## 3c-bis. (NOT A TASK — method notes.) How the sign_flip arm was unblocked
 
 **Why it is now first.** Item 3b established that ALIE is too weak for
 exposure to cost measurable accuracy. Every scheduling comparison in the
