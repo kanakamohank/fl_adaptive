@@ -1,74 +1,19 @@
 # Runbook: the sign_flip arm, start to finish
 
-> ## NEXT UP — extend the NO-ATTACK CONTROL to 10 seeds (7 cells, ~7.8 h)
+> ## The control is COMPLETE at 10 seeds (2026-12-24). No run is outstanding.
 >
-> **Why.** The attacked arms are at 10 seeds; the control is at 3. A paired
-> comparison can only use the seeds both sides share, so **every damage
-> figure is still a 3-seed number at its 0.250 floor** — including the
-> **−0.0709** that the whole sign_flip argument rests on. This run decides
-> the *premise* of §2c.
->
-> **It cannot change the schedule result.** B10's primary endpoint is backoff
-> vs fixed rate, both already at 10, and the control is not in that
-> comparison. Plan and predictions: `PREREGISTRATION.md` **Part B11**.
->
-> ### Step A — preflight
->
-> ```bash
-> python3 experiments/preflight_match_p.py --control
-> ```
->
-> Must show **one** control directory holding seeds `[1, 2, 3]` and list
-> `[4, 5, 6, 7, 8, 9, 10]` as missing. More than one directory means the
-> controls differ in noise, rescale or theta_low and are not one arm.
->
-> ### Step B — the run (~7.8 h)
->
-> **`BYZ=0` is mandatory.** `CLEAN_CONTROL=1` refuses to start with a
-> positive `BYZ`, so a typo stops the run rather than quietly producing an
-> attacked arm under a control name. No `MATCH_P` here: the control is
-> backoff-only, with no matched comparator to name.
->
-> ```bash
-> nohup bash -c '
-> CLEAN_CONTROL=1 BYZ=0 \
->   NOISE=0.0 RESCALE=0.5,20.0 \
->   PLAIN_SEEDS="4 5 6 7 8 9 10" HOURS=10 PY=.venv/bin/python3 \
->   bash experiments/run_long500_all.sh
-> echo "===== control 4-10 finished, exit=$? ====="
-> ' > control_10.out 2>&1 &
-> ```
->
-> Expect `----- control COMPLETE: every seed written -----` and exit 0. The
-> gate is skipped for this arm **by design** — a control has no attackers,
-> so "attacks executed > 0" would fail on a correct run.
->
-> **The cells must land here**, the same directory as seeds 1–3 (no `byz` or
-> `atk` segment, because the tag code adds those only when attackers exist):
->
-> ```
-> ..._pv-rescale-05-200_ep5_oracle_alpha70_twagg_pol-backoff_bs100_bpm005_tlow000/
-> ```
->
-> ### Step C — check, then analyse
->
-> ```bash
-> python3 experiments/preflight_match_p.py --control   # still ONE dir, now 10 seeds
-> python3 experiments/verify_claims.py                 # must stay 26/26
-> python3 -I experiments/verify_attack_damage.py
-> python3 -I experiments/verify_damage_before_detection.py
-> ```
->
-> Then apply **B11** as written: the damage figures are the primary endpoint,
-> the floor is computed before any null is read, and §2c's schedule
-> conclusion is **not** revisited — nothing in this run bears on it.
+> With the control at 10 seeds the damage figures are **established**, not
+> merely directional: ALIE **−0.0116**, sign_flip **−0.0665** (5.7×), each
+> at exact **p = 0.0020** with all ten seeds agreeing. All four B11
+> predictions held, including that B10's schedule result is unchanged at
+> +0.0008, p = 0.6289. `PREREGISTRATION.md` B11-RESULT, `TODO.md` 3d.
 
 ---
 
 > ## The sign_flip arm is COMPLETE at 10 seeds (2026-12-24). Nothing below needs running.
 >
-> **Result.** sign_flip costs **−0.0709** accuracy against the control
-> (5.8× ALIE). The registered primary endpoint — paired accuracy, whole
+> **Result.** sign_flip costs **−0.0665** accuracy against the control
+> (5.7× ALIE, exact p = 0.0020). The registered primary endpoint — paired accuracy, whole
 > run — returns **+0.0008, exact p = 0.6289** against an attainable floor of
 > **0.0020**: the test could have found an effect and did not, so this is a
 > **genuine negative result**, not an uninformative one. All five registered

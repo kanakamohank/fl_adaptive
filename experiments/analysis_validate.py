@@ -7,14 +7,14 @@ detection delay. A derivation nobody checked is a guess. This script
   (a) drives the REAL scheduler's own probability function
       TavsScheduler.backoff_probability -- not a hand-written copy -- under
       the code's own streak semantics (clean_streaks advances ONLY on a
-      verification, algo1_tavs_scheduler.py:489-492), and compares Monte
+      verification, algo1_tavs_scheduler.py:594-597), and compares Monte
       Carlo against the closed forms;
 
   (b) estimates the detectability ceiling for ALIE from real CIFAR-10
       clients built with the real HonestClient / ALIEAttacker classes, and
       prints it next to the recalls measured in results/.
 
-Run:  python3 experiments/analysis_validate.py            # P0 only (fast)
+Run:  python3 experiments/analysis_validate.py            # P0 + P0c (fast)
       python3 experiments/analysis_validate.py --with-p0b  # adds the data part
 """
 import argparse
@@ -339,12 +339,212 @@ def run_p0b(n_honest: int = 12, per_client: int = 400, epochs: int = 5,
     return 0
 
 
+# -------------------------------------------------------------- P0c -------
+# ADAPT Theorem 6.2 vs our P0.1, in ONE notation.
+#
+# WHY. docs/ANALYSIS.md P0.1 and Theorem 6.2 of Deressa & Hasan (arXiv
+# 2612.34076v1) sound like the same statement in two languages. This block
+# settles whether they agree, by evaluating both and failing loudly if they
+# do not. It is here, in the script the analysis already uses, rather than
+# in a throwaway file.
+#
+# TRANSLATION TABLE (their symbol -> ours; the step where mismatches hide)
+#
+#   tau          change boundary                 -> the round an attacker turns on
+#   U            the changed set of clients      -> we evaluate |U| = 1 only
+#   Q_t          the set the server QUERIES      -> the clients we VERIFY in round t
+#   H_U          inf{t > tau : Q_t ∩ U != {}}    -> first round this client is verified
+#   nu           alarm rule                      -> the round the detector flags
+#   alpha        FALSE-ALARM probability (P_0)   -> our f, NOT our d  (see below)
+#   -            detector recall                 -> our d; absent from Thm 6.2
+#
+# THE TWO MISMATCHES THAT MATTER, both found by review and both real:
+#
+#   1. TIME INDEX. Our E_j counts APPEARANCE-rounds (rounds where the client
+#      is sampled into the cohort). Their H_U counts CALENDAR rounds after
+#      tau. The conversion is the cohort rate q = m/N, so a calendar
+#      statement needs a factor 1/q = 5 at m=10, N=50. Comparing the two
+#      without it is a 5x error.
+#   2. MEAN vs TAIL. E_j is an expectation; Theorem 6.2 contains the tail
+#      P_1(H_U <= tau + Delta). For |U| = 1 the law is exactly geometric, so
+#      we state the tail and do not reach for Markov.
+#
+#   NOT a mismatch we can paper over: their alpha is a FALSE-ALARM
+#   probability under the no-change world (Type I error) while our d is
+#   RECALL under the change world (Type II). They are different objects.
+#   This block therefore compares ONLY the query-hitting term, which is the
+#   only term the two analyses share.
+
+def hitting_tail_closed_form(streak, s, p_min, q, delta):
+    """P(this client is verified within `delta` CALENDAR rounds).
+
+    Theorem 6.2's P_1(H_U <= tau + delta) for |U| = 1 under our schedule.
+
+    Exact because the clean streak advances ONLY on a verification
+    (algo1_tavs_scheduler.py:594-597), so on the event "not yet verified"
+    the streak -- and hence p -- never moves. Each calendar round is an
+    independent Bernoulli(q * p_j): sampled into the cohort with prob q,
+    then verified with prob p_j. Hence Geometric(q * p_j).
+    """
+    pj = real_p(streak, s, p_min)
+    return 1.0 - (1.0 - q * pj) ** delta
+
+
+def hitting_mean_closed_form(streak, s, p_min, q):
+    """E[H_U - tau] = 1 / (q * p_j) calendar rounds."""
+    return 1.0 / (q * real_p(streak, s, p_min))
+
+
+def simulate_hitting(streak, s, p_min, q, delta, trials, seed=20261226):
+    """Monte Carlo of the same event, driving the REAL backoff_probability.
+
+    Deliberately re-draws p every round from the scheduler rather than
+    caching it, so that if the frozen-streak assumption were ever violated
+    by a code change, this simulation would diverge from the closed form
+    and the anchor below would fail.
+    """
+    rng = random.Random(seed)
+    hits = 0
+    for _ in range(trials):
+        sch_streak = streak
+        for _t in range(delta):
+            if rng.random() >= q:          # not sampled into the cohort
+                continue
+            if rng.random() < real_p(sch_streak, s, p_min):
+                hits += 1
+                break
+            # NOT verified -> the streak is FROZEN. clean_streaks is updated
+            # only inside `if was_verified:` (algo1_tavs_scheduler.py:594-597),
+            # so a sampled-but-unverified round changes nothing. An earlier
+            # version of this loop advanced the streak here, which is the
+            # semantics BACKWARDS, and the anchor below caught it: the
+            # simulated tail came out 0.024-0.035 BELOW the closed form at
+            # non-zero starting streaks, because the client was being pushed
+            # down the backoff curve on rounds that should have left it alone.
+        # NOTE: a client that is verified is counted as HIT regardless of
+        # whether the detector flags it. That is exactly H_U: Theorem 6.2's
+        # query-hitting time has no detector in it.
+    return hits / trials
+
+
+def run_p0c(trials: int = 20000) -> int:
+    """Evaluate both sides and FAIL if they disagree."""
+    print()
+    print("P0c ADAPT Theorem 6.2 (query-hitting term) vs our P0.1, one notation")
+    print("    |U| = 1; cohort rate q = m/N = 10/50 = 0.2 (the campaign setting)")
+    print("    probabilities from TavsScheduler.backoff_probability")
+    print()
+    q = 10.0 / 50.0
+    bad = 0
+
+    print("  [1] tail  P(H_U <= tau + Delta)  closed form vs simulation")
+    print(f"    {'s':>5} {'p_min':>6} {'streak':>7} {'Delta':>6} "
+          f"{'closed':>9} {'simulated':>10} {'abs diff':>9} {'tol(4se)':>9}")
+    rows = ((0.5, 0.0, 0, 5), (0.5, 0.0, 5, 10), (1.0, 0.0, 0, 5),
+            (1.0, 0.0, 10, 20), (1.0, 0.05, 20, 25), (0.5, 0.0, 3, 1),
+            # Rows where the p_min floor BINDS, so a change to it is
+            # visible. At s=1.0 the floor binds from streak 19 up.
+            (1.0, 0.05, 25, 10), (1.0, 0.05, 40, 15))
+    for row, (s_, pmin_, streak_, delta_) in enumerate(rows):
+        cf = hitting_tail_closed_form(streak_, s_, pmin_, q, delta_)
+        # Independent seed per row: a shared seed correlates the errors and
+        # six "agreements" stop being six pieces of evidence.
+        sim = simulate_hitting(streak_, s_, pmin_, q, delta_, trials,
+                               seed=20261226 + 101 * row)
+        diff = abs(cf - sim)
+        # Tolerance from THIS row's Monte Carlo standard error, not a flat
+        # constant. A flat 0.02 was ~6 sigma here, loose enough to let a
+        # systematic disagreement through: dropping the p_min floor
+        # entirely moved the grid by at most 0.0094 and passed.
+        se = math.sqrt(max(cf * (1.0 - cf), 1e-12) / trials)
+        tol = max(4.0 * se, 1e-3)
+        flag = "" if diff < tol else "   <-- MISMATCH"
+        if diff >= tol:
+            bad += 1
+        print(f"    {s_:>5.2f} {pmin_:>6.2f} {streak_:>7d} {delta_:>6d} "
+              f"{cf:>9.4f} {sim:>10.4f} {diff:>9.4f} {tol:>9.4f}{flag}")
+
+    print()
+    print("  [2] the 5x time-index factor, stated rather than assumed")
+    # At streak 0, p = 1^(-s) = 1.0 for EVERY s, so sweeping s there
+    # sweeps a single point. Evaluate where s actually moves p.
+    for s_, streak_ in ((0.5, 9), (1.0, 9), (1.0, 20)):
+        appear = 1.0 / real_p(streak_, s_, 0.0)
+        calendar = hitting_mean_closed_form(streak_, s_, 0.0, q)
+        ratio = calendar / appear
+        ok = abs(ratio - 1.0 / q) < 1e-9
+        if not ok:
+            bad += 1
+        print(f"    s={s_:.2f} streak={streak_:<3d} E[appearances]={appear:.4f}  "
+              f"E[calendar rounds]={calendar:.4f}  ratio={ratio:.4f} "
+              f"(expected {1.0/q:.1f}) {'OK' if ok else 'MISMATCH'}")
+
+    print()
+    print("  [3] Theorem 6.2's bound, EVALUATED -- and the finding is that")
+    print("      IT IS NOT BINDING FOR US. Read the caveat before the table.")
+    print("      Thm 6.2: P(flag by tau+Delta) <= alpha + P(H_U <= tau+Delta).")
+    print("      Setting alpha = 0 and noting a flag requires a query first,")
+    print("      this reduces to 1-(1-q*p*d)^Delta <= 1-(1-q*p)^Delta, which")
+    print("      is TRUE FOR EVERY INPUT because d <= 1 and the map")
+    print("      x -> 1-(1-x)^Delta is increasing. So this is an ALGEBRAIC")
+    print("      IDENTITY, not an empirical check: it cannot fail, and it")
+    print("      is reported here as the slack in the bound, not as")
+    print("      evidence that anything was validated. alpha = 0 is also")
+    print("      the STRICTEST choice; the measured honest FPR is f=0.1422,")
+    print("      which only makes the bound slacker.")
+    print(f"    {'s':>5} {'d':>6} {'Delta':>6} {'P(detect)':>10} "
+          f"{'P(H_U)':>9} {'bound holds':>12}")
+    for s_, d_ in ((0.5, 0.1548), (1.0, 0.1548), (0.5, 0.684), (1.0, 1.0)):
+        for delta_ in (10, 50):
+            # P(detect by Delta): same chain, but absorption needs a FLAG.
+            # Evaluated at streak 9, where s moves p (at streak 0 it does
+            # not, and the s rows printed identical numbers).
+            pj = real_p(9, s_, 0.0)
+            p_detect = 1.0 - (1.0 - q * pj * d_) ** delta_
+            p_query = hitting_tail_closed_form(9, s_, 0.0, q, delta_)
+            holds = p_detect <= p_query + 1e-12
+            if not holds:
+                bad += 1
+            print(f"    {s_:>5.2f} {d_:>6.4f} {delta_:>6d} {p_detect:>10.4f} "
+                  f"{p_query:>9.4f} {'yes' if holds else 'NO  <-- FAIL':>12}")
+
+    print()
+    if bad:
+        print(f"P0c FAILED: {bad} disagreement(s). Do NOT report the")
+        print("comparison until the gap is explained -- a measured value")
+        print("outside a published bound means different assumptions, a")
+        print("different denominator, or one of the two is wrong.")
+        return 1
+    print("P0c: the query-hitting term and the 5x time-index factor check")
+    print("out. WHAT THIS DOES AND DOES NOT ESTABLISH:")
+    print("  - ESTABLISHED: for |U|=1 the calendar hitting law is")
+    print("    Geometric(q*p_j), and appearance-rounds -> calendar rounds")
+    print("    is exactly 1/q = 5x.")
+    print("  - NOT ESTABLISHED: table [3] is an algebraic identity that")
+    print("    cannot fail; it shows Theorem 6.2 is NOT BINDING here, which")
+    print("    is a finding, not a validation.")
+    print("  - NOT COMPARED: alpha (false alarm, Type I) and recall d")
+    print("    (Type II) are different objects and are not merged.")
+    print("  - CONDITIONAL: the Geometric law needs (i) cohort membership")
+    print("    uniform and independent of scheduler state -- true today,")
+    print("    rng.sample over sorted pids, tavs_esp_strategy.py:920-923 --")
+    print("    and (ii) no forced-verification path firing. Two exist:")
+    print("    the bootstrap gate and the theta_low gate")
+    print("    (_schedule_backoff, algo1_tavs_scheduler.py:544-549), plus")
+    print("    the audit_floor_q floor inside backoff_probability which")
+    print("    real_p never sets. At this grid they do not bite; set")
+    print("    audit_floor_q > 0 and this block no longer models the")
+    print("    deployed schedule.")
+    return 0
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-p0b", action="store_true")
     ap.add_argument("--trials", type=int, default=40000)
     a = ap.parse_args()
     rc = run_p0(a.trials)
+    rc |= run_p0c(min(a.trials, 20000))
     if a.with_p0b:
         run_p0b()
     sys.exit(1 if rc else 0)

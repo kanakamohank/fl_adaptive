@@ -336,7 +336,9 @@ mistaken for a failed clause.
 
 ### B10.5 A practical-significance threshold, fixed now
 
-The attack costs **−0.0709**. A schedule difference smaller than **0.0071**
+The attack costs **−0.0709** (the 3-seed figure available when this was
+written; −0.0665 at 10 control seeds, which does not move the threshold
+materially). A schedule difference smaller than **0.0071**
 (10% of the attack's own cost) is declared in advance to be **not
 practically meaningful**, whatever its p-value. This is recorded now so that
 a statistically significant but tiny difference at n = 10 cannot be
@@ -367,7 +369,7 @@ writing it down.
 | accuracy difference within ±0.0071 | **+0.0008** | correct |
 | its exact p does not clear 0.05 | **0.6289** | correct |
 | log-rank z within ±1.5 | **−0.737** | correct |
-| damage within ±0.015 of −0.0709 | **−0.0709** | correct (trivially — the control is still 3 seeds, so this pairing did not change) |
+| damage within ±0.015 of −0.0709 | **−0.0709** | correct, but trivially — the control was still 3 seeds, so this pairing could not change. Settled properly by B11: −0.0665 |
 | never-caught floor still above 0.05 | **0.0625** | correct, and only just |
 
 **The primary endpoint (B10.2) returns a REAL negative result, not an
@@ -454,6 +456,40 @@ for both attacks, so if that holds at ten the floor is 0.002 and a null
 would be a real one. If seeds disagree, the floor rises and a non-significant
 result may again be uninformative rather than negative.
 
+### B11-RESULT. What the control seeds returned (2026-12-24)
+
+**All four predictions held.**
+
+| B11.3 prediction | returned | |
+|---|---|---|
+| sign_flip damage within ±0.015, p clears 0.05 | **−0.0665**, p = **0.0020** | correct |
+| ALIE damage within ±0.010, p clears 0.05 | **−0.0116**, p = **0.0020** | correct |
+| ratio between 3× and 9× | **5.7×** | correct |
+| B10 primary unchanged | **+0.0008, p = 0.6289** — byte-identical | correct |
+
+**Every p sits at its floor of 0.0020, and here that is the strong case,
+not the weak one:** the floor is attained because *all ten seeds agree in
+direction*, which is the most extreme outcome available — and 0.0020 clears
+α = 0.05 comfortably. Contrast the 3-seed version, where the floor was
+0.250 and attaining it meant nothing could be concluded. Same arithmetic,
+opposite reading, which is exactly why B11.4 requires the floor to be
+computed before the p is interpreted.
+
+**The premise of §2c is now measured rather than assumed.** Both attacks
+demonstrably cost accuracy; the sign_flip arm is anchored to an adversary
+whose harm is established at p = 0.0020.
+
+**And the conclusion is unchanged, as registered.** B11.1 said this run
+could not touch the schedule comparison, and it did not: +0.0008 before and
+after, to the digit. Writing that down in advance is what makes it a check
+rather than a coincidence.
+
+**Windows, stated explicitly** (correction 19): whole run **−0.0116**,
+last 20 rounds **−0.0171**, final round **−0.0174** — all at p = 0.0020.
+The 3-seed values were −0.0122 / −0.0192 / −0.0171; note that the old
+final-round figure and the new 20-round figure are both −0.0171, which is a
+coincidence and not the same quantity.
+
 ---
 
 ## Part C — The 500-round control result
@@ -539,6 +575,82 @@ strengthens the redesign argument rather than weakening it.
 comparable across the two detectors at a fixed `tau_z`.** AUC is, because it
 is threshold-free. So AUC is the primary read of this run, and recall/FPR are
 descriptive only until `tau_z` is recalibrated.
+
+---
+
+## Part B12 — Registered analysis plan for the KeTS temporal signal
+
+**Registered 2026-12-26, BEFORE the instrumented run exists.** Every number
+below is measured from the ten cells already on disk
+(`verify_claims.RUNG1B_B`), not from the run being planned.
+
+### The problem this plan solves
+
+KeTS compares a client's update to **its own last stored update**
+(Algorithm A.2, lines 2-3: `ClientsUpdates[c][-1]`), i.e. the last round in
+which that client **participated**. KeTS's own experiments run at **80 of
+100 clients per round** (their Table 1), so that gap is typically ~1.25
+rounds. Our campaign samples **10 of 50**, so the gap is ~5. Comparing an
+update to one from five rounds ago is a different measurement, because the
+global model has moved further in between.
+
+**This has nothing to do with our backoff schedule.** Backoff rations
+*verification*; the KeTS signal is computed from *participation*, and the
+cohort draw is `rng.sample` over the full partition map with no trust,
+streak or flag input (`tavs_esp_strategy.py:920-923`).
+
+### Measured: the gap is NOT confounded with being an attacker
+
+Full population, all 10 cells, **49,500** consecutive-appearance gaps
+(9,941 attacker + 39,559 honest; parts reconcile to the total exactly):
+
+| | attacker | honest |
+|---|---|---|
+| mean gap | **4.936** | **4.964** |
+| median gap | 4 | 4 |
+| 90th pct | 11 | 11 |
+| share at gap = 1 | **0.2028** | **0.2049** |
+| appearances per client per cell | 100.4 | 99.9 |
+
+Cohort size was **exactly 10 every round** (min = max = 10). So the gap
+adds **noise, not bias**: it cannot inflate or deflate the AUC in favour of
+either class. What it *can* do is dilute the signal, pushing KeTS's AUC
+toward 0.5 and making it look worse than it is — which would be unfair to
+KeTS and could produce a false "both detectors are near chance".
+
+### Registered analysis
+
+1. **PRIMARY: `kets_gap == 1` only.** This is the regime KeTS's method
+   assumes. Measured yield over the 10 cells: **2,016 attacker + 8,107
+   honest = 10,123** observations, against BVD's **2,086 + 8,588 = 10,674**
+   checks — **96.6%** of BVD's attacker count. The comparison is therefore
+   power-matched without any change to the run.
+2. **SECONDARY: all gaps, stratified.** Pool across strata by standardising
+   within each gap value, using all **49,500** observations. Registered as
+   secondary because it needs a modelling choice the primary does not.
+3. **DIAGNOSTIC, registered now so it cannot be chosen after the fact:**
+   report AUC as a function of gap (strata 1-5 at least; measured yields
+   2,016 / 1,576 / 1,216 / 1,027 / 848 attacker observations). If AUC falls
+   as the gap grows, that is evidence the dilution is real and that KeTS's
+   80% participation regime matters.
+
+### What is deliberately NOT done
+
+**We will not raise participation to match KeTS's 80%.** It would make the
+gap ~1.25, but the cells would no longer be the ones BVD's published
+**0.5151** was measured on, and the head-to-head would stop being paired.
+A matched-participation arm is a separate experiment, not this one.
+
+### Registered predictions
+
+* **B12-P1.** The gap distribution in the instrumented run will match the
+  table above (mean gap 4.9-5.0 for both classes), because cohort sampling
+  is unchanged. If it does not, the instrumented run is not the same arm.
+* **B12-P2.** The gap = 1 stratum will yield 1,900-2,150 attacker
+  observations over 10 cells.
+* **B12-P3.** KeTS's AUC at gap = 1 will be **at least** its AUC pooled
+  over all gaps. Registered because the opposite would mean the dilution
+  argument is wrong and the plan needs revisiting.
 
 ---
 

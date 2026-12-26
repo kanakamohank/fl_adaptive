@@ -18,7 +18,7 @@ A client is described by one number, its clean streak `j`. In one
 * if verified, the detector flags it with probability `d`, which resets the
   streak; otherwise the streak advances to `j+1`;
 * if **not** verified the streak is **frozen** — `clean_streaks` is updated
-  only inside `if was_verified:` (`algo1_tavs_scheduler.py:489-492`).
+  only inside `if was_verified:` (`algo1_tavs_scheduler.py:594-597`).
 
 That last point is the whole reason this is simple: between checks nothing
 changes, so the wait for the next check is Geometric(`p_j`).
@@ -49,7 +49,9 @@ E_j  =  SUM over i >= 0  of  (1-d)^i / p_(j+i)
 It converges for any `d > 0` and diverges at `d = 0`, which is right: a
 client the detector never flags is never caught.
 
-**Validated** (20,000 trials, simulation driving the real
+**Validated** (40,000 trials -- `run_p0`'s default in
+`experiments/analysis_validate.py:133`; an earlier version of this line said
+20,000, which was wrong -- simulation driving the real
 `backoff_probability`, horizon 4000, censoring 0.0% in every cell):
 
 *Note on `d` = 0.142 in the table below:* it is the z = 1 recall of the
@@ -188,7 +190,8 @@ with it `E_0`. The sanity check falls out: with `p` constant, `E[1/p(I)] =
 
 **A closed identity that pins the implementation.** At `s = 1` with no
 floor, `E_0 = Σᵢ (1−d)ⁱ (i+1) = 1/d²` exactly — 49.59 at `d` = 0.142, which
-is the P0.1 table's first row.
+is the P0.1 table's **`s = 1.00` row** (an earlier version of this line said
+"first row"; the first row is `s = 0.50`, which is 17.00).
 
 **Validated** against Monte Carlo of the same chain, four settings plus the
 `r = 0` reduction, agreeing within 1.4%
@@ -224,6 +227,34 @@ Stated so the thesis does not imply more than it has.
 * **Convergence of the P0.4 solve is proved, uniqueness is inherited.**
   The minimal-non-negative-solution argument carries over, but it is cited,
   not reproved for the reset chain.
+* **`E_j` is in APPEARANCE-rounds, not calendar rounds.** A client is
+  sampled with probability `q = m/N = 0.2`, so a calendar-time statement
+  needs a further factor of `1/q` (**5x**). Comparing `E_j` to any
+  calendar-time quantity without that factor is a 5x error.
+* **The modelled `p_j` is not the deployed check probability.**
+  `backoff_probability` returns `max(audit_floor_q, p_min, (j+1)^(-s))` --
+  the `audit_floor_q` floor does not appear in the formula above -- and
+  `_schedule_backoff` force-verifies when effective trust is below
+  `theta_low` and at the bootstrap gate, which makes the first ~2
+  appearances after a client joins deterministic checks. What P0.1 validates
+  is the **recursion**, not the deployed schedule.
+* **The simulated column is Monte Carlo and carries no error bar.** Across
+  seeds it moves (16.54 / 17.07 / 17.24 at s = 0.5; 48.60 / 50.81 / 50.66 at
+  s = 1 at 8,000 trials/seed). A printed agreement like "49.59 vs 49.60" is
+  coincidence at that precision, not evidence of three-figure accuracy. The
+  **closed form** is exact and stable; only the simulated column moves.
+* **P0.5's attacker reset rate `r = 0.000` is the least evidenced step.**
+  Resets have two triggers -- a flag, *or* a score below the cutoff
+  (`algo1_tavs_scheduler.py:489`). "Before its first flag an attacker is by
+  definition unflagged" covers only the first trigger; it does not establish
+  that the score-based rate is zero. No script and no denominator are cited
+  for the 0.000, and a zero-event estimate needs a rule-of-three bound
+  (<= 3/n). This is the step the analysis has already had wrong twice.
+* **The flag-based Pinsker bound does not bound score-based rules.** It
+  constrains rules that see only the binary flag; the transcript also carries
+  `bvd_max_z`, and by data processing flag-KL <= score-KL. See
+  `DETECTOR_LIMITS.md` corrections 6 and 7, and the withdrawal note in
+  `RELATED_WORK.md`.
 
 ### P0.2 Cost — a sandwich, not a closed form
 

@@ -138,7 +138,9 @@ def main() -> int:
     print("\n== 500-ROUND CONTROL (the configuration the campaign uses) ==")
     print("   Control differs from the rung-1b attacked arm in EXACTLY ONE")
     print("   setting (byzantine_fraction 0.0 vs 0.2); 14 other settings")
-    print("   checked identical, all 500 rounds complete, seeds 1-3.")
+    print("   checked identical, all 500 rounds complete. Seed count is\n"
+              "   printed per row below -- the control reached 10 seeds on\n"
+              "   2026-12-24, so these are no longer 3-seed figures.")
 
     import glob as _glob
     import itertools as _it
@@ -160,6 +162,7 @@ def main() -> int:
                     statistics.mean(d["server_accuracies"][-last:])
                     for d in docs}
 
+        verdicts = []
         for label, last in (("final round", 1), ("mean of last 20 rounds", 20)):
             c, a = _by_seed(ctl, last), _by_seed(atk, last)
             ss = sorted(set(c) & set(a))
@@ -171,21 +174,52 @@ def main() -> int:
             cnt = sum(1 for sg in _it.product([1, -1], repeat=len(diffs))
                       if abs(sum(x * y for x, y in zip(sg, diffs)))
                       >= abs(obs) - 1e-12)
+            p = cnt / 2 ** len(diffs)
+            # The attainable floor: 2 / 2^(non-tied seeds). A null at or
+            # above its own floor is uninformative BY CONSTRUCTION.
+            informative = sum(1 for d in diffs if round(d, 9) != 0)
+            floor = min(1.0, 2 / 2 ** informative) if informative else 1.0
+            same_dir = sum(1 for d in diffs if d < 0)
+            verdicts.append((label, len(diffs), m, p, floor, same_dir))
             print("   %-22s n=%d  damage %+.4f  95%% CI [%+.4f, %+.4f]"
                   % (label, len(diffs), m, m - half * se, m + half * se))
             print("                          per-seed %s"
                   % ["%+.4f" % x for x in diffs])
             print("                          exact sign-flip p = %d/%d = %.3f"
-                  % (cnt, 2 ** len(diffs), cnt / 2 ** len(diffs)))
-        print("   READ THIS CAREFULLY. The t interval excludes zero and all")
-        print("   three seeds agree in direction, but the exact test returns")
-        print("   0.250 -- which is the FLOOR at n=3 (2/2^3). It cannot do")
-        print("   better whatever the effect. So: the direction is consistent")
-        print("   and the size is about 1.5-2 accuracy points, but n=3 cannot")
-        print("   establish significance by any assumption-free test. Do not")
-        print("   quote the CI without the floor beside it.")
-        print("   This is the OPPOSITE of the 40-round result above, where the")
-        print("   CI included zero and only 7 of 10 seeds were worse.")
+                  "   (floor %.3f)"
+                  % (cnt, 2 ** len(diffs), p, floor))
+        # DERIVED, not asserted. This paragraph used to be a hardcoded
+        # "n=3 cannot establish significance" that stayed put when the
+        # control reached 10 seeds and the p-values became 0.002 -- the same
+        # failure as DETECTOR_LIMITS correction 13, where a print() stated a
+        # verdict its own loop had already contradicted.
+        print("   READ THIS CAREFULLY.")
+        for label, n, m, p, floor, same_dir in verdicts:
+            if p <= 0.05:
+                print("   %s: n=%d, %d of %d seeds agree in direction,"
+                      % (label, n, same_dir, n))
+                print("     exact p = %.3f against a floor of %.3f -- the test"
+                      % (p, floor))
+                print("     COULD have failed to detect this and did not, so"
+                      " this is")
+                print("     an established effect of about %.1f accuracy"
+                      " points." % abs(m * 100))
+            elif p <= floor + 1e-12:
+                print("   %s: n=%d, exact p = %.3f IS the attainable floor,"
+                      % (label, n, p))
+                print("     so it cannot do better whatever the effect. The"
+                      " direction")
+                print("     is consistent; the magnitude is NOT established."
+                      " Do not")
+                print("     quote the CI without the floor beside it.")
+            else:
+                print("   %s: n=%d, exact p = %.3f against a floor of %.3f --"
+                      % (label, n, p, floor))
+                print("     not significant, and the test had room to detect"
+                      " an effect.")
+        print("   Compare the 40-round result above, where the CI included"
+              " zero")
+        print("   and only 7 of 10 seeds were worse.")
 
     print("\n== ANCHORS ==")
     for name, want, tol in (("ALIE", -0.0126, 0.0005),

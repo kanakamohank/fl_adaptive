@@ -54,6 +54,11 @@ class PipelineConfig:
     num_clients: int = 20
     clients_per_round: int = 10
     byzantine_fraction: float = 0.25
+    # WHEN the attackers poison. "always" (default) = every round, the
+    # repo's historical behaviour, so every existing result reproduces
+    # unchanged. The other schedules are ADAPT's on-off threat models
+    # (arXiv 2612.34076v1, pp. 22-23); see src/attacks/attack_schedule.py.
+    attack_schedule: str = "always"
 
     model_type: str = "cifar_cnn"
     dataset: str = "cifar10"
@@ -538,6 +543,34 @@ class TAVSESPPipeline:
         num_byzantine = int(self.config.num_clients * self.config.byzantine_fraction)
         num_honest = self.config.num_clients - num_byzantine
 
+        # An attack-activity schedule names a PEAK fraction of the population
+        # that must be poisoning at once. If byzantine_fraction does not fund
+        # that peak, the schedule is silently clipped and the run is not the
+        # threat model that was asked for. Refuse here, before any training,
+        # and say what to set -- a clipped run that completes is the worse
+        # outcome, because its numbers look like the schedule's.
+        _sched = str(getattr(self.config, "attack_schedule", "always")
+                     or "always")
+        if _sched != "always":
+            from ..attacks.attack_schedule import schedule_shortfall
+            _rep = schedule_shortfall(
+                _sched, int(self.config.num_rounds),
+                int(self.config.num_clients), num_byzantine)
+            if _rep["is_clipped"]:
+                raise ValueError(
+                    f"attack_schedule={_sched!r} needs up to "
+                    f"{_rep['peak_requested_attackers']} attackers active at "
+                    f"once, but byzantine_fraction="
+                    f"{self.config.byzantine_fraction} gives a pool of only "
+                    f"{num_byzantine} out of {self.config.num_clients} "
+                    f"clients, so {len(_rep['clipped_rounds'])} of "
+                    f"{self.config.num_rounds} rounds would be clipped "
+                    f"(first clipped round: {_rep['clipped_rounds'][0]}). "
+                    f"Set byzantine_fraction >= "
+                    f"{_rep['required_byzantine_fraction']} to run this "
+                    f"schedule as specified."
+                )
+
         _nc = int(getattr(self.config, "label_noise_num_classes", 10))
         for i in range(num_honest):
             self.client_configs.append(TAVSClientConfig(
@@ -558,6 +591,15 @@ class TAVSESPPipeline:
                 # threat models could not be separated.
                 adaptive_evasion=bool(getattr(self.config,
                                               "adaptive_evasion", True)),
+                # Attack-activity schedule. `i` is this attacker's position
+                # in the pool; the active set each round is the prefix
+                # [0, count), so each client decides locally.
+                attack_schedule=str(getattr(self.config, "attack_schedule",
+                                            "always") or "always"),
+                attack_schedule_total_rounds=int(self.config.num_rounds),
+                attacker_index=i,
+                attacker_pool_size=num_byzantine,
+                schedule_num_clients=int(self.config.num_clients),
                 epochs=self.config.client_epochs, batch_size=self.config.client_batch_size, learning_rate=self.config.client_learning_rate
             ))
 

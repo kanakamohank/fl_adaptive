@@ -388,6 +388,21 @@ class TavsEspConfig:
     # the truth, so passing it makes Krum a GENEROUS baseline -- stronger
     # than a real defender who must guess. Report it as such.
     byzantine_fraction_hint: float = 0.0
+    # KeTS temporal signal: log each client's cosine and L2 distance to ITS
+    # OWN previous update, so a second, orthogonal detector can be scored on
+    # the same runs as BVD. See src/tavs_v2/kets_temporal_signal.py.
+    #
+    # DEFAULT FALSE. When off, nothing is stored and no key is written, so a
+    # run is byte-identical to one produced before this existed. It is an
+    # INSTRUMENT: it never changes aggregation, trust, verification or
+    # selection.
+    log_kets_temporal: bool = False
+    # NOTE on scope of "byte-identical": the per-round scheduling_history
+    # record is unchanged when this is off (no key is written). The run's
+    # stored CONFIG is not: pipeline_results.json dumps asdict(tavs_config),
+    # so every run now carries log_kets_temporal=False. That is a config
+    # key, not a measurement, and no analysis reads it -- but the honest
+    # claim is "the per-round record is unchanged", not "byte-identical".
     uniform_verify_p: float = 0.1
     uniform_apply_trust_floor: bool = False
     krum_multi_k: int = 1
@@ -1220,6 +1235,42 @@ class TavsEspStrategy(Strategy):
         # that did not return is in neither set.
         _reference_ids = (set(projected_updates) if _ref_all else None)
         
+        # ---- KeTS temporal signal (instrument only; changes nothing) ----
+        # Observes EVERY returned client, not just the verified ones: the
+        # signal needs no cohort reference, only the client's own past. That
+        # is a real coverage difference from BVD, which can only score where
+        # it verified, and measuring it is half the point of logging this.
+        _kets_on = bool(getattr(self.config, "log_kets_temporal", False))
+        _kets_row = {}
+        if _kets_on:
+            if getattr(self, "_kets", None) is None:
+                from src.tavs_v2.kets_temporal_signal import KeTSTemporalSignal
+                self._kets = KeTSTemporalSignal(enabled=True)
+            for _cid in sorted(all_updates):
+                try:
+                    _out = self._kets.observe(_cid, all_updates[_cid],
+                                              server_round)
+                except Exception as _e:
+                    # An instrument must never take the run down. Record the
+                    # failure rather than swallowing it: a silently absent
+                    # signal would look like "this client was never seen".
+                    # Warn ONCE per round, not per client, so a systematic
+                    # failure is visible in the log without 10,000 lines.
+                    if not _kets_row:
+                        logger.warning("KeTS temporal signal failed at round "
+                                       "%s for client %s: %s",
+                                       server_round, _cid, _e)
+                    _kets_row[str(_cid)] = {"kets_error": str(_e)}
+                    continue
+                # A client seen for the FIRST time has nothing to compare
+                # to. Record that explicitly. An absent entry would be
+                # indistinguishable from "the flag was off", and an
+                # analysis replaying KeTS's trust recursion -- whose
+                # cosine<0 branch depends on the running score -- needs a
+                # row for every observed client-round or the replay breaks.
+                _kets_row[str(_cid)] = (
+                    _out if _out is not None else {"kets_first_sight": True})
+
         _det_mode = str(getattr(self.config, "detector_mode", "bvd") or "bvd")
         if _det_mode not in ("bvd", "synthetic", "oracle"):
             raise ValueError(
@@ -1832,6 +1883,16 @@ class TavsEspStrategy(Strategy):
             # here and would bloat the results file every round.
             "promoted_cosines": sorted(cosine_stats.get("promoted_cosines", {}).values()),
             "verified_cosines": sorted(cosine_stats.get("verified_cosines", {}).values()),
+            # KeTS temporal signal, per client. Keyed by client id because
+            # the head-to-head against BVD has to JOIN on the client, unlike
+            # the sorted cosine lists above. Omitted entirely when the flag
+            # is off, so existing runs keep their exact shape.
+            # Gated on the FLAG, not on the row being non-empty: with
+            # `if _kets_row` the key was absent on round 1 (every client is
+            # a first sight), which an analysis cannot tell apart from the
+            # flag being off. Present-and-possibly-empty when on, absent
+            # when off.
+            **({"kets_per_client": _kets_row} if _kets_on else {}),
         })
 
         aggregated_ndarrays = []

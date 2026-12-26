@@ -56,6 +56,25 @@ class TAVSClientConfig:
     # verification and makes decoys pointless. Set False for a naive adversary.
     adaptive_evasion: bool = True
 
+    # Attack-activity schedule: WHEN this attacker poisons (see
+    # src/attacks/attack_schedule.py). The default "always" is the repo's
+    # historical behaviour -- active every round -- so every existing run
+    # and every stored result reproduces unchanged. The other schedules are
+    # ADAPT's (arXiv 2612.34076v1, pp. 22-23).
+    #
+    # An attacker the schedule leaves inactive calls behave_honestly(),
+    # i.e. it trains honestly that round. It does not sit the round out.
+    attack_schedule: str = "always"
+    # Run length the schedule is defined against. Unused by "always".
+    attack_schedule_total_rounds: int = 0
+    # This attacker's position in the pool, and the pool's size. The active
+    # set is the prefix [0, count), so these two plus the round number are
+    # all a client needs -- no server message, no shared state, no RNG.
+    attacker_index: int = 0
+    attacker_pool_size: int = 0
+    # Population size the schedule's fractions are taken of.
+    schedule_num_clients: int = 0
+
     # Training parameters
     epochs: int = 5
     batch_size: int = 32
@@ -462,6 +481,37 @@ class TAVSFlowerClient(NumPyClient):
         else:
             raise ValueError(f"Unknown client type: {self.config.client_type}")
 
+    def _schedule_says_active(self) -> bool:
+        """Is this attacker poisoning in the CURRENT round?
+
+        Pure arithmetic on this client's own index and the round number --
+        O(1), no allocation, no RNG draw, no server round-trip -- so the
+        schedule costs nothing at any cohort size and two runs with the same
+        seed activate exactly the same clients in exactly the same rounds.
+
+        Returns True for the default "always" schedule without touching the
+        schedule module at all, so the historical path is byte-identical.
+        """
+        schedule = str(getattr(self.config, "attack_schedule", "always")
+                       or "always")
+        if schedule == "always":
+            return True
+
+        from ..attacks.attack_schedule import is_attacker_active
+
+        # round_number is 1-based (server_round). Before the first fit it is
+        # whatever __init__ set; guard so a 0 never reaches the schedule.
+        r = max(1, int(getattr(self, "round_number", 1) or 1))
+        return is_attacker_active(
+            attacker_index=int(getattr(self.config, "attacker_index", 0)),
+            schedule=schedule,
+            round_number=r,
+            total_rounds=int(getattr(self.config,
+                                     "attack_schedule_total_rounds", 0)),
+            num_clients=int(getattr(self.config, "schedule_num_clients", 0)),
+            pool_size=int(getattr(self.config, "attacker_pool_size", 0)),
+        )
+
     def _process_tavs_config(self, config: Dict[str, Scalar]):
         """Process TAVS-specific configuration from server."""
         if "round" in config:
@@ -569,6 +619,21 @@ class TAVSFlowerClient(NumPyClient):
                 initial_params, training_config
             )
 
+        elif not self._schedule_says_active():
+            # The attack-activity schedule leaves this attacker INACTIVE this
+            # round, so it trains honestly -- the same path an adaptive
+            # adversary takes under inspection. Checked BEFORE the evasion
+            # branch: an inactive attacker is honest whatever the server told
+            # it, so the two reasons for behaving honestly stay separable in
+            # the metrics (inactive_this_round vs evaded_this_round).
+            trained_params, num_examples, metrics = self.underlying_client.behave_honestly(
+                initial_params, training_config
+            )
+            metrics = dict(metrics)
+            metrics["inactive_this_round"] = True
+            metrics["attack_schedule"] = str(self.config.attack_schedule)
+            metrics.setdefault("evaded_this_round", False)
+
         elif self.adaptive_evasion and self.current_assignment == "verified":
             # Adaptive adversary: behaves honestly whenever it BELIEVES it is
             # under inspection. `current_assignment` is what the server told this
@@ -592,6 +657,18 @@ class TAVSFlowerClient(NumPyClient):
             )
             metrics = dict(metrics)
             metrics.setdefault("evaded_this_round", False)
+            # Only emit the schedule flags when a schedule is actually in
+            # force. On the default "always" the keys stay ABSENT, so an
+            # always-on run's forwarded metrics -- and therefore its stored
+            # results file -- are byte-identical to every run already on
+            # disk. Under a real schedule, "active" must be stated
+            # explicitly: an absent key would read as "no schedule" rather
+            # than "active this round".
+            if str(getattr(self.config, "attack_schedule", "always")
+                   or "always") != "always":
+                metrics.setdefault("inactive_this_round", False)
+                metrics.setdefault("attack_schedule",
+                                   str(self.config.attack_schedule))
 
         # Update our parameters
         self.set_parameters(trained_params)
@@ -834,7 +911,15 @@ class TAVSFlowerClient(NumPyClient):
                           ("alie_pert_cv_mean", float),
                           ("alie_pert_cv_min", float),
                           ("alie_dc_energy_fraction_mean", float),
-                          ("evaded_this_round", bool)):
+                          ("evaded_this_round", bool),
+                          # Attack-activity schedule. Without these two the
+                          # key set on an inactive round never leaves the
+                          # client, and the server cannot tell "quiet by
+                          # schedule" from "quiet because it thought it was
+                          # watched" -- which is the whole point of keeping
+                          # the two flags separate.
+                          ("inactive_this_round", bool),
+                          ("attack_schedule", str)):
             if _k in _under:
                 try:
                     metrics[_k] = _cast(_under[_k])
@@ -855,11 +940,18 @@ class TAVSFlowerClient(NumPyClient):
                 # "verified"). Reporting that as
                 # "underlying_client_reported_nothing" would send the next
                 # reader hunting for a plumbing bug instead.
-                metrics.setdefault(
-                    "attack_unarmed_reason",
-                    "evaded_believing_it_was_verified"
-                    if metrics.get("evaded_this_round")
-                    else "underlying_client_reported_nothing")
+                # Three distinct reasons, in precedence order. An attacker
+                # the SCHEDULE left inactive is quiet by configuration, not
+                # by evasion and not by a plumbing fault; reporting it as
+                # "underlying_client_reported_nothing" would send the next
+                # reader hunting a bug that is not there.
+                if metrics.get("inactive_this_round"):
+                    _reason = "inactive_by_schedule"
+                elif metrics.get("evaded_this_round"):
+                    _reason = "evaded_believing_it_was_verified"
+                else:
+                    _reason = "underlying_client_reported_nothing"
+                metrics.setdefault("attack_unarmed_reason", _reason)
             else:
                 # An executed attack has no unarmed reason. Leaving a stale
                 # one alongside attack_executed=True is a contradiction the

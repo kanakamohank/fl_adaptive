@@ -351,27 +351,40 @@ def main() -> int:
             diffs = [aa[s] - ca[s] for s in seeds]   # negative = harm
             print(_test_line("attacked - control, %s" % wlabel, diffs))
             if hi == 500 and lo == 500:
-                mark = "OK " if abs(statistics.mean(diffs) + 0.0171) <= 5e-4 \
+                mark = "OK " if abs(statistics.mean(diffs) + 0.0174) <= 5e-4 \
                     else "FAIL"
                 if mark == "FAIL":
                     ok = False
                 print("   %s reproduces verify_attack_damage.py's final-round"
-                      " -0.0171" % mark)
+                      " -0.0174 (was -0.0171 when the control was 3 seeds)"
+                      % mark)
             if lo == 481:
-                mark = "OK " if abs(statistics.mean(diffs) + 0.0192) <= 5e-4 \
+                mark = "OK " if abs(statistics.mean(diffs) + 0.0171) <= 5e-4 \
                     else "FAIL"
                 if mark == "FAIL":
                     ok = False
                 print("   %s reproduces verify_attack_damage.py's 20-round"
-                      " mean -0.0192" % mark)
+                      " mean -0.0171 (was -0.0192 at 3 seeds)" % mark)
         print("   WHICH NUMBER THE DOCUMENTS QUOTE. The widely cited -0.0171")
         print("   is the FINAL ROUND ALONE -- one evaluation point, the")
-        print("   noisiest available estimator. The 20-round mean is -0.0192")
+        print("   noisiest available estimator. The 20-round mean is -0.0171")
         print("   with a wider interval that still excludes zero. Neither is")
         print("   wrong; a document quoting either must say which it is.")
-        print("   The control is 3 seeds, so its exact test cannot return")
-        print("   below 0.250 whatever the effect. Quote the direction and")
-        print("   the magnitude; do not quote significance.")
+        # DERIVED. This used to assert "the control is 3 seeds, so its
+        # exact test cannot return below 0.250" -- false the moment the
+        # control reached 10 seeds and the p-values became 0.0020.
+        _n = len(sorted(set(acc_window_by_seed(ctl, 1, 500))
+                        & set(acc_window_by_seed(VC.load(**VC.RUNG1B_B),
+                                                 1, 500))))
+        _floor = min(1.0, 2 / 2 ** _n) if _n else 1.0
+        print("   The control pairs on %d seed(s), so the smallest exact p\n"
+              "   attainable here is %.4f." % (_n, _floor))
+        if _floor > 0.05:
+            print("   That is above alpha: quote the direction and the")
+            print("   magnitude, never significance.")
+        else:
+            print("   That is below alpha, so these tests CAN establish an")
+            print("   effect and a null here would be a real one.")
 
     print("\n== ANCHORS ==")
     for name, w_bexp, w_uexp, w_barea, w_uarea in (
@@ -402,9 +415,12 @@ def main() -> int:
                 print("   %s %-11s %-12s got %8.1f  expected %8.1f"
                       % (mark, name, lbl, g, w))
 
-    for lbl, want in (("ALIE", -0.0122),
-                      ("sign_flip backoff", -0.0709),
-                      ("sign_flip fixed rate", -0.0681)):
+    # n=10 values (2026-12-24), once the no-attack control reached 10
+    # seeds. At 3 they were -0.0122 / -0.0709 / -0.0681; a paired test can
+    # only use shared seeds, so growing the control moved all three.
+    for lbl, want in (("ALIE", -0.0116),
+                      ("sign_flip backoff", -0.0665),
+                      ("sign_flip fixed rate", -0.0673)):
         g = got_damage.get(lbl)
         mark = "OK " if g is not None and abs(g - want) <= 5e-4 else "FAIL"
         if mark == "FAIL":
@@ -419,7 +435,7 @@ def main() -> int:
     print("   attacker-rounds MORE unflagged exposure (p=0.0391) and ends up")
     print("   +0.0001 accuracy BETTER over that window (p=0.8379) -- the")
     print("   wrong sign for a damage story, and indistinguishable from zero.")
-    print("   The reason is block 5: the ENTIRE attack costs only -0.0122")
+    print("   The reason is block 5: the ENTIRE attack costs only -0.0116")
     print("   accuracy over 500 rounds. A 444-round slice of ~1,617 is about")
     print("   27% of the exposure, so even a perfectly linear damage model")
     print("   predicts ~0.003 -- below the seed-to-seed noise.")
@@ -430,16 +446,17 @@ def main() -> int:
     print("   AND THE OBVIOUS ESCAPE HATCH IS NOW LARGELY CLOSED. The")
     print("   standing objection was 'ALIE is too weak for the schedule to")
     print("   matter -- try a real attack'. sign_flip IS a real attack: it")
-    print("   costs -0.0709 accuracy against the same control, about 5.8x")
-    print("   ALIE's -0.0122, with all 3 seeds agreeing. Against it the two")
-    print("   schedules still differ by only -0.0028 (exact p=0.7500), and")
-    print("   the log-rank is a dead tie at z=-0.012, p=0.990. So a 5.8x")
-    print("   more damaging adversary did NOT make the schedule matter.")
-    print("   CAVEAT, and it is the binding one: n=3, so every exact test")
-    print("   here sits at its 0.250 floor and NOTHING is significant. What")
-    print("   is measured is that the schedule's effect is small RELATIVE to")
-    print("   an attack cost that is now large and consistent -- not that it")
-    print("   is zero. Ten seeds would decide it; see TODO 3c.")
+    print("   costs -0.0665 accuracy against the same control, about 5.7x")
+    print("   ALIE's -0.0116 -- both ESTABLISHED at exact p=0.0020, with")
+    print("   all ten seeds agreeing. Against it the two schedules differ")
+    print("   by only +0.0008 (exact p=0.6289) and the log-rank is")
+    print("   z=-0.737, p=0.461. So a 5.7x more damaging adversary did NOT")
+    print("   make the schedule matter.")
+    print("   AND THAT IS NOW A REAL NULL, NOT AN UNINFORMATIVE ONE: the")
+    print("   schedule comparison runs at 10 seeds with an attainable floor")
+    print("   of 0.0020, so the test COULD have found an effect and did")
+    print("   not. The 3-seed version of this paragraph said nothing could")
+    print("   be concluded; that caveat no longer applies.")
     print("   NOT ROBUST: recall 0.3's +0.0014 over its exposure window")
     print("   (p=0.0273) does NOT survive the other two windows (0.1641,")
     print("   0.9238). One window in three is not a result; it is reported")

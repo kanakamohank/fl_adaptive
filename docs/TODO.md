@@ -49,7 +49,9 @@ count, but clause (b) being unsatisfiable at every adjacent quality.
 
 ---
 
-## 2. Fix the B5 family definition before any further registered test
+## 2. ~~Fix the B5 family definition~~ — **DONE, amended 2026-12-21 as B5a.**
+
+*Kept because the reasoning is load-bearing for any future registered test.*
 
 `PREREGISTRATION.md` B5 sets the Holm family at (2 endpoints) × (4 arms) = 8.
 Four of those tests **cannot** be significant: recall 0.5 and 0.9
@@ -96,6 +98,81 @@ rounds of each other, so no slice of accuracy can be assigned to one
 attacker. `verify_damage_before_detection.py` measures exposure and damage at
 the *cell* level for this reason and says so explicitly.
 
+**Code landed 2026-12-25 — the knob now exists; no run has been done.**
+There was no attack-timing option anywhere in the pipeline (verified by grep
+over `experiments/pilot_skip_comparison.py` and `src/tavs_v2/*.py`: the only
+hits were `trust_weighting_start_round`, an unrelated trust warm-up, and
+read-only `first_attack_round` bookkeeping). Rather than script a one-off,
+the option was added to the real code:
+
+* `src/attacks/attack_schedule.py` — the three schedules from **ADAPT**
+  (arXiv 2612.34076v1, pp. 22-23), so the result is comparable to a published
+  threat-timing model instead of one we invented:
+  `clean_surge` (0 -> 0.4 -> 0 of the population, boundaries T/3 and 2T/3),
+  `gradual_infiltration` (0.1 -> 0.5 linear), `multi_regime`
+  (0.10/0.30/0.50/0.20 over four equal blocks).
+* `--attack-schedule` on the runner; default **`always`** = the historical
+  always-on behaviour, so every stored result reproduces unchanged (asserted
+  by test, and the full-suite failure set is byte-identical before and after:
+  13 pre-existing failures both ways).
+* An inactive attacker calls `behave_honestly()` — it trains honestly that
+  round, it does not sit the round out — and reports
+  `inactive_this_round=True`, kept separate from `evaded_this_round` so
+  "quiet by schedule" and "quiet because it thinks it is watched" never mix.
+* A non-default schedule gets its own `sch-<name>` directory segment, so a
+  schedule arm cannot overwrite an always-on run or be reused by
+  `--skip-completed`.
+* **The run is refused before it starts** if `--byzantine-fraction` does not
+  fund the schedule's peak. `clean_surge` needs **>= 0.4** and the other two
+  **>= 0.5**; the campaign's standing 0.2 funds none of them. A clipped run
+  would complete and its numbers would look like the schedule's, which is
+  worse than a crash.
+
+Tests: `src/tests/test_attack_schedule.py` (32) and
+`src/tests/test_attack_schedule_plumbing.py` (20), all passing. Full suite
+after the change: **606 passed, 12 failed** against a pre-change baseline of
+**553 passed, 13 failed** — the failing set is the same minus one, because the
+`--help` fix below repaired a test that was already red.
+
+**Five defects a reviewer agent found in the first version, all fixed and
+all now covered by a regression test:**
+
+1. `multi_regime`'s blocks were a fixed `ceil(T/4)`, which makes the LAST
+   block the short one — and at T = 9 the fourth regime (0.20) **never ran at
+   all**. A short pilot would silently never exercise the phase the schedule
+   exists to test. Now scaled by round index: every regime present at every
+   T from 4 to 200 (swept), still exactly 25/25/25/25 at ADAPT's T = 100.
+2. The refusal advised a `--byzantine-fraction` that **was itself refused**.
+   Demand is rounded half-up, the pool is built by truncation, so at N = 25 a
+   0.5 peak needs 13 but `int(25 * 0.5) = 12` — a dead-end loop. The advised
+   fraction is now verified against the pool's own formula; swept over 3
+   schedules x N = 2..200 (597 cases), zero dead ends.
+3. `inactive_this_round` **never left the client**: the metrics forwarder uses
+   a whitelist and the key was not in it, so the server labelled an inactive
+   round `underlying_client_reported_nothing` — the exact string the code's
+   own comment says means "hunt for a plumbing bug". There are now three
+   distinct reasons, `inactive_by_schedule` first. *This is the defect that
+   falsified the "never mix" claim made in the paragraph above.*
+4. Half-up rounding was `int(x + 0.5)` on a float, which rounds a true tie
+   DOWN when the float lands just under .5: `gradual_infiltration` at
+   T = 100, N = 99, r = 10 is exactly 27/2 = 13.5 and returned **13**. The
+   fractions are now exact rationals.
+5. Four tests asserted on source text rather than behaviour — including the
+   one named for defect 3, which passed while the bug was live. All replaced
+   with tests that run the real code path.
+
+**Separately fixed, pre-existing:** `--help` on the runner crashed with
+`ValueError: unsupported format character 'B'` — a single `%` in a help
+string at line 1159 (`'20% Byzantine'`), which argparse read as a format
+specifier. One character. It was breaking
+`test_pilot_arms_flag.py::test_help_mentions_arms_and_parser_accepts_it`,
+one of the 13 standing failures.
+
+**What is still not done:** no schedule has been run. Note the pool change is
+not free — at `byzantine_fraction` 0.4 or 0.5 the arm is **not** cost- or
+population-comparable to the existing 0.2 cells, so a schedule arm needs its
+own always-on control at the same fraction before any comparison is drawn.
+
 ---
 
 ## 3b. ~~Damage before detection~~ — **DONE 2026-12-22, and it changes the priority order**
@@ -112,7 +189,7 @@ per seed against the real detector (exact p = 0.0391), **−309.0** at recall
 accuracy cost of it is **+0.0001** over that window, in the *wrong* direction
 (p = 0.8379).
 
-**Why: arithmetic, not noise.** The whole attack costs −0.0122 accuracy over
+**Why: arithmetic, not noise.** The whole attack costs −0.0116 accuracy over
 the run, so a 27% slice of exposure predicts ≈0.003 even under a linear
 damage model — below seed-to-seed spread. `DETECTOR_LIMITS.md` §2b.
 
@@ -131,8 +208,9 @@ to cost measurable accuracy, so every scheduling comparison was anchored to
 an adversary with no demonstrated cost.
 
 **The premise now holds.** Against the same no-attack control, over the whole
-run: **sign_flip −0.0709** (per-seed −0.0624, −0.0788, −0.0714) against
-**ALIE −0.0122**. That is **5.8×**, with all three seeds agreeing. The
+run: **sign_flip −0.0665** against **ALIE −0.0116**. That is **5.7×**, and
+at 10 control seeds both are **established** (exact p = 0.0020, all ten
+seeds agreeing). The
 campaign finally has a consequential adversary.
 
 **And the schedule still does not matter — now shown at n = 10.** The
@@ -158,40 +236,39 @@ Every secondary agreed at floor 0.0020: exposure +4.0 appearances
 **The 3-seed figures were noise, as their floor warned**: never-caught went
 0 vs 1 to **6 vs 4** and the direction flipped.
 
-**Cheapest remaining strengthening — PREPPED, see item 3d.** Extend the
-no-attack control to 10 seeds. The attacked arms are at 10 but the control
-is at 3, and a paired comparison can only use shared seeds — so the
-headline damage figure of −0.0709 is still a 3-seed number at its 0.250
-floor.
+**The control is now at 10 seeds too (item 3d, done 2026-12-24)**, so the
+damage figures are no longer 3-seed numbers: both are established at
+exact p = 0.0020.
 
 `DETECTOR_LIMITS.md` §2c has the full table.
 
 ---
 
-## 3d. Extend the no-attack control to 10 seeds — PREPPED, 7 cells, ~7.8 h
+## 3d. ~~Extend the no-attack control to 10 seeds~~ — **DONE 2026-12-24.**
 
-**What it decides.** Every damage figure in the campaign is still a 3-seed
-number at its 0.250 floor, because a paired comparison can only use the
-seeds both sides share and the control has 3. That includes the **−0.0709**
-the sign_flip argument rests on. This run decides the *premise* of §2c.
+**The premise is now established, not merely directional.** With the
+control at 10 seeds the damage figures stop being 3-seed numbers at their
+0.250 floor:
 
-**What it cannot change.** The schedule result. B10's primary endpoint is
-backoff vs fixed rate, both already at 10 seeds, and the control is not in
-that comparison. Recorded now so a stronger premise is not later mistaken
-for a changed conclusion.
+| | damage vs control | exact p | floor |
+|---|---|---|---|
+| ALIE | **−0.0116** | **0.0020** | 0.0020 |
+| sign_flip (backoff) | **−0.0665** | **0.0020** | 0.0020 |
+| sign_flip (fixed rate) | **−0.0673** | **0.0020** | 0.0020 |
 
-**Commands:** `RUNBOOK_SIGNFLIP.md`, the NEXT UP box at the top — traced
-through the dispatcher. **Plan and predictions:** `PREREGISTRATION.md`
-Part B11.
+All ten seeds agree in direction in every row, so each p sits at its floor
+— here that means the *most extreme outcome available*, and it clears
+α = 0.05 comfortably. **All four B11 predictions held**, including the
+discipline one: B10's primary endpoint is byte-identical at +0.0008,
+p = 0.6289, because the control is not in that comparison.
 
-**Preflight:** `python3 experiments/preflight_match_p.py --control` — must
-show ONE control directory with seeds [1, 2, 3] and [4..10] missing.
-`BYZ=0` is mandatory; `CLEAN_CONTROL=1` refuses a positive BYZ, so a typo
-stops the run rather than producing an attacked arm under a control name.
+**So §2c's conclusion stands on a premise that is now measured rather than
+assumed:** against an adversary costing −0.0665 accuracy — established, not
+directional — the choice of schedule still changes nothing measurable.
 
 ---
 
-## 3c-bis. How the arm was unblocked (kept for the method, not the result)
+## 3c-bis. (NOT A TASK — method notes.) How the sign_flip arm was unblocked
 
 **Why it is now first.** Item 3b established that ALIE is too weak for
 exposure to cost measurable accuracy. Every scheduling comparison in the
