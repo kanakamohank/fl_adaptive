@@ -68,9 +68,81 @@ def test_the_command_matches_the_published_cells_field_by_field():
         assert expected in cmd, f"missing: {expected}"
 
 
-def test_the_seeds_reach_the_command():
-    assert "--seeds 1 2 3" in M.build_command([1, 2, 3])
+def test_the_seeds_are_comma_separated_not_space_separated():
+    # REGRESSION, and a bad one: --seeds takes ONE argument. The first
+    # version emitted "--seeds 1 2 3 4 5 6 7 8 9 10"; argparse read 2..10
+    # as stray positionals and refused the whole command -- after the
+    # preflight had already printed "PREFLIGHT PASSED". The old test
+    # asserted the broken form, so it CERTIFIED the bug.
+    cmd = M.build_command([1, 2, 3])
+    assert "--seeds 1,2,3" in cmd
+    assert "--seeds 1 2 3" not in cmd
     assert "--seeds 7" in M.build_command([7])
+
+
+def test_the_command_names_a_real_interpreter_not_an_unset_variable():
+    # "$PY" unset makes the shell execute the .py file directly and fail
+    # with "permission denied". Emit a path that works as printed.
+    cmd = M.build_command([1])
+    assert "$PY" not in cmd
+    assert "python3" in cmd
+
+
+def test_the_emitted_command_actually_parses():
+    # THE decisive test, and the one whose absence let the --seeds bug
+    # through: feed the emitted command to the REAL runner with
+    # --validate-only and require exit 0. Text assertions cannot catch an
+    # argparse error; running it can.
+    import os
+    import shlex
+    import subprocess
+    import sys as _sys
+    cmd = M.build_command([1, 2])
+    argv = shlex.split(cmd.replace("\\\n", " ")
+                          .replace("PYTHONPATH=. .venv/bin/python3", ""))
+    argv = [a for a in argv if a and a != "experiments/pilot_skip_comparison.py"]
+    proc = subprocess.run(
+        [_sys.executable, str(_REPO / "experiments" / "pilot_skip_comparison.py"),
+         *argv, "--validate-only"],
+        capture_output=True, text=True, cwd=str(_REPO), timeout=300,
+        env={**os.environ, "PYTHONPATH": str(_REPO)})
+    assert proc.returncode == 0, (
+        f"the emitted command does not parse:\n"
+        f"{(proc.stdout + proc.stderr)[-1500:]}")
+    assert "VALIDATE-ONLY" in proc.stdout
+    assert "kets temporal    : True" in proc.stdout
+
+
+def test_validate_only_exits_before_training():
+    # It must validate and STOP. If it ever started training, every
+    # preflight would kick off an 11-hour run.
+    import os
+    import subprocess
+    import sys as _sys
+    proc = subprocess.run(
+        [_sys.executable, str(_REPO / "experiments" / "pilot_skip_comparison.py"),
+         "--rounds", "500", "--seeds", "1", "--validate-only"],
+        capture_output=True, text=True, cwd=str(_REPO), timeout=300,
+        env={**os.environ, "PYTHONPATH": str(_REPO)})
+    assert proc.returncode == 0
+    assert "VALIDATE-ONLY" in proc.stdout
+    # No training banner, no results written.
+    assert "late acc" not in proc.stdout
+
+
+def test_validate_only_still_rejects_a_bad_command():
+    # A validator that passes everything is worthless.
+    import os
+    import subprocess
+    import sys as _sys
+    proc = subprocess.run(
+        [_sys.executable, str(_REPO / "experiments" / "pilot_skip_comparison.py"),
+         "--attack-types", "not_an_attack", "--byzantine-fraction", "0.2",
+         "--validate-only"],
+        capture_output=True, text=True, cwd=str(_REPO), timeout=300,
+        env={**os.environ, "PYTHONPATH": str(_REPO)})
+    assert proc.returncode != 0
+    assert "unknown" in (proc.stdout + proc.stderr).lower()
 
 
 def test_skip_completed_is_set_so_the_run_is_resumable():
