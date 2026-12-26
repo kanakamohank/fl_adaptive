@@ -256,6 +256,13 @@ def _config_tag(args) -> str:
     # same failure as floor / tlow+noise / rescale / detector+recall / byz.
     if bool(getattr(args, "bvd_reference_all_sampled", False)):
         parts.append("refall")
+    # Tag the instrumented run. It does NOT change the model or the
+    # schedule, so the numbers should match an untagged run seed for seed --
+    # which is exactly the check worth being able to make, and it needs the
+    # two runs to live in different directories rather than one overwriting
+    # or --skip-completed reusing the other.
+    if bool(getattr(args, "log_kets_temporal", False)):
+        parts.append("kets")
     # Only tag a non-default alpha_sigma, for the same reason: every
     # directory on disk was produced at 0.9, and adding a segment for it
     # would orphan them from --skip-completed.
@@ -438,6 +445,7 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
         detection_threshold=5.0,
         alpha_sigma=float(getattr(args, "alpha_sigma", 0.9)),
         detector_mode=str(getattr(args, "detector_mode", "bvd") or "bvd"),
+        log_kets_temporal=bool(getattr(args, "log_kets_temporal", False)),
         audit_floor_q=float(getattr(args, "audit_floor_q", 0.0)),
         robust_aggregator=str(getattr(args, "robust_aggregator", "") or ""),
         trimmed_mean_ratio=float(getattr(args, "trimmed_mean_ratio", 0.2)),
@@ -1207,6 +1215,21 @@ def main():
                              "whatever its clean streak. Bounds exposure; "
                              "does not identify anyone. 0.0 (default) is the "
                              "current behaviour.")
+    parser.add_argument("--log-kets-temporal", action="store_true",
+                        dest="log_kets_temporal",
+                        help="Log KeTS's temporal signal: each client's "
+                             "cosine and L2 distance to ITS OWN previous "
+                             "update. This is an INSTRUMENT -- it changes "
+                             "nothing about aggregation, trust, verification "
+                             "or selection, it only records. The point is to "
+                             "score a second, orthogonal detector on the same "
+                             "runs as BVD, so 'the detector is the ceiling' "
+                             "rests on more than one detector. OFF by "
+                             "default, and when off no key is written, so "
+                             "the per-round record is unchanged. COST: one "
+                             "previous update retained per client, "
+                             "218.9 MiB at 50 clients on the CIFAR-10 CNN "
+                             "(1,147,466 params, float32, measured).")
     parser.add_argument("--detector", default="bvd", dest="detector_mode",
                         choices=("bvd", "synthetic", "oracle"),
                         help="Detector used for the outlier verdict. 'bvd' is "
