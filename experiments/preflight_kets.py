@@ -85,7 +85,11 @@ def build_command(seeds, results_dir="results/long500"):
     lo = t.get("pretrain_loss_var_rescale_lo")
     hi = t.get("pretrain_loss_var_rescale_hi")
     return (
-        "PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \\\n"
+        # A literal interpreter path, not "$PY". An unset $PY makes the
+        # shell try to execute the .py file itself, which fails with
+        # "permission denied" because it is not marked executable -- the
+        # first thing that happened when this command was handed over.
+        "PYTHONPATH=. .venv/bin/python3 experiments/pilot_skip_comparison.py \\\n"
         "  --arms tavs_skip \\\n"
         f"  --num-clients {c.get('num_clients')} "
         f"--clients-per-round {c.get('clients_per_round')} "
@@ -109,7 +113,12 @@ def build_command(seeds, results_dir="results/long500"):
         f"--backoff-s {t.get('backoff_s')} --backoff-p-min {t.get('backoff_p_min')} \\\n"
         f"  --theta-low {t.get('theta_low')} \\\n"
         "  --log-kets-temporal \\\n"
-        f"  --seeds {' '.join(str(s) for s in seeds)} \\\n"
+        # COMMA-separated. --seeds takes ONE argument; a space-separated
+        # list is swallowed as stray positionals and argparse refuses the
+        # whole command. That is exactly how the first version of this
+        # preflight failed, at the operator's shell, after it had printed
+        # "PREFLIGHT PASSED".
+        f"  --seeds {','.join(str(s) for s in seeds)} \\\n"
         f"  --results-dir {results_dir} --skip-completed"
     )
 
@@ -215,13 +224,50 @@ def main() -> int:
     else:
         print("    ok    disk is sufficient")
 
+    # --- 6. the command must actually PARSE ----------------------------
+    # The decisive check. Everything above can pass while the emitted
+    # command is unusable; the first version printed a space-separated
+    # --seeds list that argparse rejected. So run the real runner on the
+    # real command with --validate-only, which validates and exits before
+    # training.
+    print()
+    print("[6] the emitted command parses and validates (runs the real runner)")
+    import shlex
+    import subprocess
+    cmd_text = build_command(seeds or list(range(1, 11)))
+    # Strip the shell prefix by TOKEN, not by matching a literal string:
+    # a literal went stale the moment the prefix changed from "$PY" to the
+    # venv path, and check [6] then failed on its own strip rather than on
+    # the command. Dropping any token that is not a flag or a flag's value
+    # is wrong too, so drop exactly the known prefix tokens.
+    _PREFIX = {"PYTHONPATH=.", ".venv/bin/python3", "$PY", "python3",
+               "experiments/pilot_skip_comparison.py"}
+    argv = [a for a in shlex.split(cmd_text.replace("\\\n", " "))
+            if a and a not in _PREFIX]
+    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    proc = subprocess.run(
+        [sys.executable, os.path.join(repo, "experiments",
+                                      "pilot_skip_comparison.py"),
+         *argv, "--validate-only"],
+        capture_output=True, text=True, cwd=repo, timeout=300,
+        env={**os.environ, "PYTHONPATH": repo})
+    if proc.returncode != 0:
+        print("    FAIL  the command this preflight prints does NOT parse:")
+        for line in (proc.stdout + proc.stderr).strip().splitlines()[-6:]:
+            print(f"          {line}")
+        bad += 1
+    else:
+        print("    ok    the runner accepted it and validated every setting")
+        for line in proc.stdout.strip().splitlines():
+            print(f"          {line}")
+
     # --- the command ---------------------------------------------------
     print()
     print("=" * 72)
     if bad:
         print(f"PREFLIGHT FAILED: {bad} problem(s). Do not start the run.")
         return 1
-    print("PREFLIGHT PASSED. Run this (PY points at the venv python):")
+    print("PREFLIGHT PASSED. Run this from the repo root:")
     print("=" * 72)
     print()
     print(build_command(seeds or list(range(1, 11))))

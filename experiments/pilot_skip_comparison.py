@@ -1215,6 +1215,16 @@ def main():
                              "whatever its clean streak. Bounds exposure; "
                              "does not identify anyone. 0.0 (default) is the "
                              "current behaviour.")
+    parser.add_argument("--validate-only", action="store_true",
+                        dest="validate_only",
+                        help="Parse and validate everything, print the "
+                             "resolved settings, then exit 0 WITHOUT "
+                             "training. Use it before any long run: an "
+                             "11-hour job that dies on a mistyped flag "
+                             "wastes a night, and argparse errors (e.g. "
+                             "--seeds taking a comma-separated list, not "
+                             "spaces) are only reported once the command "
+                             "is actually run.")
     parser.add_argument("--log-kets-temporal", action="store_true",
                         dest="log_kets_temporal",
                         help="Log KeTS's temporal signal: each client's "
@@ -1462,6 +1472,30 @@ def main():
             f"--dataset={args.dataset} requires --label-noise-num-classes={_exp}; "
             f"got {args.label_noise_num_classes}."
         )
+
+    # Everything above is validation. Stop here if asked, so a long run's
+    # command can be proven correct in a second rather than at hour zero.
+    if bool(getattr(args, "validate_only", False)):
+        print("VALIDATE-ONLY: the command parses and every check passed.")
+        print(f"  seeds            : {args.seed_list}")
+        print(f"  arms             : {args.arm_list}")
+        print(f"  rounds           : {args.rounds}")
+        print(f"  clients          : {args.num_clients} "
+              f"(cohort {args.clients_per_round})")
+        print(f"  attack           : byz={args.byzantine_fraction} "
+              f"types={args.attack_types} "
+              f"schedule={getattr(args, 'attack_schedule', 'always')}")
+        print(f"  policy           : {args.verification_policy} "
+              f"s={getattr(args, 'backoff_s', None)} "
+              f"p_min={getattr(args, 'backoff_p_min', None)} "
+              f"theta_low={getattr(args, 'theta_low', None)}")
+        print(f"  trust signal     : {args.trust_signal} "
+              f"rescale={getattr(args, 'pretrain_loss_var_rescale', None)}")
+        print(f"  kets temporal    : "
+              f"{bool(getattr(args, 'log_kets_temporal', False))}")
+        print(f"  results dir      : {args.results_dir}")
+        print(f"  output tag       : {_config_tag(args)}")
+        return 0
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")

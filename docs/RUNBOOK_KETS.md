@@ -35,8 +35,28 @@ from what actually produced 0.5151:
 python3 experiments/preflight_kets.py     # exits 0 and prints the command
 ```
 
-It was run end-to-end at `--rounds 2` before this runbook was written:
-exit 0, the signal present, the directory correctly tagged.
+Its check [6] **runs the real runner on the command it is about to print**,
+with `--validate-only`, so a command that will not parse can no longer be
+handed over with "PREFLIGHT PASSED" above it. It was also run end-to-end at
+`--rounds 2`: exit 0, signal present, directory correctly tagged.
+
+**Validate any long command before starting it:**
+
+```bash
+PYTHONPATH=. .venv/bin/python3 experiments/pilot_skip_comparison.py <flags> --validate-only
+```
+
+It parses, runs every check, prints the resolved settings and the output
+directory tag, and exits 0 **without training**.
+
+**Two traps that bit on handover, both now prevented:**
+
+* `--seeds` takes **one comma-separated argument**: `--seeds 1,2,3`, not
+  `--seeds 1 2 3`. The space-separated form makes argparse reject the whole
+  command as stray positionals.
+* Write the interpreter path literally. An unset `$PY` makes the shell try
+  to execute the `.py` file, which fails with `permission denied` because
+  it is not marked executable.
 
 **One trap it protects you from.** `run_long500_all.sh` defaults
 `RESCALE=0.6,1.5`, but the cells behind 0.5151 were run at
