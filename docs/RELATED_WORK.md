@@ -32,8 +32,50 @@ That is precisely what this campaign measured. Backoff rarely queries
 clients with long clean streaks; against the real detector it leaves
 **21 vs 10 of 100** attackers never caught (exact p = 0.0156), and the RMTTD
 decomposition attributes **+11.00 of the +9.10** total to the coverage
-(cure) term rather than to speed. ADAPT derives the bound; we measured the
-consequence, independently and concurrently.
+(cure) term rather than to speed.
+
+**Correction (2026-12-26): "ADAPT derives the bound; we measured the
+consequence" understated what we have.** An earlier draft of this section
+said that. It is wrong — `docs/ANALYSIS.md` derives the same relationship,
+and in two respects ours is sharper:
+
+* **P0.1 is exact, not a bound.** `E_j = SUM_i (1-d)^i / p_(j+i)` gives the
+  expected appearance-rounds to first detection from clean streak `j`, as a
+  function of the verification probability `p` and the detector's recall
+  `d`. ADAPT bounds a detection probability; this is a closed form for the
+  same mechanism, and it is **validated against simulation driving the real
+  `backoff_probability`** — closed form **17.00** vs simulated **16.78** at
+  s=0.5, d=0.142, and **49.59** vs **49.86** at s=1.0 (0.0% censored;
+  `experiments/analysis_validate.py`, horizon 4000). The simulated column is
+  Monte Carlo and moves slightly between runs; the closed form does not.
+* **P0.5 names an asymmetry ADAPT does not.** The *honest* reset rate sets
+  the arm's cost, the *attacker's* sets the delay — and before its first
+  flag an attacker's measured score-based reset rate is **0.000**, so it
+  slides down the backoff curve unimpeded. Using one rate on both sides
+  predicts backoff *wins*; the asymmetric pair predicts it loses, which is
+  what the runs show.
+
+**And `verify_information_bound.py` block 2 goes further than ADAPT.** It
+puts a **Pinsker bound on what ANY decision rule can do**, not just on a
+sampling schedule: KL(attacker || honest) per check = **0.000642 nats**, so
+the largest total-variation separation reachable is **TV <= 0.083** at this
+schedule's **21.3** checks per client, and **TV <= 0.179** even if *every*
+appearance were checked (~100). Operating point **d = 0.1548, f = 0.1422**
+over **2,086 attacker checks and 8,588 honest checks**, both reproduce-first
+anchors matching to +/-0.002, exit 0. ADAPT's bound says a schedule that
+rarely queries cannot detect; ours says that at this detector's information
+content **no rule can**, however it queries.
+
+**Where ADAPT is ahead, stated plainly.** `ANALYSIS.md` P0.6 lists what we
+have *not* established: **no variance or tail bound** on the hitting time
+(everything is an expectation), the cost law `T^(1/(1+s))` is an integral
+approximation rather than a theorem with error bounds, and `r` is treated as
+constant though it drifts as the model trains. ADAPT also has the on-off
+regime-switching analysis and a published fix; we have neither.
+
+So the honest framing is **two independent derivations of the same
+mechanism, ours exact and empirically validated, theirs more general and
+with tail behaviour we lack** — not "they derived it, we measured it".
 
 **This is the strongest external support the thesis has**, and it should be
 cited as such rather than treated as competition. Two groups, different
