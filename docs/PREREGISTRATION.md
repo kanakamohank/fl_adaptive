@@ -578,6 +578,82 @@ descriptive only until `tau_z` is recalibrated.
 
 ---
 
+## Part B12 — Registered analysis plan for the KeTS temporal signal
+
+**Registered 2026-12-26, BEFORE the instrumented run exists.** Every number
+below is measured from the ten cells already on disk
+(`verify_claims.RUNG1B_B`), not from the run being planned.
+
+### The problem this plan solves
+
+KeTS compares a client's update to **its own last stored update**
+(Algorithm A.2, lines 2-3: `ClientsUpdates[c][-1]`), i.e. the last round in
+which that client **participated**. KeTS's own experiments run at **80 of
+100 clients per round** (their Table 1), so that gap is typically ~1.25
+rounds. Our campaign samples **10 of 50**, so the gap is ~5. Comparing an
+update to one from five rounds ago is a different measurement, because the
+global model has moved further in between.
+
+**This has nothing to do with our backoff schedule.** Backoff rations
+*verification*; the KeTS signal is computed from *participation*, and the
+cohort draw is `rng.sample` over the full partition map with no trust,
+streak or flag input (`tavs_esp_strategy.py:920-923`).
+
+### Measured: the gap is NOT confounded with being an attacker
+
+Full population, all 10 cells, **49,500** consecutive-appearance gaps
+(9,941 attacker + 39,559 honest; parts reconcile to the total exactly):
+
+| | attacker | honest |
+|---|---|---|
+| mean gap | **4.936** | **4.964** |
+| median gap | 4 | 4 |
+| 90th pct | 11 | 11 |
+| share at gap = 1 | **0.2028** | **0.2049** |
+| appearances per client per cell | 100.4 | 99.9 |
+
+Cohort size was **exactly 10 every round** (min = max = 10). So the gap
+adds **noise, not bias**: it cannot inflate or deflate the AUC in favour of
+either class. What it *can* do is dilute the signal, pushing KeTS's AUC
+toward 0.5 and making it look worse than it is — which would be unfair to
+KeTS and could produce a false "both detectors are near chance".
+
+### Registered analysis
+
+1. **PRIMARY: `kets_gap == 1` only.** This is the regime KeTS's method
+   assumes. Measured yield over the 10 cells: **2,016 attacker + 8,107
+   honest = 10,123** observations, against BVD's **2,086 + 8,588 = 10,674**
+   checks — **96.6%** of BVD's attacker count. The comparison is therefore
+   power-matched without any change to the run.
+2. **SECONDARY: all gaps, stratified.** Pool across strata by standardising
+   within each gap value, using all **49,500** observations. Registered as
+   secondary because it needs a modelling choice the primary does not.
+3. **DIAGNOSTIC, registered now so it cannot be chosen after the fact:**
+   report AUC as a function of gap (strata 1-5 at least; measured yields
+   2,016 / 1,576 / 1,216 / 1,027 / 848 attacker observations). If AUC falls
+   as the gap grows, that is evidence the dilution is real and that KeTS's
+   80% participation regime matters.
+
+### What is deliberately NOT done
+
+**We will not raise participation to match KeTS's 80%.** It would make the
+gap ~1.25, but the cells would no longer be the ones BVD's published
+**0.5151** was measured on, and the head-to-head would stop being paired.
+A matched-participation arm is a separate experiment, not this one.
+
+### Registered predictions
+
+* **B12-P1.** The gap distribution in the instrumented run will match the
+  table above (mean gap 4.9-5.0 for both classes), because cohort sampling
+  is unchanged. If it does not, the instrumented run is not the same arm.
+* **B12-P2.** The gap = 1 stratum will yield 1,900-2,150 attacker
+  observations over 10 cells.
+* **B12-P3.** KeTS's AUC at gap = 1 will be **at least** its AUC pooled
+  over all gaps. Registered because the opposite would mean the dilution
+  argument is wrong and the plan needs revisiting.
+
+---
+
 ## Part D — Open items this plan does not cover
 
 1. **The cohort-1 defect.** At cohort 1 BVD's reference list is empty, the

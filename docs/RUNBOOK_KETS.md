@@ -82,20 +82,40 @@ Two fields per client per round, plus bookkeeping:
 * `kets_prev_round`, `kets_gap` — which round it is compared against
 * `kets_first_sight: true` — a client seen for the first time
 
-**THE CAVEAT: the gap is not 1.** KeTS's own method assumes *consecutive*
-rounds. Here a client is sampled with probability `q = m/N = 10/50 = 0.2`,
-so **the typical gap is about 5 rounds, not 1** — measured in the dry run,
-round 2 scored only **2 of 10** clients, the rest being first sights. So
-`kets_cosine` is "distance to my update ~5 rounds ago". That inflates
-distance for reasons that have nothing to do with attacking, which is
-exactly why `kets_gap` is recorded and **must be controlled for** rather
-than averaged over. Any analysis that ignores the gap is measuring the
-schedule, not the client.
+**THE GAP IS ~5, NOT 1 — and this is now settled, not an open worry.**
 
-Expected yield per cell: each client appears ~100 times in 500 rounds, so
-~99 scored observations each, ~4,950 scored client-rounds per cell —
-against BVD's **1,067** checks per cell (10,674 over 10 cells). KeTS scores
-**every returned client**; BVD can only score where it verified.
+KeTS compares a client to **its own last stored update** (their Algorithm
+A.2 line 2: `ClientsUpdates[c][-1]`), i.e. its last *participation*. Their
+experiments run at **80 of 100 clients per round** (their Table 1), so that
+gap is ~1.25. We sample **10 of 50**, so ours is ~5.
+
+**It is not caused by backoff.** Backoff rations *verification*; this signal
+is computed from *participation*, and the cohort draw is `rng.sample` over
+the full partition map with no trust, streak or flag input
+(`tavs_esp_strategy.py:920-923`).
+
+**Measured on the 10 cells already on disk — 49,500 gaps, full population:**
+
+| | attacker | honest |
+|---|---|---|
+| mean gap | **4.936** | **4.964** |
+| share at gap = 1 | **0.2028** | **0.2049** |
+| appearances per client per cell | 100.4 | 99.9 |
+
+Cohort size was **exactly 10 every round** (min = max = 10). So the gap is
+**noise, not bias** — it cannot favour either class. But it does *dilute*,
+which would push KeTS's AUC toward 0.5 and make it look worse than it is.
+
+**The fix needs no change to the run.** Analyse within gap strata, with
+**gap = 1 as the primary** — the regime KeTS assumes. Measured yield:
+**2,016 attacker + 8,107 honest = 10,123** observations, against BVD's
+**2,086 + 8,588 = 10,674** checks. That is **96.6%** of BVD's attacker
+count: power-matched by luck, and free. `kets_gap` is logged precisely so
+this stratification is possible.
+
+Registered in full, before the data exists, as `PREREGISTRATION.md`
+**Part B12**, including the prediction that AUC at gap = 1 will be at least
+the AUC pooled over all gaps.
 
 ---
 
