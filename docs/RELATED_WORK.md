@@ -55,16 +55,37 @@ and in two respects ours is sharper:
   predicts backoff *wins*; the asymmetric pair predicts it loses, which is
   what the runs show.
 
-**And `verify_information_bound.py` block 2 goes further than ADAPT.** It
-puts a **Pinsker bound on what ANY decision rule can do**, not just on a
-sampling schedule: KL(attacker || honest) per check = **0.000642 nats**, so
-the largest total-variation separation reachable is **TV <= 0.083** at this
-schedule's **21.3** checks per client, and **TV <= 0.179** even if *every*
-appearance were checked (~100). Operating point **d = 0.1548, f = 0.1422**
-over **2,086 attacker checks and 8,588 honest checks**, both reproduce-first
-anchors matching to +/-0.002, exit 0. ADAPT's bound says a schedule that
-rarely queries cannot detect; ours says that at this detector's information
-content **no rule can**, however it queries.
+**WITHDRAWN (2026-12-26): the Pinsker comparison.** An earlier version of
+this section claimed `verify_information_bound.py` block 2 "goes further than
+ADAPT" by bounding what ANY decision rule can do, and quoted TV <= 0.083 and
+TV <= 0.179. **That claim is withdrawn, and it should never have been made
+here**, because `DETECTOR_LIMITS.md` corrections 6 and 7 had already withdrawn
+the same argument for the same reasons. Writing it again in a new file is the
+repo's recurring failure mode: a claim retired in one document reappearing in
+another. Four independent defects, each verified this session:
+
+* **The gap it rests on is not significant.** d = 323/2086 = 0.154842,
+  f = 1221/8588 = 0.142175, difference **0.012667**, pooled se 0.008586,
+  **z = 1.475, p = 0.1401** (two-proportion test on the raw counts).
+* **The plug-in KL is badly biased up at these counts.** Simulating 20,000
+  draws under the null d = f gives a mean plug-in KL of **2.992e-04 — 47% of
+  the 6.421841e-04 reported**. Nearly half the "information" is estimation
+  noise.
+* **The interval is useless as a ceiling.** Bootstrap 95% CI on KL is
+  **[2.249e-06, 3.540e-03]**, so TV at j = 100 lies in **[0.011, 0.421]**, not
+  at 0.179. An upper bound must be fed an upper confidence limit.
+* **It does not bound "any rule" anyway.** It bounds rules that see only the
+  binary flag. The server's transcript also carries `bvd_max_z`, and by the
+  data-processing inequality flag-KL <= score-KL, so the flag bound is not a
+  ceiling for score-based rules. Block 3 of the same script computes the score
+  separation and the two were never reconciled.
+
+Nothing in this file now compares our information figures to ADAPT's
+Proposition 6.8. The two quantities are different: Prop 6.8 needs
+`D_KL(P_rho' || P_rho)`, a pre-change-vs-post-change **mixture** divergence,
+while ours is **class-conditional** KL(attacker || honest). On our own flag
+rates the ADAPT-shaped quantity is `KL(Bern(0.14472) || Bern(0.14220))`,
+roughly **4%** of the number we had been quoting.
 
 **Where ADAPT is ahead, stated plainly.** `ANALYSIS.md` P0.6 lists what we
 have *not* established: **no variance or tail bound** on the hitting time
@@ -73,9 +94,45 @@ approximation rather than a theorem with error bounds, and `r` is treated as
 constant though it drifts as the model trains. ADAPT also has the on-off
 regime-switching analysis and a published fix; we have neither.
 
-So the honest framing is **two independent derivations of the same
-mechanism, ours exact and empirically validated, theirs more general and
-with tail behaviour we lack** — not "they derived it, we measured it".
+**The strongest statement the mathematics actually supports** (checked by a
+reviewer that recomputed every number and rejected three of four draft
+claims):
+
+> Theorem 6.2 bounds detection by the probability that the queried set meets
+> the changed set, `P_1(H_U <= tau + d)`, and leaves that probability
+> unspecified for any particular schedule. For `|U| = 1` under our backoff
+> schedule we can evaluate it in closed form. Because the clean streak
+> advances only on a verification, `p_j` is constant on the event that the
+> client is not queried, so — provided cohort membership is uniform and
+> independent of scheduler state, and no forced-verification gate is active —
+> the calendar hitting time is exactly **Geometric(q*p_j)** with
+> **q = m/N = 0.2**, giving `P(H_U <= tau + Delta) = 1 - (1 - q*p_j)^Delta`
+> and mean `1/(q*p_j)`. Requiring a flag as well as a query multiplies the
+> per-check success by the recall `d`, giving our `E_j`.
+
+This is an **instantiation of one term of their bound for a single client** —
+not an independent derivation, and not a generalisation of the theorem.
+
+**Three draft claims were rejected outright**, recorded so they are not
+retried:
+
+1. *"Our E_j and their H_U are the same object."* **No.** `E_j` counts
+   **appearance-rounds**, `H_U` counts **calendar rounds**; the factor is
+   `q = 0.2`, i.e. **5x**. And `E_j` is a **mean** where Theorem 6.2 needs a
+   **tail probability**. For `|U| = 1` the law is exactly geometric, so quote
+   the tail, not the mean.
+2. *"Their alpha term and our d play the same role."* **No — a category
+   error.** `alpha` bounds a **false-alarm** probability under the no-change
+   world (Type I); `d` is **recall** under the change world (Type II). They
+   are not interchangeable, and Theorem 6.2's `alpha` is untouched by recall.
+3. *"We can plug our KL into their Proposition 6.8."* **No, and it is
+   self-refuting.** `ln T / (m * KL)` with T = 100, m = 10, KL = 6.42e-04
+   gives **725 rounds**, while our own P0.1 gives a first flag at 49.59
+   appearance-rounds = **248 calendar rounds** at q = 0.2 — a "lower bound"
+   our own measurement beats by 2.9x, which proves the quantities differ.
+   Their `m_mon` is draws per round; our runs deliver **2.13 checks/round**,
+   not 10. Lorden delay also presumes a mean-time-to-false-alarm constraint,
+   and P0.1 has none.
 
 **This is the strongest external support the thesis has**, and it should be
 cited as such rather than treated as competition. Two groups, different
@@ -245,6 +302,61 @@ results under heterogeneity.*
 **Provenance:** every number above is read from the supplied PDF (Table 5,
 p. 8; cost discussion p. 9; Remark 4). **Nothing was reproduced locally and
 no LiBRA code was run.** Our 0.5151 is ours, from `verify_detector_cohort.py`.
+
+---
+
+## 4b. The three detectors, side by side
+
+Read from the papers this session. The point of the table is that **the three
+systems do not even score the same object**, which is why only one row has an
+AUC and why a three-way head-to-head is not possible as stated.
+
+| | what the score is | what it scores | needs | AUC reported |
+|---|---|---|---|---|
+| **BVD** (ours) | *spatial*: distance to a leave-one-out median of other verified clients, on ESP blocks, max over blocks | **a client, per round** | nothing extra | **0.5151** (measured by us) |
+| **KeTS** | *temporal*: cosine + L2 between a client's update and **its own previous** update | **a client** | each client's previous update retained | none |
+| **ADAPT** | CUSUM on `V_t`, the sample **variance across clients** of alignment scores `s_i,t = (1 + cos(g_i, g_0))/2` (Eq. 3, p. 5) | **a round** — it flags *a change in the population*, not a client | a **server reference dataset** `D_0` for the reference gradient `g_0` | none, **and none is possible for the CUSUM** |
+
+**ADAPT's detector, as actually configured (Sec. 7.1, p. 22).** CUSUM window
+**W = 50** against horizon **T = 100**, so `t - tau_hat > W + 1` makes
+**round 52 the first eligible detection round**, and **at most one alarm can
+occur in the whole 100-round experiment**. For Clean Surge the attack runs
+rounds 34-66, so the detector cannot fire for the first 18 rounds of the
+surge. Measured consequence from their own ablation (Table 5, p. 24):
+removing change detection costs **-1.96 pp** in S1 and **-3.90 pp** in S3 —
+which is **71% and 78%** of ADAPT's **+2.76 / +5.01 pp** margin over FLTrust.
+So the change detector *is* the main driver of their headline gain, late
+start notwithstanding. *(Measured: their table. Not an inference.)*
+
+**No AUC for the CUSUM is not an omission — it is a category difference.** A
+change-point alarm on a round has no per-client label to score. Their
+per-client **alignment score** could be scored by AUC; they do not report it.
+
+**What this costs us.** Neither rival detector is computable from our stored
+runs, for different reasons, both verified this session:
+
+* **KeTS:** no raw updates are stored and the cosine lists come back empty,
+  so a client-vs-its-own-past distance cannot be formed at all.
+* **ADAPT:** we have **no server reference dataset and no reference
+  gradient** anywhere in the pipeline (grep found only a comment in
+  `algo3_bvd_aggregation.py:541`), so the alignment score cannot be formed
+  either.
+
+**One limitation they share with us, which weakens the LiBRA contrast in
+section 4.** ADAPT states it plainly (Sec. 8.2, p. 26): *"Secure aggregation
+protocols that reveal only the sum of client updates preclude this scoring
+rule."* So ADAPT is **also** secure-aggregation incompatible. Our note in
+section 4 implied this was a gap specific to BVD; it is a gap shared by BVD,
+KeTS and ADAPT alike, and LiBRA's logit route is the odd one out.
+
+**Two further caveats on ADAPT's experiments, stated by the paper itself.**
+Reference data `D_0` is drawn from the **evaluation split** `E`, so accuracy
+is reported under a disclosed *reference-overlap protocol* (Eq. 52, p. 21);
+and *"exact reproduction of these results remains unverified"* (p. 21), with
+differences called *"descriptive"* over **3 seeds** (p. 23). Separately, the
+Krum baseline runs outside its own assumption: the probability of exceeding
+Krum's assumed attacker count is **62.6%** at 40 active clients and **84.1%**
+at 50 (Eq. 53, p. 22).
 
 ---
 
