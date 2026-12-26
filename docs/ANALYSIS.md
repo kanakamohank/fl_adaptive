@@ -18,7 +18,7 @@ A client is described by one number, its clean streak `j`. In one
 * if verified, the detector flags it with probability `d`, which resets the
   streak; otherwise the streak advances to `j+1`;
 * if **not** verified the streak is **frozen** — `clean_streaks` is updated
-  only inside `if was_verified:` (`algo1_tavs_scheduler.py:489-492`).
+  only inside `if was_verified:` (`algo1_tavs_scheduler.py:594-597`).
 
 That last point is the whole reason this is simple: between checks nothing
 changes, so the wait for the next check is Geometric(`p_j`).
