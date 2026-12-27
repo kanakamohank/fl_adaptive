@@ -127,6 +127,52 @@ exactly why `PREREGISTRATION.md` B2 declined it as primary.
 - **Verification cost is attack-dependent.** sign_flip runs at 0.2920
   against ALIE's 0.2135 — 37% more — for the same scheduler.
 
+**4.1 A second, orthogonal detector does not lift the ceiling either — at
+this dose.** KeTS's temporal self-consistency signal (a client against its
+own previous update) was logged on the same 10 cells and scored on the same
+client-rounds. At the registered stratum (gap = 1):
+
+| score | AUC advantage over BVD | seeds favouring | exact p | floor |
+|---|---|---|---|---|
+| KeTS d (the paper's composite) | +0.0342 | 8 of 10 | **0.0703** | 0.0020 |
+| cosine *(exploratory)* | +0.0450 | 8 of 10 | 0.0879 | 0.0020 |
+| L2 *(exploratory)* | +0.0341 | 8 of 10 | 0.0723 | 0.0020 |
+
+**A genuine null** — the floor is 0.0020, so the test could have found a
+difference and did not. Only `kets_d` was pre-specified; B12 registered the
+stratum but not a score, so the other two are exploratory.
+
+**4.2 But at ten times the dose, both detectors work — and the temporal one
+leads.** The dose arm (z = 10, **3 seeds**, `ai-100` cells) measures
+the mechanism:
+
+| | AUC at gap 1, z = 1 | AUC at gap 1, z = 10 |
+|---|---|---|
+| KeTS d | 0.5423 | **0.8199** |
+| L2 | 0.5422 | **0.8200** |
+| cosine | 0.5597 | 0.6529 |
+| BVD, same cells | 0.5151 | **0.6704** |
+
+Class separation moves with it: L2 goes from **+0.09** to **+1.08**
+standard deviations (**11.8×**), cosine from −0.13 to −0.45.
+
+**What this settles, and what it does not.** *Measured:* the temporal
+signal is not blind to ALIE — it was swamped at z = 1. So §4.1's null is
+about **amplitude**, not about the signal being the wrong thing to measure.
+*Not established:* KeTS's +0.1631 AUC lead over BVD at z = 10 is 3 of 3
+seeds but **exact p = 0.2500 at a floor of 0.2500** — untestable by
+construction at 3 seeds, exactly as registered in advance. It is a
+measurement of the dose curve, not a significance claim.
+
+*(Mechanism, from the code: ALIE is `update − z × the client's own
+per-coordinate standard deviation`. At z = 1 the poison is one unit of
+"normal wobble for me", which is precisely what a temporal test measures —
+the attack is calibrated against that instrument. At z = 10 it no longer
+fits inside the envelope.)*
+
+- *(Numbering note: 4.1 and 4.2 above were added 2026-12-27 when the KeTS
+  arms landed; the bullets above them are the original §4 content.)*
+
 ---
 
 ## 5. What is UNTESTABLE, and why that is a finding

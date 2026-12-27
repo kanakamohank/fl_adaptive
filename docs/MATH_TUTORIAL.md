@@ -500,6 +500,32 @@ z = 1 the poison is **exactly one unit of "normal wobble for me"**. KeTS
 asks "is this unusual for you?" and the attack is built to answer "no". It
 is not merely quiet — it is **camouflaged against this specific test**.
 
+### Turning the volume up proves the signal is really there
+
+If that explanation is right, a louder attack should become visible to the
+temporal test too. It does. A second arm at **z = 10** — the poison ten
+times the client's own wobble — gives:
+
+| | AUC at z = 1 | AUC at z = 10 |
+|---|---|---|
+| KeTS d | 0.5423 | **0.8199** |
+| L2 | 0.5422 | **0.8200** |
+| cosine | 0.5597 | 0.6529 |
+| BVD, same cells | 0.5151 | **0.6704** |
+
+The class separation tells the same story: L2 goes from **+0.09** to
+**+1.08** standard deviations, a **11.8×** increase.
+
+**So the null in the table above is about amplitude, not about the idea.**
+The temporal question is a sensible one to ask; at the dose this campaign
+runs, the answer is buried in noise.
+
+**And the honest limit on this arm:** it is **3 seeds**. KeTS leads BVD by
++0.1631 AUC there, and all three seeds agree — but the exact test returns
+**p = 0.2500 against a floor of 0.2500**. Go back to §4.2: that is
+*untestable by construction*. It is a measurement of the dose curve, and it
+is not allowed to be anything more.
+
 A second thing the data showed: honest clients' consecutive updates are
 **99.85%** parallel. Everyone is descending the same hill, so the whole
 range available to tell anyone apart is about 0.0015 wide.

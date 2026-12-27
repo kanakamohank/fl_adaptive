@@ -383,6 +383,16 @@ direction holds — the exact test cannot clear 0.250 at n = 3.
 
 ## 4. The stealth–damage frontier over ALIE dose z
 
+> **Partly answered 2026-12-27 for the DETECTOR half.** A z = 10 arm now
+> exists (3 seeds, `ai-100`). Both detectors improve sharply: at gap 1,
+> KeTS d goes **0.5423 → 0.8199** and BVD on the same cells **0.5151 →
+> 0.6704**; L2's class separation goes **+0.09 → +1.08** sd (11.8×). So the
+> detector axis of this frontier is measured at two points. **The damage
+> axis is not** — nobody has measured what ALIE at z = 10 costs in
+> accuracy, which is the other half of a stealth–damage plot. At 3 seeds
+> the exact test's floor is 0.2500, so none of it supports a significance
+> claim.
+
 Damage is now **established** at 500 rounds (−0.0174 at the final round,
 −0.0116 over the whole run, exact p = 0.0020 at a floor of 0.0020, 10 of 10
 seeds — was "3/3 seeds" until the control reached 10 on 2026-12-24) but the
@@ -397,6 +407,16 @@ to exploit.
 ---
 
 ## 5. Decide whether the hybrid architecture is worth building
+
+> **Updated 2026-12-27.** This item was parked as "inert at AUC 0.5151".
+> Two findings bear on it. (a) At the campaign dose a second, orthogonal
+> detector does NOT help: KeTS leads BVD by +0.0342 AUC, exact p = 0.0703
+> against a floor of 0.0020 — a genuine null, so the item stays inert
+> *there*. (b) At z = 10 both detectors work and KeTS leads by +0.1631,
+> but at 3 seeds that is untestable (floor 0.2500). So the honest status
+> is: inert at the dose the campaign runs, **unknown** at doses where
+> detection is feasible, and the cheapest way to settle it is to extend the
+> z = 10 arm to 10 seeds (7 more cells, ~7.9 h at the measured 67.5 min).
 
 Free statistical score on every sampled client; expensive proofs allocated by
 that score. It is the only framing where rationing has economic force —

@@ -58,6 +58,22 @@ effect.
 
 ## 3. Extensions, in priority order
 
+> ## E1 is DONE (2026-12-27). Result: a genuine null at the campaign dose.
+>
+> The signal was instrumented, two arms were run, and both detectors were
+> scored on the same client-rounds. At z = 1, KeTS d leads BVD by
+> **+0.0342** AUC, 8 of 10 seeds, exact **p = 0.0703** against a floor of
+> 0.0020 — the test could have found a difference and did not. At z = 10
+> both work (KeTS d **0.8199**, BVD **0.6704** at gap 1) and KeTS leads by
+> +0.1631, but 3 seeds puts that at the 0.2500 floor, so it is a
+> measurement, not a result.
+>
+> The answer to this section's own question — *"if it is near chance, then
+> the accuracy gains come from the data-removal confound"* — is now:
+> **near chance at z = 1, clearly above chance at z = 10.** The signal is
+> real; it was swamped, not absent. Everything below is the plan as
+> written before the data existed.
+
 ### E1. Measure KeTS's detector (highest value, lowest cost)
 
 Compute the **AUC of the trust score** as a classifier of malicious vs
