@@ -281,3 +281,58 @@ def test_the_filter_isolates_the_dose_arm():
 def test_the_dose_preflight_passes_end_to_end():
     # Runs the real runner with --validate-only on the emitted command.
     assert M.main(dose=10.0, seeds_override=[1, 2, 3]) == 0
+
+
+# ------------------------------------------------------------------
+# Resume reporting: --skip-completed means the cells ASKED FOR are not
+# the cells that will RUN.
+# ------------------------------------------------------------------
+
+def _resume_lines(**kw):
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        M.main(**kw)
+    out = buf.getvalue()
+    seg = out[out.index("[5b]"):]
+    return seg[:seg.index("[6]")]
+
+
+def test_the_dose_arm_reports_only_the_missing_seeds():
+    # REGRESSION. The first version queried the SOURCE arm (z = 1, ten
+    # seeds) instead of the arm the run writes to (z = 10, three seeds),
+    # and so reported all ten "already complete" for a run that had three.
+    # Quoting 0 cells for a 7.9 h job is the kind of error that wastes a
+    # night in either direction.
+    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)))
+    assert "already complete: [1, 2, 3]" in seg, seg
+    assert "will run: [4, 5, 6, 7, 8, 9, 10]" in seg, seg
+    assert "7 cells" in seg
+
+
+def test_the_time_quoted_is_for_the_cells_that_will_run():
+    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)))
+    # 7 cells x 67.5 min = 7.875 h -> printed as 7.9
+    assert "7.9 h" in seg, seg
+    assert "11.2 h" not in seg, "quoted the full arm instead of the remainder"
+
+
+def test_a_finished_arm_says_it_would_do_nothing():
+    # Failure path: asking for an arm that is already complete must say so
+    # rather than printing a confident time estimate for zero work.
+    seg = _resume_lines()
+    assert "will run: []" in seg
+    assert "0 cells" in seg
+    assert "would do nothing" in seg
+
+
+def test_the_attainable_floor_is_reported_with_the_seed_count():
+    # The reason to extend to 10 seeds at all. At 3 the floor is 0.2500
+    # and no significance claim is possible; at 10 it is 0.0020.
+    seg10 = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)))
+    assert "floor at 10 seeds: 0.0020" in seg10
+    assert "below 0.05" in seg10
+    seg3 = _resume_lines(dose=10.0, seeds_override=[1, 2, 3])
+    assert "floor at 3 seeds: 0.2500" in seg3
+    assert "NO significance claim is possible" in seg3

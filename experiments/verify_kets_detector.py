@@ -227,16 +227,34 @@ def main(dose=None) -> int:
     # ---- 1. REPRODUCE FIRST: the instrumented run is the same arm --------
     print()
     print("[1] reproduce-first: does the instrumented run behave like the arm?")
-    print("    B12-P1 predicted mean gap 4.9-5.0 for BOTH classes, because")
-    print("    cohort sampling is unchanged by the instrument.")
+    # The gap between a client's consecutive appearances is Geometric(q)
+    # with q = m/N = 0.2, so its mean is 1/q = 5.0 and its sd is
+    # sqrt(1-q)/q = 4.472. The tolerance is 4 standard errors of the MEAN,
+    # which scales with the number of observations.
+    #
+    # An earlier version used a fixed 4.9-5.0 band, calibrated on the
+    # 10-cell arm. On the 3-cell dose arm that band is only +/-1.23 SE
+    # wide, so it fired on an attacker mean of 4.867 that is 1.64 SE from
+    # expectation -- ordinary noise. A check that cannot pass on a smaller
+    # arm is a broken check, not a finding.
+    import math as _math
+    _Q = 10.0 / 50.0
+    _EXP = 1.0 / _Q
+    _SD = _math.sqrt(1.0 - _Q) / _Q
+    print(f"    B12-P1: mean gap should be 1/q = {_EXP:.1f} for BOTH classes,")
+    print("    because cohort sampling is unchanged by the instrument.")
+    print(f"    Tolerance is 4 standard errors, which scales with n.")
     rows, counts = collect(kets_docs)
     ga = [r["gap"] for r in rows if r["is_attacker"]]
     gh = [r["gap"] for r in rows if not r["is_attacker"]]
     for lab, g in (("attacker", ga), ("honest  ", gh)):
         m = statistics.mean(g)
-        ok = 4.9 <= m <= 5.0
+        se = _SD / _math.sqrt(len(g))
+        dev = abs(m - _EXP) / se
+        ok = dev <= 4.0
         bad += 0 if ok else 1
         print(f"    {lab}: n={len(g):,}  mean gap {m:.3f}  "
+              f"({dev:.2f} SE from {_EXP:.1f}, tol 4.00)  "
               f"share at gap 1 {sum(1 for x in g if x == 1)/len(g):.4f}  "
               f"{'ok' if ok else 'FAIL (B12-P1)'}")
 
@@ -312,11 +330,19 @@ def main(dose=None) -> int:
     # merely printed -- a registered prediction that cannot fail the
     # script is decoration.
     _a1 = sum(1 for r in rows if r["gap"] == 1 and r["is_attacker"])
-    _p2 = (1900 <= _a1 <= 2150) if dose is None else True
     if dose is not None:
-        print("    B12-P2 is a 10-cell campaign-dose prediction; skipped.")
-    print(f"    B12-P2 (1,900-2,150 attacker obs at gap 1): "
-          f"{'HELD' if _p2 else 'FAILED'}  got {_a1:,}")
+        # Do NOT print HELD against a range this arm was never meant to
+        # meet: at 3 cells the yield is ~605, and an earlier version
+        # printed "HELD got 625" against "1,900-2,150", which is a verdict
+        # contradicting its own numbers.
+        _p2 = True
+        print(f"    B12-P2 is a 10-cell campaign-dose prediction "
+              f"(1,900-2,150). SKIPPED on this {len(kets_docs)}-cell dose "
+              f"arm; its yield is {_a1:,}.")
+    else:
+        _p2 = 1900 <= _a1 <= 2150
+        print(f"    B12-P2 (1,900-2,150 attacker obs at gap 1): "
+              f"{'HELD' if _p2 else 'FAILED'}  got {_a1:,}")
     if not _p2:
         bad += 1
 
