@@ -43,6 +43,42 @@ VC.GLOB = os.path.join(_ROOT, VC.GLOB)
 LOO_MIN_COHORT = 3
 
 
+def auc(pos, neg):
+    """AUC = P(pos > neg) + 0.5 * P(tie). Shared, not copied.
+
+    Rank-based (Mann-Whitney U with average ranks for ties), which is
+    mathematically identical to the pairwise count but O(n log n) instead
+    of O(n*m). That matters: the pooled KeTS comparison is 9,941 x 39,559
+    = 393 million pairs, which the pairwise form cannot do in reasonable
+    time, while the cohort comparison here is 18.6 million.
+
+    `src/tests/test_auc_shared.py` asserts this agrees with the pairwise
+    definition exactly, including on heavily tied data.
+
+    Lifted to module level on 2026-12-27 so the KeTS scorer imports it
+    rather than keeping a second copy. A metric computed twice in two
+    places is this repo's most-repeated bug shape (14 instances; one
+    silently dropped an entire arm from the figures).
+    """
+    if not pos or not neg:
+        return float("nan")
+    n1, n2 = len(pos), len(neg)
+    merged = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg],
+                    key=lambda t: t[0])
+    ranks = [0.0] * len(merged)
+    i = 0
+    while i < len(merged):
+        j = i
+        while j + 1 < len(merged) and merged[j + 1][0] == merged[i][0]:
+            j += 1
+        avg = (i + j + 2) / 2.0          # ranks are 1-based
+        for k in range(i, j + 1):
+            ranks[k] = avg
+        i = j + 1
+    r1 = sum(r for r, (_v, lab) in zip(ranks, merged) if lab == 1)
+    return (r1 - n1 * (n1 + 1) / 2.0) / (n1 * n2)
+
+
 def cohort_sizes(docs):
     """Verified clients per round, over every round in every cell."""
     hist = defaultdict(int)
@@ -180,13 +216,7 @@ def main() -> int:
                 (atk_z if cid in byz else hon_z)[n].append(
                     float(rec["bvd_max_z"]))
 
-    def _auc(pos, neg):
-        if not pos or not neg:
-            return float("nan")
-        n = 0.0
-        for x in pos:
-            n += sum(1 for y in neg if x > y) + 0.5 * sum(1 for y in neg if x == y)
-        return n / (len(pos) * len(neg))
+    _auc = auc            # module-level, shared with the KeTS scorer
 
     def _pool(d, pred):
         return [x for k in d if pred(k) for x in d[k]]

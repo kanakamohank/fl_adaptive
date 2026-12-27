@@ -270,9 +270,17 @@ directional — the choice of schedule still changes nothing measurable.
 
 ## 3c-bis. (NOT A TASK — method notes.) How the sign_flip arm was unblocked
 
-**Why it is now first.** Item 3b established that ALIE is too weak for
-exposure to cost measurable accuracy. Every scheduling comparison in the
-campaign is therefore anchored to an adversary with no demonstrated cost.
+**Why it was first.** Item 3b established that ALIE is too weak for
+*exposure* to cost measurable accuracy.
+*(Superseded 2026-12-27: this paragraph went on to say "every scheduling
+comparison in the campaign **is** therefore anchored to an adversary with
+no demonstrated cost", in the present tense. That is no longer true and is
+contradicted by this file's own items at lines 206-210 and 265-267. ALIE's
+total damage is **established** -- −0.0116 over the whole run, exact
+p = 0.0020 against a floor of 0.0020, 10 of 10 seeds, since the control
+reached 10 seeds on 2026-12-24. What item 3b showed is narrower: the extra
+exposure backoff creates costs nothing measurable, which is a statement
+about the exposure difference, not about the attack.)*
 `sign_flip` loses **−0.0656** with an interval excluding zero — an attack
 where "caught sooner" could actually mean something.
 
@@ -375,8 +383,10 @@ direction holds — the exact test cannot clear 0.250 at n = 3.
 
 ## 4. The stealth–damage frontier over ALIE dose z
 
-Damage is now measurable at 500 rounds (−0.0171 at the final round, 3/3
-seeds) but the arm runs
+Damage is now **established** at 500 rounds (−0.0174 at the final round,
+−0.0116 over the whole run, exact p = 0.0020 at a floor of 0.0020, 10 of 10
+seeds — was "3/3 seeds" until the control reached 10 on 2026-12-24) but the
+arm runs
 at z = 1, where AUC is 0.5151. At z = 10 AUC is 0.9881 — trivially
 detectable. The useful experiment plots damage against AUC over
 z ∈ {1, 3, 5, 10} plus sign_flip, then runs the scheduler at the dose where

@@ -506,20 +506,53 @@ identical, all 500 rounds complete, seeds 1–3.
 | final round | **−0.0171** | [−0.0268, −0.0074] | −0.0151, −0.0146, −0.0216 | 0.250 |
 | mean of last 20 rounds | **−0.0192** | [−0.0368, −0.0016] | −0.0144, −0.0273, −0.0158 | 0.250 |
 
+> **This prose, like the table above it, is the record as written at
+> 3 seeds. See the Part C-RESULT addendum below for the current figures:
+> the size is **1.2–1.7** accuracy points, not 1.5–2, and it **is**
+> established.**
+
 **How to read it, with the floor stated.** The t interval excludes zero and
 all three seeds agree in direction, but the exact test returns 0.250, which
 is the **floor at n = 3** and cannot improve whatever the effect. So: the
 direction is consistent and the size is about **1.5–2 accuracy points**, but
 n = 3 cannot establish significance by any assumption-free test.
 
-**What it changes.** `DETECTOR_LIMITS.md` §5 says the attack does no
-measurable damage and that this undercuts everything above it. At 500
-rounds that reads the other way: the damage is consistent across seeds and
+**What it changes.** `DETECTOR_LIMITS.md` §5 *said* the attack does no
+measurable damage and that this undercut everything above it — that section
+was itself corrected on 2026-12-27 and now reports the established damage.
+At 500 rounds it reads the other way: the damage is consistent across seeds and
 of a size worth defending against. **The missing security premise is
 plausibly present after all** — at 40 rounds it simply had not accumulated.
 
 **What it does not change.** Nothing about whether *backoff* beats a fixed
 rate. That is still undecided, and is what Part B exists to decide.
+
+### Part C-RESULT addendum (2026-12-27) — the control reached 10 seeds
+
+**The table above is left exactly as recorded**, because a preregistration
+is a record of what was observed when. It was correct at seeds 1–3. The
+control was extended to **10 seeds on 2026-12-24** (10 of 10 cells under
+`results/long500/r500/*pol-backoff*tlow000/skip00/` have
+`byzantine_fraction == 0`, seeds 1–10), and these are the current figures:
+
+| endpoint | n | damage | 95% CI | exact p | floor |
+|---|---|---|---|---|---|
+| whole run 1-500 | 10 | **−0.0116** | — | **0.0020** | 0.0020 |
+| mean of last 20 rounds | 10 | **−0.0171** | [−0.0207, −0.0135] | **0.0020** | 0.0020 |
+| final round | 10 | **−0.0174** | [−0.0200, −0.0148] | **0.0020** | 0.0020 |
+
+**What changed, and what did not.** The 20-round mean moved from −0.0192
+to −0.0171 and the final round from −0.0171 to −0.0174 — both within the
+3-seed intervals, so nothing is contradicted. What changed is the
+**verdict**: at n = 3 every p sat at the 0.250 floor and the magnitude was
+*not established*; at n = 10 every p is **0.0020, exactly at the new
+floor**, with 10 of 10 seeds agreeing, so the magnitude **is** established.
+This is the clearest worked example in the campaign of why a p at its floor
+must never be read as a null.
+
+Sources: `verify_damage_before_detection.py` block 5 (whole run);
+`verify_attack_damage.py` (20-round mean, final round). Both reproduced
+their committed anchors on 2026-12-27.
 
 ---
 
@@ -772,5 +805,5 @@ REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1" HOURS=3 \
 python3 -I experiments/verify_attack_damage.py          # both control blocks
 python3 -I experiments/verify_targeting_decomposition.py # crossing + exact tests
 python3 experiments/verify_detector_cohort.py            # the cohort-1 defect
-python3 experiments/verify_claims.py                     # 25 anchors
+python3 experiments/verify_claims.py                     # 26 anchors
 ```

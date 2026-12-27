@@ -1,6 +1,6 @@
 # Does trust-adaptive verification beat a fixed rate?
 
-### Measured: the direction turns with detector quality; the one seed-level result that survives is on a non-primary endpoint biased towards backoff; the registered primary endpoint cannot be settled at recall 0.3; and the attack it was all measured against does no measurable damage.
+### Measured: the direction turns with detector quality; the one seed-level result that survives is on a non-primary endpoint biased towards backoff; the registered primary endpoint cannot be settled at recall 0.3; and the attack it was all measured against DOES cost accuracy over 500 rounds (ALIE −**0.0116** whole run, exact p = **0.0020** at a floor of 0.0020, 10 of 10 seeds) — the earlier “no measurable damage” was a 40-round finding and is superseded.
 
 > ## Three claims on this page are retracted
 >
@@ -12,12 +12,22 @@
 > attainable two-sided permutation p at n = 3 is **0.250**.
 >
 > **§5 is superseded in the thesis's favour.** A 500-round no-attack control
-> now exists, differing from the attacked arm in exactly one setting. ALIE's
-> damage there is **−0.0171** at the final round (95% CI [−0.0268,
-> −0.0074], all 3 seeds
-> negative) — about 1.7 accuracy points, against "no measurable damage" at
-> 40 rounds. The exact test still returns 0.250, the n = 3 floor, so the
-> direction is consistent but not established. `PREREGISTRATION.md` Part C.
+> now exists at **10 seeds**, differing from the attacked arm in exactly one
+> setting. ALIE's damage there is **−0.0171** as the mean of the last 20
+> rounds (95% CI [−0.0207, −0.0135]) and **−0.0174** at the final round
+> (95% CI [−0.0200, −0.0148]), **10 of 10 seeds negative**, exact
+> **p = 0.0020** against a floor of 0.0020 — about 1.7 accuracy points, and
+> **established**, against "no measurable damage" at 40 rounds. Over the
+> whole run 1-500 the figure is **−0.0116**, also at p = 0.0020.
+> `PREREGISTRATION.md` **Part C-RESULT addendum** — note Part C itself
+> opens with the 3-seed table as originally recorded, which is deliberate;
+> the addendum below it carries these figures.
+>
+> *(Corrected 2026-12-27: this block previously gave the final-round CI as
+> [−0.0268, −0.0074] with "all 3 seeds negative" and said "the exact test
+> still returns 0.250, the n = 3 floor, so the direction is consistent but
+> not established". The control reached 10 seeds on 2026-12-24; the CI,
+> the seed count and the verdict above are the current ones.)*
 >
 > **Updated 2026-12-21:** §§2, 3, 5, 6 and the §9 ledger are now at n = 10.
 > §10's summary has been updated too. Where a figure differs from a script,
@@ -66,10 +76,15 @@ split is the finding:
 - On the **secondary** endpoint (RMTTD, §2a) the sign **reverses** between
   detector qualities, and at recall 0.3 it is driven by speed, not coverage.
 
-And **the attack it was all measured against does no measurable damage to
-the model.** So the honest state of the work is: a consistent direction, one
+And **the attack it was all measured against DOES damage the model over 500
+rounds** — ALIE costs −**0.0116** over the whole run, exact p = **0.0020**
+at a floor of 0.0020, with 10 of 10 seeds agreeing (§5).
+*(Superseded 2026-12-27: this sentence said the attack "does no measurable
+damage to the model", which was a 40-round finding. The security premise it
+called missing is now supplied.)*
+So the honest state of the work is: a consistent direction, one
 registered result that goes the wrong way, a second quality on which the
-registered endpoint is untestable, and a missing security premise underneath
+registered endpoint is untestable, and a security premise that now holds
 all of it.
 
 ---
@@ -103,8 +118,12 @@ mostly means it has 3.3× the attackers.
 > monotonically with detector quality". That was wrong twice over: the
 > +0.861 was the 3-seed value (it is +3.453 at 10 seeds), and a `z` is not
 > a comparable effect size across arms of different n. The monotone claim
-> is **withdrawn**. What survives is the **sign change**, and the targeting
-> trend in §5, which is a rate and is comparable.
+> is **withdrawn**. What survives is the **sign change** alone.
+>
+> *(Corrected 2026-12-27: this sentence also offered "the targeting trend in
+> §5, which is a rate and is comparable". Two errors — the targeting trend
+> is in **§3**, not §5, and §3 **withdraws** it as mostly an artefact of
+> post-flag re-verification. It is not available as support.)*
 
 Recall 0.9 falls back only because the problem saturates — every attacker
 is caught in about one appearance in both arms, leaving nothing to
@@ -307,11 +326,11 @@ terms.
 
 **What it does not establish.** One attack, one detector, non-adaptive,
 attacking from round 0 (B10.7). A null here is evidence about *this*
-adversary, not a general law that schedules never matter. The absolute
-damage figure is still a **3-seed** number, because the no-attack control
-has only 3 seeds — the attacked arms have 10, but a paired comparison can
-only use the seeds both sides share. Extending the control is the cheapest
-remaining strengthening: 7 cells, ~7.8 h.
+adversary, not a general law that schedules never matter. *(Superseded 2026-12-27: this paragraph said the absolute damage figure was
+"still a **3-seed** number" and that extending the control was "the cheapest
+remaining strengthening: 7 cells, ~7.8 h". **The control reached 10 seeds on
+2026-12-24**, so both statements are stale. The table below is the n = 10
+result.)*
 
 **First, the premise finally holds.** Against the same no-attack control
 (differing in exactly one setting), measured over the whole run:
@@ -327,9 +346,12 @@ campaign finally has an adversary whose detection could buy something. (The
 previously quoted −0.0656 was from 40-round cells; −0.0665 is the 500-round
 figure against the real control.)
 
-**sign_flip's damage is still a 3-seed figure**, and stays one until the
-no-attack control is extended: a paired comparison can only use seeds
-both sides share, and the control has 3.
+*(Superseded 2026-12-27: this paragraph said sign_flip's damage was "still a
+3-seed figure" and would stay one "until the no-attack control is extended".
+The control reached 10 seeds on 2026-12-24. **Measured at n = 10**:
+sign_flip backoff −**0.0665** and fixed rate −**0.0673** against the
+control over the whole run, each at exact p = **0.0020** against a floor of
+0.0020, with 10 of 10 seeds agreeing — the table above.)*
 
 **The schedule result is above, at n = 10.** The 3-seed schedule figures
 that stood here until 2026-12-24 — never-caught 0 vs 1, log-rank
@@ -448,11 +470,31 @@ section measured whether the attack **hurts**, and its answer changed when
 the 500-round control landed.
 
 **The earlier answer — "it does not, measurably" — was from 40-round cells
-and is superseded.** At 500 rounds ALIE costs **−0.0171** accuracy at the
-final round (95% CI [−0.0268, −0.0074], 3 of 3 seeds) against a control differing in
-exactly one setting. The exact test still returns **0.250, the floor at
-n = 3**, so the direction is consistent and the magnitude is not
-established. The 40-round figures below are kept for the contrast.
+and is superseded.** The control reached **10 seeds on 2026-12-24**, so the
+500-round figures are no longer 3-seed numbers. Against a control differing
+in **exactly one** setting (`byzantine_fraction` 0.0 vs 0.2; 14 other
+settings checked identical, all 500 rounds complete):
+
+| window | n | ALIE damage | 95% CI | exact p | floor | source |
+|---|---|---|---|---|---|---|
+| whole run 1-500 | 10 | **−0.0116** | — | **0.0020** | 0.0020 | `verify_damage_before_detection.py` |
+| mean of last 20 rounds | 10 | **−0.0171** | [−0.0207, −0.0135] | **0.0020** | 0.0020 | `verify_attack_damage.py` |
+| final round | 10 | **−0.0174** | [−0.0200, −0.0148] | **0.0020** | 0.0020 | `verify_attack_damage.py` |
+
+**10 of 10 seeds agree in direction in every row**, and each p sits exactly
+at its floor — the most extreme outcome the test can return, so the test
+could have failed to detect this and did not. **This is an established
+effect of about 1.2 to 1.7 accuracy points, depending on the window.**
+*(An earlier version of this paragraph quoted −0.0171 as a 3-seed figure
+at the 0.250 floor with "the magnitude is not established". That was true
+when written and is now wrong.)*
+
+**Always say which window.** The three rows above differ by a factor of 1.5
+and all three are correct; a figure quoted without its window is not
+checkable.
+
+The 40-round figures below are kept for the contrast, and are a **different
+configuration**, not a different estimate of the same thing.
 
 `python3 -I experiments/verify_attack_damage.py` — final clean accuracy,
 seed-paired against the no-attack control, 10 matched seeds:
@@ -463,8 +505,15 @@ seed-paired against the no-attack control, 10 matched seeds:
 | sign_flip | −0.0656 | [−0.0920, −0.0392] (excludes zero) | 10/10 |
 
 **A crude sign-flip does 5.2× the damage of the sophisticated attack the
-whole thesis is built around.** ALIE's damage is not distinguishable from
-zero at n = 10.
+whole thesis is built around** — that ratio is **0.0656 / 0.0126 on these
+40-round cells**. On the 500-round cells the same ratio is **5.7×**
+(0.0665 / 0.0116), which is the figure §2c and `FINAL_POSITION.md` quote.
+Both are right; they have different bases, so neither should be quoted
+without saying which.
+
+On these **40-round** cells ALIE's damage is not distinguishable from zero
+(CI includes zero, 7 of 10 seeds). **That does not carry over to 500
+rounds**, where it is established at p = 0.0020 — see the table above.
 
 *"The detector cannot see it"* is not a security claim until *"it"* is shown
 to cost something.
@@ -476,7 +525,7 @@ whether damage accumulates over 500 rounds. They also differ from the
 long500 cells on five further settings (label noise 0.4 vs 0.0, theta_low
 0.3 vs 0.0, rescale 0.6,1.5 vs 0.5,20.0, detector bvd vs synthetic);
 `verification_policy: backoff` is the only match. A matched 500-round
-control now **exists** (3 cells, seeds 1–3; see §5 above) — an earlier
+control now **exists** (**10 cells, seeds 1–10**; see §5 above) — an earlier
 version of this paragraph said none existed, which is the claim §5 corrects
 and which survived here for two revisions. No attacked cell carries a
 `full_verify` arm, so that control is the only no-attack reference.
@@ -524,15 +573,28 @@ thesis may claim.
    never run.** Scheduling only has economic force under client-paid
    proof-of-training (~450 s per proof). Every measurement here is
    server-side statistical detection, where verification is nearly free.
-7. **Every detection comparison is pseudo-replicated.** Attacker-level
-   p-values treat 10 clients × 3 seeds as 30 independent units. At the seed
-   level nothing in the campaign is significant (§2), including the
-   recall-0.5 pair.
+7. **Every attacker-level comparison is pseudo-replicated.** Attacker-level
+   p-values treat each client-seed pair as an independent unit when it is
+   not — there is one randomisation per seed. That is **10 clients × 10
+   seeds = 100 units** on the arms at n = 10 (real BVD, recall 0.3,
+   sign_flip) and **10 × 3 = 30** on recall 0.5 and 0.9, which are still at
+   3 seeds. Either way those p-values are anti-conservative and are
+   **descriptive only**.
+   *(Superseded 2026-12-27: this item previously said "10 clients × 3 seeds"
+   and "at the seed level nothing in the campaign is significant". Both are
+   wrong now. The arms that matter went to 10 seeds, and at the **seed**
+   level the campaign has several significant results — never-caught
+   **p = 0.0156**, caught-within-4 at recall 0.3 **p = 0.0059**, and every
+   attack-damage row at **p = 0.0020**. The seed-level test is the
+   registered one and it is where the campaign's conclusions come from.)*
 8. **The attacker-budget-share metric is ~90% post-detection** and cannot be
    used as evidence about detection (§3). The at-risk component moves
    opposite to the headline.
-9. **The damage measurement is 40 rounds, not 500**, on a configuration that
-   differs from the campaign on six settings (§5).
+9. *(Superseded 2026-12-27: this item said "the damage measurement is 40
+   rounds, not 500, on a configuration that differs from the campaign on six
+   settings". A 500-round no-attack control differing in **exactly one**
+   setting now exists at 10 seeds, and §5 reports it. The 40-round cells are
+   retained only as a contrast.)*
 
 ---
 
@@ -540,12 +602,19 @@ thesis may claim.
 
 In order. Each is cheap relative to what it decides.
 
-1. **A no-attack baseline for the 500-round campaign.** **DONE.** 3 cells, 500 rounds, seeds 1–3, differing from
+1. **A no-attack baseline for the 500-round campaign.** **DONE.** **10
+   cells, 500 rounds, seeds 1–10** (counted directly: 10 of 10 cells under
+   `results/long500/r500/*pol-backoff*tlow000/skip00/` have
+   `byzantine_fraction == 0`), differing from
    the real-BVD arm in exactly one setting. ALIE's damage there is
-   **−0.0171** at the final round (95% CI [−0.0268, −0.0074], 3 of 3 seeds;
-   −0.0171 as the 20-round mean) — but the exact
-   test returns **0.250, the floor at n = 3**, so the direction is
-   consistent and the magnitude is not established.
+   **−0.0174** at the final round (95% CI [−0.0200, −0.0148]) and
+   **−0.0171** as the 20-round mean (95% CI [−0.0207, −0.0135]), **10 of
+   10 seeds**, exact p = **0.0020** against a floor of 0.0020 — so the
+   magnitude **is** established. **This item is DONE.**
+   *(Superseded 2026-12-27: it previously read "3 of 3 seeds ... the exact
+   test returns 0.250, the floor at n = 3, so the direction is consistent
+   and the magnitude is not established". The control reached 10 seeds on
+   2026-12-24.)*
 2. **At least one attack arm that demonstrably hurts** (sign_flip already
    does: −0.0656, CI excludes zero). Re-run the backoff-vs-fixed comparison
    against it. If scheduling matters, it matters against an attack with a
@@ -586,7 +655,7 @@ denominators and exits non-zero if an anchor stops reproducing.
 | § | Numbers | Command |
 |---|---|---|
 | 2 | cost, censoring, log-rank z and p | `python3 experiments/analyse_long500.py` |
-| 2, 3 | 25 headline anchors | `python3 experiments/verify_claims.py` |
+| 2, 3 | 26 headline anchors | `python3 experiments/verify_claims.py` |
 | 2, 3 | at-risk/post-flag split, seed-level tests | `python3 experiments/verify_targeting_decomposition.py` |
 | 3, 5, 6 | d, f, LLR, KL, flag rates, coverage | `python3 experiments/verify_information_bound.py` |
 | 4 | the dose-response curve | `python3 -I experiments/verify_auc.py` |
@@ -738,12 +807,16 @@ Every item was verified against our own code or data before being accepted.
     *Lesson: a file:line citation is a claim like any other — open it before
     repeating it, and never inherit one from another document.*
 19. **"ALIE costs −0.0171 over 500 rounds" never said over which rounds.**
-    The number is the **final round alone** — a single evaluation point, the
-    noisiest estimator available. The 20-round mean of the same comparison is
-    **−0.0171**, with a wider interval that still excludes zero. The quoted
-    CI [−0.0268, −0.0074] does belong to −0.0171, so nothing was mismatched,
-    but five documents presented a one-point estimate as "the 500-round
-    damage" without naming the window. Both are now printed side by side by
+    The number was the **final round alone** — a single evaluation point,
+    the noisiest estimator available. Five documents presented that
+    one-point estimate as "the 500-round damage" without naming the window.
+    *(Figures updated 2026-12-27: the −0.0171 and the CI
+    [−0.0268, −0.0074] in this item were the **3-seed** values. At the
+    control's current 10 seeds the three windows are: whole run 1-500
+    **−0.0116**; 20-round mean **−0.0171**, CI [−0.0207, −0.0135];
+    final round **−0.0174**, CI [−0.0200, −0.0148] — all at exact
+    p = 0.0020 against a floor of 0.0020. The lesson below is unchanged and
+    is exactly why these three are now always quoted with their window.)* Both are now printed side by side by
     `verify_damage_before_detection.py` block 5, each with a reproduce check.
     *Lesson: a time window is a setting. State it explicitly, every time —
     "at 500 rounds" is not a window.*
@@ -855,7 +928,12 @@ What it **cannot** claim: any impossibility or information-theoretic
 ceiling; **a registered positive result for backoff** — the one significant
 seed-level win is on a non-primary endpoint chosen against precisely because
 it favours front-loading, and at recall 0.3 the primary endpoint is
-untestable (floor 0.5000); any security consequence,
-until the damage result is established at more than 3 seeds; any targeting claim from the
-budget-share metric; or that the detector works against an adaptive
-adversary.
+untestable (floor 0.5000); any targeting claim from the budget-share
+metric; or that the detector works against an adaptive adversary.
+
+*(Corrected 2026-12-27: this list also withheld "any security consequence,
+until the damage result is established at more than 3 seeds". That
+condition is now **met** — the no-attack control reached 10 seeds on
+2026-12-24 and ALIE's damage is established at exact p = 0.0020 against a
+floor of 0.0020, 10 of 10 seeds. The damage premise is no longer a
+limitation of this page.)*

@@ -73,13 +73,16 @@ rationed. So the schedule has nothing to steer by — attackers receive
 **19.5%** of the verification budget against a 20% population base rate,
 i.e. no targeting at all.
 
-**Does the attack matter?** The direction is consistent: **−0.0171** accuracy
-**at the final round** (95% CI [−0.0268, −0.0074], 3 of 3 seeds), or
-**−0.0171** as the mean of the last 20 rounds, against a no-attack control
-differing in exactly one setting. **But the exact test returns 0.250 — the
-floor at n = 3** — so the magnitude is not established, and the CI must not be
-quoted without that floor beside it. At 40 rounds it was indistinguishable
-from zero, which is why earlier versions of these documents said it did not.
+**Does the attack matter? Yes, and it is established.** Against a no-attack
+control differing in exactly one setting: whole run 1-500 **−0.0116**; mean of last 20 rounds **−0.0171** (95% CI [−0.0207, −0.0135]); final round **−0.0174** (95% CI [−0.0200, −0.0148]) — each at exact **p = 0.0020** against a floor of 0.0020, with **10 of 10 seeds** agreeing. Each p sits
+exactly at its attainable floor — the most extreme outcome the test can
+return — so the test could have failed to detect this and did not. **Always
+say which window**; the three differ by a factor of 1.5. At 40 rounds it was
+indistinguishable from zero, which is why earlier versions of these
+documents said the attack did no measurable damage.
+*(Updated 2026-12-27: this paragraph previously gave −0.0171 with CI
+[−0.0268, −0.0074] at 3 seeds and said the magnitude was not established.
+The control reached 10 seeds on 2026-12-24.)*
 
 **And that caps the whole method's case.** Backoff demonstrably leaves
 attackers unflagged for longer — **+444.4 attacker-rounds** per seed against
@@ -129,7 +132,7 @@ Every figure on this page is printed by one of these, each of which exits
 non-zero if a value drifts:
 
 ```
-python3 experiments/verify_claims.py                      # 25 anchors
+python3 experiments/verify_claims.py                      # 26 anchors
 python3 experiments/verify_information_bound.py           # d, f, KL, delta
 python3 experiments/verify_targeting_decomposition.py     # targeting split, exact tests
 python3 experiments/verify_detector_cohort.py             # cohort sizes, AUC by cohort

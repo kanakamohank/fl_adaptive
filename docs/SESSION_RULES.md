@@ -257,7 +257,7 @@ the general gate stays portable.
 `10 clients × seeds`.
 
 **Scripts that must stay green (each exits non-zero on drift):**
-`verify_claims.py` (25 anchors), `verify_information_bound.py`,
+`verify_claims.py` (26 anchors), `verify_information_bound.py`,
 `verify_auc.py`, `verify_attack_damage.py`,
 `verify_targeting_decomposition.py`, `analyse_long500.py`.
 
