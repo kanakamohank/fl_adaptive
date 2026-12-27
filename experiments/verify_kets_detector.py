@@ -293,6 +293,36 @@ def main() -> int:
     if not _p2:
         bad += 1
 
+    # ---- 4b. WHY it fails: the separation, in units of the spread ------
+    # An AUC near 0.5 says "it did not work". This says WHY, by printing
+    # the two class distributions and the gap between them measured in
+    # standard deviations. That is the number that decides detectability,
+    # and it is the one a reader needs to judge "is the attack too weak?"
+    print()
+    print("[4b] WHY: class separation at gap 1, in units of the spread")
+    g1 = [r for r in rows if r["gap"] == 1]
+    print(f"    {'signal':<8} {'attacker mean':>14} {'honest mean':>12} "
+          f"{'difference':>11} {'pooled sd':>10} {'d (sd units)':>12}")
+    for key, lab in (("cos", "cosine"), ("l2", "L2"), ("kets_d", "KeTS d")):
+        a = [r[key] for r in g1 if r["is_attacker"]]
+        h = [r[key] for r in g1 if not r["is_attacker"]]
+        ma, mh = statistics.mean(a), statistics.mean(h)
+        sa, sh = statistics.pstdev(a), statistics.pstdev(h)
+        sp = (((len(a) - 1) * sa ** 2 + (len(h) - 1) * sh ** 2)
+              / (len(a) + len(h) - 2)) ** 0.5
+        d = (ma - mh) / sp if sp else float("nan")
+        print(f"    {lab:<8} {ma:>14.6f} {mh:>12.6f} {ma-mh:>+11.6f} "
+              f"{sp:>10.6f} {d:>+12.4f}")
+    print("    Cohen's d is the class gap divided by the within-class")
+    print("    spread. |d| below ~0.2 is conventionally 'negligible', and")
+    print("    an AUC of 0.56 corresponds to |d| ~ 0.21 under normality.")
+    print()
+    print("    Why the angular term has so little room: consecutive updates")
+    print("    from the SAME client are nearly parallel for everyone --")
+    print("    honest mean cosine is printed above -- because every update")
+    print("    is dominated by the shared descent direction. The part that")
+    print("    could distinguish an attacker is the small residual.")
+
     # ---- 5. THE REGISTERED TEST, ON THE SAME CLIENT-ROUNDS ------------
     # WHY THE INTERSECTION. An earlier version of this block scored KeTS on
     # its gap-1 rows and BVD on ALL its verified client-rounds. B12 called
