@@ -229,6 +229,45 @@ the general gate stays portable.
 
 ## fl_adaptive
 
+## Verification effort: match it to the blast radius
+
+**Agreed 2026-12-27.** Running everything on every turn was costing ~25
+minutes a turn and most of it was not earning anything. The rule is now
+proportional, not uniform.
+
+**Run the FULL suite** (`pytest src/tests`, ~15 min) and diff the failure
+set against baseline when the change can reach code that is not obviously
+local:
+
+- anything under `src/` (the pipeline, strategy, clients, attacks)
+- a shared helper, a grouping key, or anything imported by more than one
+  script — `verify_claims.load`, `cell_identity`, `verify_detector_cohort.auc`
+- a refactor, a rename, or a signature change
+- before any commit that lands a NEW claim in a document
+
+**Run only the affected test files** (~1-4 min) for a change whose reach
+you can name:
+
+- one experiment script, with its own test file
+- a preflight, a runbook, output wording, comments
+- a doc-only edit touching no code
+
+**Always, regardless of size:**
+
+- `verify_claims.py` (26 anchors) if the change touches the loader, a
+  filter constant, or anything that selects cells — this is what catches
+  arm contamination, and it has caught it twice
+- the specific verify script for any number being reported
+- an expert reviewer on code, and an adversarial pass on any analysis that
+  changes a claim. **This is not negotiable** — the reviewer loop caught
+  the KeTS arms being scored on different client-rounds, which would have
+  been reported as overturning the thesis, and a 522x scale bug that made
+  a "composite" statistic secretly a single term.
+
+**Never skip the full suite because a turn feels small.** The test is
+whether you can *name* what the change can reach. If you cannot, run
+everything.
+
 **Settings that must be in every grouping key and every config diff:**
 `num_rounds`, `label_noise_client_fraction`, `label_noise_rate`,
 `byzantine_fraction`, `theta_low`, `pretrain_loss_var_rescale_lo/hi`,
