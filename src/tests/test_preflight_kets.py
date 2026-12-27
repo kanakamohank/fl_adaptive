@@ -194,3 +194,90 @@ def test_it_refuses_when_the_instrument_is_unreachable(monkeypatch):
 
     monkeypatch.setattr(builtins, "open", fake_open)
     assert M.main() == 1
+
+
+# ------------------------------------------------------------------
+# The higher-dose run.
+#
+# z = 10 makes ALIE's poison ten times the client's OWN per-coordinate
+# noise. It is the decisive test of whether the temporal signal fails
+# because the attack is quiet (measured at z = 1: -0.13 sd on cosine,
+# +0.09 sd on L2) or for a structural reason.
+# ------------------------------------------------------------------
+
+def test_the_dose_reaches_the_command():
+    cmd = M.build_command([1, 2, 3], dose=10.0, source=M.KETS_SOURCE)
+    assert "--attack-intensities 10.0" in cmd
+    assert "--attack-intensities 1.0" not in cmd
+    assert "--seeds 1,2,3" in cmd
+    assert "--log-kets-temporal" in cmd
+
+
+def test_the_dose_run_copies_the_INSTRUMENTED_arm_not_the_published_one():
+    # The dose arm must differ from the instrumented campaign arm in z
+    # alone. Copying the published (uninstrumented) arm would silently
+    # drop --log-kets-temporal and produce a run with no signal in it.
+    assert M.KETS_SOURCE.get("kets") is True
+    cmd = M.build_command([1], dose=10.0, source=M.KETS_SOURCE)
+    assert "--log-kets-temporal" in cmd
+
+
+def test_the_dose_changes_nothing_else_in_the_command():
+    base = M.build_command([1, 2, 3], source=M.KETS_SOURCE)
+    dosed = M.build_command([1, 2, 3], dose=10.0, source=M.KETS_SOURCE)
+    b = [l.strip() for l in base.splitlines()]
+    d = [l.strip() for l in dosed.splitlines()]
+    only_in_base = [x for x in b if x not in d]
+    only_in_dosed = [x for x in d if x not in b]
+    assert len(only_in_base) == 1 and len(only_in_dosed) == 1, (
+        f"dose changed more than one line:\n  base-only {only_in_base}\n"
+        f"  dose-only {only_in_dosed}")
+    assert "attack-intensities" in only_in_dosed[0]
+
+
+def test_the_dose_run_lands_in_its_own_directory():
+    # Instance 16 of this repo's recurring bug shape was caught BEFORE the
+    # data landed: a z=5 cell shared every filter field with the campaign.
+    # The directory must separate too, or --skip-completed would reuse a
+    # z=1 cell as if it were z=10.
+    import argparse
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "_psc_dose", _REPO / "experiments" / "pilot_skip_comparison.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def _args(zi):
+        return argparse.Namespace(
+            data_split="dirichlet", data_alpha=1.0, model_type="cifar_cnn",
+            num_clients=50, clients_per_round=10, dataset="cifar10",
+            label_noise_num_classes=10, noisy_client_fraction=0.0,
+            label_noise_rate=0.0, initial_trust=0.5, alpha_trust=0.7,
+            byzantine_fraction=0.2, attack_types="alie",
+            attack_schedule="always", rounds=500, log_kets_temporal=True,
+            attack_intensities=zi)
+
+    t1, t10 = mod._config_tag(_args("1.0")), mod._config_tag(_args("10.0"))
+    assert t1 != t10, "a z=10 run would overwrite the z=1 cells"
+    assert "ai-100" in t10
+    assert "kets" in t10
+
+
+def test_the_filter_isolates_the_dose_arm():
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    campaign = VC.load(**dict(VC.RUNG1B_B, kets=True))
+    dosed = VC.load(**dict(VC.RUNG1B_B, kets=True, z=10.0))
+    if campaign:
+        for d in campaign:
+            got = float((d["config"].get("attack_intensities") or [1.0])[0])
+            assert got == pytest.approx(1.0)
+    for d in dosed:
+        got = float((d["config"].get("attack_intensities") or [1.0])[0])
+        assert got == pytest.approx(10.0)
+
+
+def test_the_dose_preflight_passes_end_to_end():
+    # Runs the real runner with --validate-only on the emitted command.
+    assert M.main(dose=10.0, seeds_override=[1, 2, 3]) == 0

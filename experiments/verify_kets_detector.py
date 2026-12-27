@@ -61,6 +61,11 @@ from verify_targeting_decomposition import (    # noqa: E402  SHARED
 BVD_CELLS = dict(VC.RUNG1B_B)
 KETS_CELLS = dict(VC.RUNG1B_B, kets=True)
 
+# A dose run changes ALIE's z and nothing else. It is isolated by the `z`
+# key in verify_claims.load (default 1.0), so a z = 10 arm cannot pool
+# into the campaign's claims -- and the BVD cells it is compared against
+# must be at the SAME dose, or the comparison is confounded by amplitude.
+
 # Reproduce-first anchors. Each is a number this repo already published.
 ANCHOR_BVD_AUC = 0.5151          # verify_detector_cohort.py, "AUC all"
 ANCHOR_SEEDS = 10
@@ -172,8 +177,15 @@ def auc_for(rows, key, gap=None):
     return auc(pos, neg), len(pos), len(neg)
 
 
-def main() -> int:
+def main(dose=None) -> int:
     bad = 0
+    global BVD_CELLS, KETS_CELLS
+    if dose is not None:
+        # Both arms move to the new dose. BVD is re-scored on the SAME
+        # instrumented cells (section 5 uses the intersection), so there is
+        # no need for a separate uninstrumented dose arm.
+        KETS_CELLS = dict(KETS_CELLS, z=float(dose))
+        BVD_CELLS = dict(BVD_CELLS, z=float(dose))
     print("KeTS temporal signal vs BVD, on identical cells")
     print("Pre-registered analysis: PREREGISTRATION.md Part B12")
     print()
@@ -186,9 +198,21 @@ def main() -> int:
           f"{sorted(d['config'].get('seed') for d in bvd_docs)}")
     print(f"    instrumented (kets=True): {len(kets_docs)} cells, seeds "
           f"{sorted(d['config'].get('seed') for d in kets_docs)}")
-    if len(kets_docs) != ANCHOR_SEEDS:
-        print(f"    FAIL expected {ANCHOR_SEEDS} instrumented cells")
+    if not kets_docs:
+        print("    FAIL no instrumented cells matched. If this is a dose")
+        print("    run, the cells may not exist yet; check the filter's")
+        print("    `z` value against the run's --attack-intensities.")
         return 1
+    if dose is None and len(kets_docs) != ANCHOR_SEEDS:
+        print(f"    FAIL expected {ANCHOR_SEEDS} instrumented cells at the "
+              f"campaign dose")
+        return 1
+    if dose is not None:
+        print(f"    DOSE RUN at z = {dose:g}. n = {len(kets_docs)} cells, so")
+        print(f"    the exact test's attainable floor is "
+              f"{2 / 2 ** len(kets_docs):.4f}. This arm is a MEASUREMENT of")
+        print("    the dose curve; it supports no significance claim unless")
+        print("    that floor is below 0.05.")
     # Every filter field except `kets` must be identical by construction.
     diff = {k: (BVD_CELLS.get(k), KETS_CELLS.get(k))
             for k in set(BVD_CELLS) | set(KETS_CELLS)
@@ -218,7 +242,8 @@ def main() -> int:
 
     print()
     print("[2] coverage, and the parts must reconcile")
-    exp_rows = ANCHOR_SEEDS * ANCHOR_ROWS_PER_CELL
+    n_cells = len(kets_docs)
+    exp_rows = n_cells * ANCHOR_ROWS_PER_CELL
     print(f"    rows {counts['rows']:,} (expected {exp_rows:,})  "
           f"scored {counts['scored']:,}  first-sight {counts['first_sight']:,}"
           f"  errors {counts['errors']:,}  undefined-cosine "
@@ -232,9 +257,9 @@ def main() -> int:
         bad += 1
     else:
         print("    ok   parts reconcile to the total exactly")
-    if counts["first_sight"] != ANCHOR_SEEDS * ANCHOR_FIRST_SIGHT_PER_CELL:
+    if counts["first_sight"] != n_cells * ANCHOR_FIRST_SIGHT_PER_CELL:
         print(f"    FAIL first-sight {counts['first_sight']} != "
-              f"{ANCHOR_SEEDS * ANCHOR_FIRST_SIGHT_PER_CELL} "
+              f"{n_cells * ANCHOR_FIRST_SIGHT_PER_CELL} "
               f"(one per client per cell)")
         bad += 1
     if counts["errors"]:
@@ -287,7 +312,9 @@ def main() -> int:
     # merely printed -- a registered prediction that cannot fail the
     # script is decoration.
     _a1 = sum(1 for r in rows if r["gap"] == 1 and r["is_attacker"])
-    _p2 = 1900 <= _a1 <= 2150
+    _p2 = (1900 <= _a1 <= 2150) if dose is None else True
+    if dose is not None:
+        print("    B12-P2 is a 10-cell campaign-dose prediction; skipped.")
     print(f"    B12-P2 (1,900-2,150 attacker obs at gap 1): "
           f"{'HELD' if _p2 else 'FAILED'}  got {_a1:,}")
     if not _p2:
@@ -434,4 +461,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import argparse
+    _ap = argparse.ArgumentParser(description="Score KeTS against BVD.")
+    _ap.add_argument("--dose", type=float, default=None, metavar="Z",
+                     help="Score a higher-dose arm instead of the campaign "
+                          "dose. Both detectors move to that dose.")
+    sys.exit(main(dose=_ap.parse_args().dose))

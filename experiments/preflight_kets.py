@@ -53,6 +53,10 @@ import verify_claims as VC  # noqa: E402
 # arm from the figures (DETECTOR_LIMITS.md correction 22).
 TARGET = VC.RUNG1B_B
 
+# The instrumented arm at the campaign dose. A higher-dose run must copy
+# ITS settings, not the published arm's, so the only difference is z.
+KETS_SOURCE = dict(VC.RUNG1B_B, kets=True)
+
 # Measured, not estimated. Median wall time over the 115 long500 cells
 # stored on disk (min 64.3, median 67.5, max 77.2 minutes).
 MEDIAN_CELL_MINUTES = 67.5
@@ -74,14 +78,19 @@ def stored_config(docs):
     return c, t
 
 
-def build_command(seeds, results_dir="results/long500"):
-    """The exact command, derived from the stored config of the target cells.
+def build_command(seeds, results_dir="results/long500", dose=None,
+                  source=None):
+    """The exact command, derived from the stored config of real cells.
 
-    Built from the DATA so it cannot drift from what actually produced the
-    comparison cells.
+    Built from the DATA so it cannot drift from what actually produced
+    them. `dose` overrides ALIE's z (the only thing a dose run changes);
+    `source` picks which cells to copy settings from -- the instrumented
+    arm for a dose run, so the comparison differs in z alone.
     """
-    docs = VC.load(**TARGET)
+    docs = VC.load(**(source if source is not None else TARGET))
     c, t = stored_config(docs)
+    if dose is not None:
+        c = dict(c, attack_intensities=[float(dose)])
     lo = t.get("pretrain_loss_var_rescale_lo")
     hi = t.get("pretrain_loss_var_rescale_hi")
     return (
@@ -123,9 +132,20 @@ def build_command(seeds, results_dir="results/long500"):
     )
 
 
-def main() -> int:
+def main(dose=None, seeds_override=None) -> int:
     bad = 0
-    print("PREFLIGHT: KeTS-instrumented 500-round run")
+    if dose is None:
+        print("PREFLIGHT: KeTS-instrumented 500-round run (campaign dose)")
+        source = TARGET
+    else:
+        print(f"PREFLIGHT: KeTS-instrumented 500-round run at DOSE z = "
+              f"{dose:g}")
+        print("  Copying the INSTRUMENTED arm's settings, so z is the only")
+        print("  difference. A dose cell lands in its own directory"
+              " (ai- segment)")
+        print("  and `verify_claims.load` isolates it by the `z` key, so it")
+        print("  cannot pool into the campaign's claims.")
+        source = KETS_SOURCE
     print()
 
     # --- 1. the instrument is reachable -------------------------------
@@ -149,9 +169,11 @@ def main() -> int:
     # --- 2. the comparison partner exists -----------------------------
     print()
     print("[2] the BVD cells this will be compared against")
-    docs = VC.load(**TARGET)
+    docs = VC.load(**source)
     seeds = sorted(d.get("config", {}).get("seed") for d in docs)
-    print(f"    filters: {TARGET}")
+    if seeds_override:
+        seeds = sorted(seeds_override)
+    print(f"    filters: {source}")
     print(f"    cells found: {len(docs)}   seeds: {seeds}")
     if not docs:
         print("    FAIL  NO comparison cells matched these filters at all. "
@@ -234,7 +256,8 @@ def main() -> int:
     print("[6] the emitted command parses and validates (runs the real runner)")
     import shlex
     import subprocess
-    cmd_text = build_command(seeds or list(range(1, 11)))
+    cmd_text = build_command(seeds or list(range(1, 11)), dose=dose,
+                             source=source)
     # Strip the shell prefix by TOKEN, not by matching a literal string:
     # a literal went stale the moment the prefix changed from "$PY" to the
     # venv path, and check [6] then failed on its own strip rather than on
@@ -270,13 +293,45 @@ def main() -> int:
     print("PREFLIGHT PASSED. Run this from the repo root:")
     print("=" * 72)
     print()
-    print(build_command(seeds or list(range(1, 11))))
+    print(build_command(seeds or list(range(1, 11)), dose=dose,
+                        source=source))
     print()
-    print("Then score both detectors on the SAME cells:")
-    print("  python3 experiments/verify_detector_cohort.py   # BVD, reproduces 0.5151")
-    print("  (KeTS scorer is not written yet -- the signal has to exist first.)")
+    print("Then score it:")
+    if dose is None:
+        print("  python3 -I experiments/verify_kets_detector.py")
+    else:
+        print(f"  python3 -I experiments/verify_kets_detector.py "
+              f"--dose {dose:g}")
+        print("  Read [4b] first: it prints the class separation in units")
+        print("  of the within-class spread. At z = 1 that was -0.13 sd")
+        print("  (cosine) and +0.09 sd (L2). If those do not move at")
+        print("  z = 10, the temporal signal fails structurally, not")
+        print("  because the attack is quiet.")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import argparse
+    _ap = argparse.ArgumentParser(
+        description="Preflight for a KeTS-instrumented run.")
+    _ap.add_argument("--dose", type=float, default=None, metavar="Z",
+                     help="ALIE's z. Omit for the campaign dose (1.0) and "
+                          "the original 10-seed comparison run. Give 10 to "
+                          "prep the higher-dose run: the poison becomes ten "
+                          "times the client's OWN per-coordinate noise, "
+                          "which is the decisive test of whether the "
+                          "temporal signal fails because the attack is "
+                          "quiet or for a structural reason.")
+    _ap.add_argument("--seeds", default=None, metavar="1,2,3",
+                     help="Comma-separated seeds. Default: the seeds of the "
+                          "source cells. A dose run is a MEASUREMENT of a "
+                          "curve, not a paired test, so 3 is enough -- "
+                          "BVD's own published dose curve used n = 482 / "
+                          "422 / 449 observations, and 3 seeds yields about "
+                          "605 attacker observations at gap 1. At 3 seeds "
+                          "the exact test's attainable floor is 0.250, so "
+                          "NO significance claim is available.")
+    _a = _ap.parse_args()
+    sys.exit(main(dose=_a.dose,
+                  seeds_override=([int(x) for x in _a.seeds.split(",")]
+                                  if _a.seeds else None)))
