@@ -101,13 +101,32 @@ def load(**want):
             # tag protects --skip-completed; it does NOT protect the
             # filters, because they read the config, not the path.
             "kets": bool(tavs.get("log_kets_temporal", False)),
+            # ATTACK DOSE. For ALIE this is z in u = delta - z * sigma_hat,
+            # i.e. how many of the client's OWN per-coordinate standard
+            # deviations the poison is worth. It changes the attack's
+            # amplitude by an order of magnitude and nothing else, so a
+            # z = 5 cell shares every other key with the z = 1 campaign.
+            #
+            # Added 2026-12-27 BEFORE any higher-dose cell exists, because
+            # this is the same bug shape as `kets`, `atk` and `refall` --
+            # and the previous three were all found AFTER the data landed
+            # and had already moved a published number. The directory tag
+            # does separate these (`ai-50`), but the tag protects
+            # --skip-completed; the filters read the config, not the path.
+            #
+            # DEFAULT 1.0 below, the campaign's dose, so every existing
+            # filter constant keeps selecting exactly what it selected.
+            "z": float((cfg.get("attack_intensities") or [1.0])[0]),
         }
-        # Fields the caller did not pin take their DEFAULT, not "any value".
-        # `kets` is the only such field: an unpinned filter means the
-        # pre-instrumentation cells, which is what every published claim
-        # was computed from.
+        # Fields the caller did not pin take their DEFAULT, not "any
+        # value". Two such fields: `kets` (unpinned means the
+        # pre-instrumentation cells) and `z` (unpinned means the
+        # campaign's dose of 1.0). Every published claim was computed from
+        # those defaults, so leaving a filter alone must keep selecting
+        # exactly the same cells.
         want = dict(want)
         want.setdefault("kets", False)
+        want.setdefault("z", 1.0)
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
             out.append(doc)

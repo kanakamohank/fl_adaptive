@@ -92,3 +92,38 @@ def test_every_filter_constant_still_selects_without_duplicate_seeds():
         assert seeds == sorted(set(seeds)), (
             f"{name} selects duplicate seeds {seeds} -- two arms pooled")
     assert checked >= 5, f"only {checked} filter constants exercised"
+
+
+# ------------------------------------------------------------------
+# Attack dose (z) must isolate too -- added BEFORE any higher-dose cell
+# exists, because the three previous instances of this bug shape were all
+# found after the data had already moved a published number.
+# ------------------------------------------------------------------
+
+def test_dose_is_in_the_grouping_key():
+    import inspect
+    assert '"z"' in inspect.getsource(VC.load), (
+        "attack intensity is not in the grouping key, so a z=5 cell would "
+        "pool into every z=1 claim")
+
+
+def test_an_unpinned_filter_defaults_to_the_campaign_dose():
+    docs = VC.load(**VC.RUNG1B_B)
+    if not docs:
+        pytest.skip("results tree not present")
+    for d in docs:
+        zs = d["config"].get("attack_intensities") or [1.0]
+        assert float(zs[0]) == pytest.approx(1.0), (
+            f"a non-default dose {zs} leaked into the campaign arm")
+
+
+def test_asking_for_another_dose_excludes_the_campaign_cells():
+    # No higher-dose cells exist yet, so this must return nothing. When
+    # they land it must return only them -- either way it must never
+    # return the z=1 cells.
+    for z in (5.0, 10.0):
+        docs = VC.load(**dict(VC.RUNG1B_B, z=z))
+        for d in docs:
+            got = float((d["config"].get("attack_intensities") or [1.0])[0])
+            assert got == pytest.approx(z), (
+                f"filter z={z} returned a cell at dose {got}")
