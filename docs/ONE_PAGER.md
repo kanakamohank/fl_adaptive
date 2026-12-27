@@ -242,12 +242,15 @@ than the two arms differ.
 
 **Correction to this paragraph's previous version.** It said the thesis "has
 no no-attack baseline". It now has one: a 500-round control differing from
-this arm in exactly one setting measures ALIE's damage at **−0.0171**
-(95% CI [−0.0268, −0.0074], 3 of 3 seeds), about 1.7 accuracy points. So
-the attack does cost something; what remains unmeasured is damage done
-*before* detection, which is the quantity a verification schedule actually
-trades against. **Detection delay is still a proxy for a harm whose size is
-unknown**, but no longer for a harm whose existence is unknown.
+this arm in exactly one setting measures ALIE's damage at whole run 1-500 **−0.0116**; mean of last 20 rounds **−0.0171** (95% CI [−0.0207, −0.0135]); final round **−0.0174** (95% CI [−0.0200, −0.0148]) — each at exact **p = 0.0020** against a floor of 0.0020, with **10 of 10 seeds** agreeing —
+about 1.2 to 1.7 accuracy points depending on the window. So the attack
+costs something, and the size **is** established. What remains unmeasured is
+damage done *before* detection, which is the quantity a verification
+schedule actually trades against. **Detection delay is still a proxy for a
+harm whose size before detection is unknown**, but no longer for a harm
+whose existence or total size is unknown.
+*(Updated 2026-12-27: previously −0.0171 with CI [−0.0268, −0.0074] at
+3 of 3 seeds. The control reached 10 seeds on 2026-12-24.)*
 
 Hazard ratio **0.6358×**, backoff worse in **7 of 10 seeds** (3 ties). At
 n = 10, two of three tests clear 0.05 and one does not: exact sign-flip on

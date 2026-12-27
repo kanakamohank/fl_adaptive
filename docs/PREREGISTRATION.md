@@ -521,6 +521,33 @@ plausibly present after all** — at 40 rounds it simply had not accumulated.
 **What it does not change.** Nothing about whether *backoff* beats a fixed
 rate. That is still undecided, and is what Part B exists to decide.
 
+### Part C-RESULT addendum (2026-12-27) — the control reached 10 seeds
+
+**The table above is left exactly as recorded**, because a preregistration
+is a record of what was observed when. It was correct at seeds 1–3. The
+control was extended to **10 seeds on 2026-12-24** (10 of 10 cells under
+`results/long500/r500/*pol-backoff*tlow000/skip00/` have
+`byzantine_fraction == 0`, seeds 1–10), and these are the current figures:
+
+| endpoint | n | damage | 95% CI | exact p | floor |
+|---|---|---|---|---|---|
+| whole run 1-500 | 10 | **−0.0116** | — | **0.0020** | 0.0020 |
+| mean of last 20 rounds | 10 | **−0.0171** | [−0.0207, −0.0135] | **0.0020** | 0.0020 |
+| final round | 10 | **−0.0174** | [−0.0200, −0.0148] | **0.0020** | 0.0020 |
+
+**What changed, and what did not.** The 20-round mean moved from −0.0192
+to −0.0171 and the final round from −0.0171 to −0.0174 — both within the
+3-seed intervals, so nothing is contradicted. What changed is the
+**verdict**: at n = 3 every p sat at the 0.250 floor and the magnitude was
+*not established*; at n = 10 every p is **0.0020, exactly at the new
+floor**, with 10 of 10 seeds agreeing, so the magnitude **is** established.
+This is the clearest worked example in the campaign of why a p at its floor
+must never be read as a null.
+
+Sources: `verify_damage_before_detection.py` block 5 (whole run);
+`verify_attack_damage.py` (20-round mean, final round). Both reproduced
+their committed anchors on 2026-12-27.
+
 ---
 
 ## Part C2 — Registered prediction for the detector-repair validation run

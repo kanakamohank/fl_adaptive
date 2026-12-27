@@ -279,13 +279,15 @@ Being straight about the limits is part of the result.
    0.0156 (family of 1) to 0.1250 (family of 8) and the registered text does
    not settle which. `PREREGISTRATION.md` B5a sets out the arithmetic rather
    than picking the flattering end.
-5. **The attack barely hurts, and that caps what any of this can show.**
-   Against a no-attack control differing in exactly one setting, ALIE costs
-   **−0.0171** accuracy *at the final round* (95% CI [−0.0268, −0.0074]) and
-   **−0.0171** as the mean of the last 20 rounds — say which window you mean,
-   because they differ. Either way the exact test returns **0.250**, the
-   floor at 3 seeds, so the magnitude is not established.
+5. **The attack costs about 1.2 to 1.7 accuracy points, and that caps what
+   any of this can show.** Against a no-attack control differing in exactly
+   one setting: whole run 1-500 **−0.0116**; mean of last 20 rounds **−0.0171** (95% CI [−0.0207, −0.0135]); final round **−0.0174** (95% CI [−0.0200, −0.0148]) — each at exact **p = 0.0020** against a floor of 0.0020, with **10 of 10 seeds** agreeing. **Say which window you mean** — they differ
+   by a factor of 1.5 and all three are correct.
    `verify_attack_damage.py`, `verify_damage_before_detection.py` block 5.
+   *(Updated 2026-12-27: this item previously gave −0.0171 with 95% CI
+   [−0.0268, −0.0074] and said "the exact test returns 0.250, the floor at
+   3 seeds, so the magnitude is not established". The no-attack control
+   reached 10 seeds on 2026-12-24, so the magnitude IS now established.)*
 
    This is not a side note. §7's mechanism says backoff leaves attackers
    unflagged for longer, and that is **measured**: against the real detector
