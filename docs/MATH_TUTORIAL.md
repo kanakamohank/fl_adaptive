@@ -147,14 +147,40 @@ Turn the attack's volume up and the same detector finds it easily:
 | z = 10 | **0.9881** |
 
 A detector measuring the *wrong thing* could not climb to 0.988 just by
-scaling the same perturbation. **The most natural reading** is that it is
-measuring something real and the attack at z = 1 is simply smaller than the
-ordinary differences between honest clients. That reading is an
-**interpretation, not a measurement** — the documents file it as inferred,
-and it has not been proved.
+scaling the same perturbation. So the attack at z = 1 is plausibly just
+smaller than the ordinary differences between honest clients.
 
-**Trap:** this curve comes from a *different, 40-round* set of runs, not
-the 500-round campaign. Don't quote 0.5555 as "the campaign's AUC".
+**That used to be the end of the story, and it was an inference. It no
+longer is — we ran it.** A 500-round arm at z = 10 now exists, on the
+campaign's own settings:
+
+| measured on the 500-round z = 10 arm | AUC |
+|---|---|
+| BVD, all scored rows | **0.6704** |
+| BVD, rounds where ≥ 5 clients were checked | **0.7898** |
+| KeTS d (the temporal signal) | **0.8199** |
+
+**So it is measured now, not inferred: louder attack, better detection.**
+
+**But do not read 0.988 off the table above and expect it.** The 40-round
+curve and the 500-round arm are different experiments — they differ in at
+least five settings: 40 rounds vs 500, **40% label noise vs none**,
+`theta_low` 0.3 vs 0.0, a rescale ceiling of 1.5 vs 20, and — the big one —
+the 40-round run **mixes all three doses in a single run**, cycling
+z = 1, 5, 10 across its attackers.
+
+That last difference probably matters most, and the reason is worth
+understanding: BVD judges a client against *the median of the others*. In
+the 40-round run a z = 10 attacker stands out among mostly-quiet
+attackers. In our arm **every** attacker is at z = 10, so they drag the
+median toward themselves and look less anomalous. A loud attack can
+partly hide itself by being common. *(That is the natural reading of the
+gap, not a measured cause — we have not run the experiment that isolates
+it.)*
+
+**Trap:** don't quote 0.5555 as "the campaign's AUC" (it is 0.5151), and
+don't quote 0.9881 as what BVD does at z = 10 in this campaign (it is
+0.6704, or 0.7898 excluding the structurally broken rows from §2.1).
 
 ---
 

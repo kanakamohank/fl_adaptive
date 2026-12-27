@@ -246,6 +246,33 @@ def main(dose=None, seeds_override=None) -> int:
     else:
         print("    ok    disk is sufficient")
 
+    # --- 5b. what this run will ACTUALLY do ----------------------------
+    # --skip-completed means the number of cells asked for is not the
+    # number that will run. Reporting the wrong one is how a 7.9 h job
+    # gets quoted as 11.2 h, or an already-finished arm gets re-run.
+    print()
+    print("[5b] resume: how many cells will actually run")
+    # Query the arm the run will WRITE TO, not the source arm it copies
+    # settings from. On a dose run those are different: `source` is the
+    # z = 1 instrumented arm (10 seeds), while the output lands in the
+    # z = dose arm. An earlier version used `docs` here and therefore
+    # reported all ten seeds "already complete" for a z = 10 run that had
+    # only three.
+    _target = source if dose is None else dict(source, z=float(dose))
+    _already = {d.get("config", {}).get("seed") for d in VC.load(**_target)}
+    _todo = [sd for sd in seeds if sd not in _already]
+    print(f"    asked for {len(seeds)} seeds: {seeds}")
+    print(f"    already complete: {sorted(_already & set(seeds))}")
+    print(f"    will run: {_todo}  ->  {len(_todo)} cells, "
+          f"{len(_todo) * MEDIAN_CELL_MINUTES / 60:.1f} h")
+    if not _todo:
+        print("    NOTE every requested seed is already complete; this")
+        print("    command would do nothing but re-read the cache.")
+    _floor = 2 / 2 ** len(set(seeds)) if seeds else 1.0
+    print(f"    exact test's attainable floor at {len(set(seeds))} seeds: "
+          f"{_floor:.4f} "
+          f"{'-- below 0.05, so a significance claim becomes possible' if _floor < 0.05 else '-- at or above 0.05, so NO significance claim is possible'}")
+
     # --- 6. the command must actually PARSE ----------------------------
     # The decisive check. Everything above can pass while the emitted
     # command is unusable; the first version printed a space-separated
