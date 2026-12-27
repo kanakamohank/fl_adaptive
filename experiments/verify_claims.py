@@ -83,7 +83,31 @@ def load(**want):
             # is cell_identity.py, shared with analyse_long500.py and
             # long500_gate.py so the three cannot drift apart again.
             "atk": attack_tag(cfg),
+            # Whether the KeTS temporal signal was logged. The instrumented
+            # cells share EVERY other key with the published arm -- that is
+            # the point of them, so the head-to-head is paired -- so without
+            # this field they pool in silently. When the first ten landed on
+            # 2026-12-27 RUNG1B_B went from 10 cells to 20, seeds
+            # [1, 1, 2, 2, ...], and every pooled number moved: the detector
+            # AUC read 0.5160 against the anchored 0.5151.
+            #
+            # DEFAULT FALSE below, so every existing filter constant keeps
+            # selecting exactly the cells it selected before and no
+            # published number changes. Ask for kets=True to get them.
+            #
+            # This is the same bug shape as `atk` and `refall` above, now
+            # the third time: a new setting threaded into the runner and the
+            # directory tag but not into the analysis filter. The directory
+            # tag protects --skip-completed; it does NOT protect the
+            # filters, because they read the config, not the path.
+            "kets": bool(tavs.get("log_kets_temporal", False)),
         }
+        # Fields the caller did not pin take their DEFAULT, not "any value".
+        # `kets` is the only such field: an unpinned filter means the
+        # pre-instrumentation cells, which is what every published claim
+        # was computed from.
+        want = dict(want)
+        want.setdefault("kets", False)
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
             out.append(doc)
