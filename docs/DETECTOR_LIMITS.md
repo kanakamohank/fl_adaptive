@@ -19,7 +19,9 @@
 > **p = 0.0020** against a floor of 0.0020 — about 1.7 accuracy points, and
 > **established**, against "no measurable damage" at 40 rounds. Over the
 > whole run 1-500 the figure is **−0.0116**, also at p = 0.0020.
-> `PREREGISTRATION.md` Part C.
+> `PREREGISTRATION.md` **Part C-RESULT addendum** — note Part C itself
+> opens with the 3-seed table as originally recorded, which is deliberate;
+> the addendum below it carries these figures.
 >
 > *(Corrected 2026-12-27: this block previously gave the final-round CI as
 > [−0.0268, −0.0074] with "all 3 seeds negative" and said "the exact test

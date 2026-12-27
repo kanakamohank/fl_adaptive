@@ -146,9 +146,15 @@ def _test_line(label, diffs, unit="", width=34):
     flag = ""
     if p <= floor + 1e-12 and floor > 0.05:
         flag = "  [AT FLOOR, uninformative]"
-    return ("   %-*s n=%-2d mean %+9.4f%s  exact p=%.4f (floor %.4f)%s"
+    # The seed-direction count is printed because several documents quote
+    # "10 of 10 seeds agree in direction" and, until 2026-12-27, no
+    # committed script printed it for the whole-run window -- so a reader
+    # following the cited source could not check the claim.
+    _same = max(sum(1 for d in diffs if d > 0), sum(1 for d in diffs if d < 0))
+    return ("   %-*s n=%-2d mean %+9.4f%s  exact p=%.4f (floor %.4f)  "
+            "%d/%d same sign%s"
             % (width, label, len(diffs), statistics.mean(diffs), unit,
-               p, floor, flag))
+               p, floor, _same, len(diffs), flag))
 
 
 def main() -> int:

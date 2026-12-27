@@ -132,7 +132,7 @@ Every figure on this page is printed by one of these, each of which exits
 non-zero if a value drifts:
 
 ```
-python3 experiments/verify_claims.py                      # 25 anchors
+python3 experiments/verify_claims.py                      # 26 anchors
 python3 experiments/verify_information_bound.py           # d, f, KL, delta
 python3 experiments/verify_targeting_decomposition.py     # targeting split, exact tests
 python3 experiments/verify_detector_cohort.py             # cohort sizes, AUC by cohort

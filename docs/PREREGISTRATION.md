@@ -506,15 +506,21 @@ identical, all 500 rounds complete, seeds 1–3.
 | final round | **−0.0171** | [−0.0268, −0.0074] | −0.0151, −0.0146, −0.0216 | 0.250 |
 | mean of last 20 rounds | **−0.0192** | [−0.0368, −0.0016] | −0.0144, −0.0273, −0.0158 | 0.250 |
 
+> **This prose, like the table above it, is the record as written at
+> 3 seeds. See the Part C-RESULT addendum below for the current figures:
+> the size is **1.2–1.7** accuracy points, not 1.5–2, and it **is**
+> established.**
+
 **How to read it, with the floor stated.** The t interval excludes zero and
 all three seeds agree in direction, but the exact test returns 0.250, which
 is the **floor at n = 3** and cannot improve whatever the effect. So: the
 direction is consistent and the size is about **1.5–2 accuracy points**, but
 n = 3 cannot establish significance by any assumption-free test.
 
-**What it changes.** `DETECTOR_LIMITS.md` §5 says the attack does no
-measurable damage and that this undercuts everything above it. At 500
-rounds that reads the other way: the damage is consistent across seeds and
+**What it changes.** `DETECTOR_LIMITS.md` §5 *said* the attack does no
+measurable damage and that this undercut everything above it — that section
+was itself corrected on 2026-12-27 and now reports the established damage.
+At 500 rounds it reads the other way: the damage is consistent across seeds and
 of a size worth defending against. **The missing security premise is
 plausibly present after all** — at 40 rounds it simply had not accumulated.
 
@@ -799,5 +805,5 @@ REFALL=1 BYZ=0.2 NOISE=0.0 RESCALE=0.5,20.0 PLAIN_SEEDS="1" HOURS=3 \
 python3 -I experiments/verify_attack_damage.py          # both control blocks
 python3 -I experiments/verify_targeting_decomposition.py # crossing + exact tests
 python3 experiments/verify_detector_cohort.py            # the cohort-1 defect
-python3 experiments/verify_claims.py                     # 25 anchors
+python3 experiments/verify_claims.py                     # 26 anchors
 ```
