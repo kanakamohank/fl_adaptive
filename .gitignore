@@ -24,3 +24,4 @@ src/__pycache__/*
 # A smoke run proves the pipeline executes; it is not evidence of anything
 # and should not sit in results/ alongside real arms.
 results/_smoke_*/
+.suite_state.json
