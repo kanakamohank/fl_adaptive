@@ -406,7 +406,17 @@ def main(dose=None) -> int:
 
     results = {}
     for key, label, status in (
-            ("kets_d", "KeTS d (Eq. 5)", "NOTE: L2 swamps the angular term"),
+            # corr(kets_d, L2) = 0.999999 over 10,123 rows: the composite
+            # IS its magnitude term. The angular term spans ~3.6e-3 against
+            # an L2 of ~0.6-0.7, so it contributes nothing numerically.
+            # That does NOT mean the angular term is wrong: attackers'
+            # mean cosine is 0.999391 against honest 0.999599 at cohort
+            # >= 5, i.e. attackers ARE less self-consistent, exactly as
+            # KeTS predicts. It is directionally right and numerically
+            # swamped -- two different criticisms, and only the second
+            # applies.
+            ("kets_d", "KeTS d (Eq. 5) == L2 numerically, r=0.999999",
+             "angular term is directionally right but swamped"),
             ("cos", "cosine", "EXPLORATORY -- B12 names no score"),
             ("l2", "L2", "EXPLORATORY -- B12 names no score")):
         diffs, seeds, ka, ba = [], [], [], []
@@ -453,11 +463,14 @@ def main(dose=None) -> int:
     # corollary" without it.
     print()
     print("[5c] SENSITIVITY: does the advantage survive once BVD has peers?")
-    print(f"    {'min cohort':>11} {'mean diff':>10} {'favour':>8} "
-          f"{'exact p':>9} {'rows':>7}")
+    print("    Printing BOTH detectors, not just their difference: the")
+    print("    difference alone cannot tell 'KeTS falls' from 'BVD rises',")
+    print("    and it is the latter.")
+    print(f"    {'min cohort':>11} {'KeTS':>7} {'BVD':>7} {'mean diff':>10} "
+          f"{'favour':>8} {'exact p':>9} {'seeds':>6} {'rows':>7}")
     _sens = {}
     for _mc in (1, 2, 3, 5):
-        _d, _rows = [], 0
+        _d, _ka, _ba, _rows = [], [], [], 0
         for doc in kets_docs:
             _nv = {i + 1: int(r.get("num_verified") or 0)
                    for i, r in enumerate(doc["scheduling_history"])}
@@ -474,26 +487,50 @@ def main(dose=None) -> int:
             _bp = [_b[k][0] for k in _both if _b[k][1]]
             _bn = [_b[k][0] for k in _both if not _b[k][1]]
             _d.append(auc(_kp, _kn) - auc(_bp, _bn))
+            _ka.append(auc(_kp, _kn)); _ba.append(auc(_bp, _bn))
         if not _d:
             continue
         _cc, _tt, _pp, _tie = exact_sign_flip(_d)
         _sens[_mc] = (statistics.mean(_d), _pp,
                       sum(1 for x in _d if x > 0), len(_d))
-        print(f"    {'>= ' + str(_mc):>11} {statistics.mean(_d):>+10.4f} "
+        # Seed count is printed because strata drop seeds with too few
+        # rows, which CHANGES the attainable floor between rows of this
+        # table. An unannounced floor change is how a null gets misread.
+        print(f"    {'>= ' + str(_mc):>11} {statistics.mean(_ka):>7.4f} "
+              f"{statistics.mean(_ba):>7.4f} {statistics.mean(_d):>+10.4f} "
               f"{str(sum(1 for x in _d if x > 0)) + '/' + str(len(_d)):>8} "
-              f"{_pp:>9.4f} {_rows:>7,}")
-    _survives = (5 in _sens and _sens[5][1] < 0.05
-                 and _sens[5][0] > 0)
+              f"{_pp:>9.4f} {len(_d):>6} {_rows:>7,}")
+    # A missing stratum is NOT evidence of collapse. If no seed reached
+    # the row threshold at cohort >= 5 the question is unanswered, and
+    # saying "COLLAPSES" would be absence of evidence rendered as evidence
+    # of absence -- in the very block written to prevent that.
+    _have5 = 5 in _sens
+    _survives = _have5 and _sens[5][1] < 0.05 and _sens[5][0] > 0
     print()
-    if 5 in _sens and not _survives:
-        print("    IT DOES NOT SURVIVE. The advantage is carried by rounds")
-        print("    where BVD had too few peers to work with. Read that as")
-        print("    'KeTS scores where BVD structurally cannot', NOT as")
-        print("    'the temporal signal separates better'. Under a")
-        print("    rationing schedule small cohorts are common, so this is")
-        print("    a real operational difference -- but it is a statement")
-        print("    about BVD's cohort starvation, not about temporal vs")
-        print("    spatial.")
+    if not _have5:
+        print("    NOT ANSWERED: no stratum at cohort >= 5 had enough rows.")
+        print("    Do not read this as collapse OR as survival.")
+    elif not _survives:
+        print("    IT CONVERGES. The two detectors meet at cohort >= 5.")
+        print("    Look at the KeTS and BVD columns, not the difference:")
+        print("    KeTS is FLAT across strata, BVD RISES. The whole")
+        print("    gradient is BVD's.")
+        print("    So the claim is 'BVD DEGRADES as its reference set")
+        print("    shrinks, while the temporal signal does not care' --")
+        print("    NOT 'the temporal signal separates better'.")
+        print("    'Degrades', not 'cannot': the score is identically 0 by")
+        print("    construction only at cohort 1, which is 8.4% of scored")
+        print("    client-rounds. At cohorts 2-4 BVD produces a real")
+        print("    ordering and is merely poor.")
+        print("    This matters operationally because cohorts 1-4 are")
+        print("    74.4% of all BVD-scored client-rounds under this")
+        print("    schedule.")
+        print("    NOT RULED OUT, and it is the experiment that would")
+        print("    settle this: bvd_reference_all_sampled widens the")
+        print("    reference set to every sampled client. It is already")
+        print("    implemented and defaulted OFF. If BVD at small cohorts")
+        print("    rises with it, this is a fixable implementation defect,")
+        print("    not a property of spatial detection.")
     elif _survives:
         print("    IT SURVIVES at cohort >= 5, so the advantage is not an")
         print("    artefact of BVD's unflaggable rows.")
@@ -511,7 +548,17 @@ def main(dose=None) -> int:
     best_pooled = max(primary.values())
     print(f"    best KeTS pooled AUC at gap 1 : {best_pooled:.4f} "
           f"(exploratory)")
-    print(f"    BVD pooled AUC (published)    : {ANCHOR_BVD_AUC:.4f}")
+    if dose is None:
+        print(f"    BVD pooled AUC (published)    : {ANCHOR_BVD_AUC:.4f}")
+    else:
+        _bp2, _bn2 = [], []
+        for _dc in kets_docs:
+            for _k, (_z, _ia) in bvd_scores(_dc).items():
+                (_bp2 if _ia else _bn2).append(_z)
+        print(f"    BVD pooled AUC on THESE cells : {auc(_bp2, _bn2):.4f}")
+        print(f"    (NOT the published 0.5151, which is a z = 1 figure --")
+        print(f"     comparing a z = 10 KeTS number to it is a dose")
+        print(f"     mismatch, which an earlier version of this block did.)")
     if pval >= floor and floor >= 0.05:
         print("    UNTESTABLE: p sits at or above its own floor, so the")
         print("    test could not have returned a significant answer. This")
