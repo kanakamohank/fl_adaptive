@@ -439,6 +439,65 @@ def main(dose=None) -> int:
 
     mean_d, pval, floor, n_pos, n_seeds = results["kets_d"]
 
+    # ---- 5c. IS IT JUST BVD'S BROKEN ROWS? -------------------------------
+    # BVD compares a client to the median of the OTHER verified clients. At
+    # a verified cohort of 1 there are no others, the score is 0.0 by
+    # construction, and the client cannot be flagged whatever it sent. A
+    # "KeTS beats BVD" result computed over those rows may be measuring
+    # BVD's starvation rather than any property of the temporal signal.
+    #
+    # So repeat the SAME seed-level test, restricted to rounds with at
+    # least k verified clients. If the advantage survives, it is real; if
+    # it collapses, it was the broken rows. This block exists because the
+    # first 10-seed run printed "ESTABLISHED ... goes AGAINST the
+    # corollary" without it.
+    print()
+    print("[5c] SENSITIVITY: does the advantage survive once BVD has peers?")
+    print(f"    {'min cohort':>11} {'mean diff':>10} {'favour':>8} "
+          f"{'exact p':>9} {'rows':>7}")
+    _sens = {}
+    for _mc in (1, 2, 3, 5):
+        _d, _rows = [], 0
+        for doc in kets_docs:
+            _nv = {i + 1: int(r.get("num_verified") or 0)
+                   for i, r in enumerate(doc["scheduling_history"])}
+            _b = {k: v for k, v in bvd_scores(doc).items()
+                  if _nv.get(k[0], 0) >= _mc}
+            _kr, _ = collect([doc])
+            _kg = {r["key"]: r for r in _kr if r["gap"] == 1}
+            _both = sorted(set(_kg) & set(_b))
+            _rows += len(_both)
+            if len(_both) < 10:
+                continue
+            _kp = [_kg[k]["kets_d"] for k in _both if _kg[k]["is_attacker"]]
+            _kn = [_kg[k]["kets_d"] for k in _both if not _kg[k]["is_attacker"]]
+            _bp = [_b[k][0] for k in _both if _b[k][1]]
+            _bn = [_b[k][0] for k in _both if not _b[k][1]]
+            _d.append(auc(_kp, _kn) - auc(_bp, _bn))
+        if not _d:
+            continue
+        _cc, _tt, _pp, _tie = exact_sign_flip(_d)
+        _sens[_mc] = (statistics.mean(_d), _pp,
+                      sum(1 for x in _d if x > 0), len(_d))
+        print(f"    {'>= ' + str(_mc):>11} {statistics.mean(_d):>+10.4f} "
+              f"{str(sum(1 for x in _d if x > 0)) + '/' + str(len(_d)):>8} "
+              f"{_pp:>9.4f} {_rows:>7,}")
+    _survives = (5 in _sens and _sens[5][1] < 0.05
+                 and _sens[5][0] > 0)
+    print()
+    if 5 in _sens and not _survives:
+        print("    IT DOES NOT SURVIVE. The advantage is carried by rounds")
+        print("    where BVD had too few peers to work with. Read that as")
+        print("    'KeTS scores where BVD structurally cannot', NOT as")
+        print("    'the temporal signal separates better'. Under a")
+        print("    rationing schedule small cohorts are common, so this is")
+        print("    a real operational difference -- but it is a statement")
+        print("    about BVD's cohort starvation, not about temporal vs")
+        print("    spatial.")
+    elif _survives:
+        print("    IT SURVIVES at cohort >= 5, so the advantage is not an")
+        print("    artefact of BVD's unflaggable rows.")
+
     # ---- 6. the verdict, DERIVED -----------------------------------------
     # Derived from the test, never a hardcoded threshold: this repo has
     # twice shipped a printed verdict its own output contradicted
@@ -458,13 +517,23 @@ def main(dose=None) -> int:
         print("    test could not have returned a significant answer. This")
         print("    is NOT a null.")
     elif pval < 0.05:
-        if mean_d > 0:
+        if mean_d > 0 and _survives:
             print(f"    ESTABLISHED, and it goes AGAINST the corollary: the")
             print(f"    temporal signal separates better than BVD by "
                   f"{mean_d:+.4f} AUC, p = {pval:.4f} at a floor of "
-                  f"{floor:.4f}.")
+                  f"{floor:.4f}, AND it survives restricting to rounds")
+            print("    where BVD had peers (see [5c]).")
             print("    The detector ceiling is NOT intrinsic to this attack.")
-            print("    TODO item 5 (hybrid) becomes live again.")
+        elif mean_d > 0:
+            print(f"    QUALIFIED. Over all scored rows the temporal signal")
+            print(f"    leads by {mean_d:+.4f} AUC at p = {pval:.4f}, but "
+                  f"[5c] shows that")
+            print("    advantage COLLAPSES once BVD has at least 5 peers.")
+            print("    So the honest claim is 'KeTS scores where BVD")
+            print("    structurally cannot', not 'temporal beats spatial'.")
+            print("    Under a rationing schedule that is still an")
+            print("    operational advantage -- small cohorts are common --")
+            print("    but it does not overturn the corollary.")
         else:
             print(f"    ESTABLISHED: BVD separates BETTER than the temporal")
             print(f"    signal ({mean_d:+.4f} AUC, p = {pval:.4f}).")
