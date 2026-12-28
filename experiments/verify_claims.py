@@ -44,14 +44,18 @@ from cell_identity import attack_tag  # noqa: E402
 GLOB = "results/long500/**/pipeline_results.json"
 
 
-def load(**want):
-    """Cells matching an exact configuration. Every filter is explicit:
-    a claim that does not state its filter cannot be checked."""
-    out = []
-    for path in sorted(glob.glob(GLOB, recursive=True)):
-        doc = json.load(open(path))
-        cfg, tavs = doc["config"], doc["config"]["tavs_config"]
-        got = {
+def cell_key(doc):
+    """The filter identity of one cell: the fields `load` matches on.
+
+    Split out of `load` so the identity can be CACHED. `load` used to parse
+    every file in the tree to read this handful of config fields and then
+    return the few that matched -- 135 parses to return 10, on every call.
+    The fields and their defaults are unchanged; moving them here must not
+    change which cells any filter selects, and a test asserts that over the
+    whole tree for every published filter.
+    """
+    cfg, tavs = doc["config"], doc["config"]["tavs_config"]
+    return {
             "policy": tavs["verification_policy"],
             "s": tavs.get("backoff_s"),
             "p": tavs.get("uniform_verify_p"),
@@ -116,20 +120,115 @@ def load(**want):
             #
             # DEFAULT 1.0 below, the campaign's dose, so every existing
             # filter constant keeps selecting exactly what it selected.
-            "z": float((cfg.get("attack_intensities") or [1.0])[0]),
-        }
-        # Fields the caller did not pin take their DEFAULT, not "any
-        # value". Two such fields: `kets` (unpinned means the
-        # pre-instrumentation cells) and `z` (unpinned means the
-        # campaign's dose of 1.0). Every published claim was computed from
-        # those defaults, so leaving a filter alone must keep selecting
-        # exactly the same cells.
-        want = dict(want)
-        want.setdefault("kets", False)
-        want.setdefault("z", 1.0)
+        "z": float((cfg.get("attack_intensities") or [1.0])[0]),
+    }
+
+
+# ---------------------------------------------------------------- index
+#
+# WHY. `load` is called a few dozen times by the analysis scripts and the
+# tests, and each call parsed all 135 long500 files (1.8 GB, ~86 ms each)
+# to read each one's tiny `config` and then return the ~10 that matched.
+# That is 13.5x more parsing than the answer needs, and it was measured as
+# 84% of the whole test suite's runtime (1,509 s of 1,787 s).
+#
+# The index stores ONLY each file's cell_key, keyed by path, and is
+# revalidated per file by size and mtime, so a re-run or a new cell is
+# picked up. Matching cells are then parsed in full as before; the rest are
+# never opened.
+#
+# THE DANGER, and what guards it. If a new filter field is added to
+# cell_key -- which has happened four times (`atk`, `refall`, `kets`, `z`)
+# -- every cached key would be missing it, and `load` would silently select
+# the wrong cells. That is this repo's worst bug class. So the index stores
+# a FINGERPRINT of cell_key's own source plus `attack_tag`'s, and any change
+# to either discards the whole index. Set FL_NO_CELL_INDEX=1 to bypass.
+_INDEX_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    ".cache", "cell_index.json")
+_INDEX = None
+
+
+def _fingerprint():
+    """Identity of the key-computation code itself."""
+    import hashlib
+    import inspect
+    h = hashlib.sha256()
+    for fn in (cell_key, attack_tag):
+        try:
+            h.update(inspect.getsource(fn).encode())
+        except OSError:                       # pragma: no cover
+            return "unknown"                  # -> never matches -> no cache
+    h.update(GLOB.encode())
+    return h.hexdigest()
+
+
+def _index():
+    global _INDEX
+    if _INDEX is not None:
+        return _INDEX
+    fp = _fingerprint()
+    try:
+        with open(_INDEX_PATH) as f:
+            blob = json.load(f)
+        _INDEX = blob["cells"] if blob.get("fingerprint") == fp else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        _INDEX = {}
+    return _INDEX
+
+
+def _save_index():
+    try:
+        os.makedirs(os.path.dirname(_INDEX_PATH), exist_ok=True)
+        tmp = _INDEX_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"fingerprint": _fingerprint(), "cells": _INDEX}, f)
+        os.replace(tmp, _INDEX_PATH)          # atomic: never a half file
+    except OSError:                           # pragma: no cover
+        pass                                  # a cache that cannot be written
+                                              # is not an error
+
+
+def load(**want):
+    """Cells matching an exact configuration. Every filter is explicit:
+    a claim that does not state its filter cannot be checked."""
+    # Fields the caller did not pin take their DEFAULT, not "any value".
+    # Two such fields: `kets` (unpinned means the pre-instrumentation
+    # cells) and `z` (unpinned means the campaign's dose of 1.0). Every
+    # published claim was computed from those defaults, so leaving a filter
+    # alone must keep selecting exactly the same cells.
+    want = dict(want)
+    want.setdefault("kets", False)
+    want.setdefault("z", 1.0)
+
+    use_index = not os.environ.get("FL_NO_CELL_INDEX")
+    idx = _index() if use_index else {}
+    dirty = False
+    out = []
+    for path in sorted(glob.glob(GLOB, recursive=True)):
+        got = None
+        if use_index:
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            ent = idx.get(path)
+            if (ent and ent.get("size") == st.st_size
+                    and ent.get("mtime_ns") == st.st_mtime_ns):
+                got = ent["key"]
+        if got is None:
+            doc = json.load(open(path))
+            got = cell_key(doc)
+            if use_index:
+                idx[path] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns,
+                             "key": got}
+                dirty = True
         if all(abs(got[k] - v) < 1e-6 if isinstance(v, float) else got[k] == v
                for k, v in want.items()):
-            out.append(doc)
+            # Parse in full ONLY for a cell the caller actually gets.
+            out.append(json.load(open(path)))
+    if dirty:
+        _save_index()
     return out
 
 

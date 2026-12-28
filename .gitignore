@@ -25,3 +25,4 @@ src/__pycache__/*
 # and should not sit in results/ alongside real arms.
 results/_smoke_*/
 .suite_state.json
+.cache/
