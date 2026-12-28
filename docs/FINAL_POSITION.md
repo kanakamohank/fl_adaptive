@@ -143,15 +143,15 @@ difference and did not. Only `kets_d` was pre-specified; B12 registered the
 stratum but not a score, so the other two are exploratory.
 
 **4.2 But at ten times the dose, both detectors work — and the temporal one
-leads.** The dose arm (z = 10, **3 seeds**, `ai-100` cells) measures
+leads.** The dose arm (z = 10, now **10 seeds**, `ai-100` cells) measures
 the mechanism:
 
 | | AUC at gap 1, z = 1 | AUC at gap 1, z = 10 |
 |---|---|---|
-| KeTS d | 0.5423 | **0.8199** |
-| L2 | 0.5422 | **0.8200** |
-| cosine | 0.5597 | 0.6529 |
-| BVD, same cells | 0.5151 | **0.6704** |
+| KeTS d | 0.5423 | **0.7745** |
+| L2 | 0.5422 | **0.7746** |
+| cosine | 0.5597 | 0.6258 |
+| BVD, same cells | 0.5151 | **0.6672** |
 
 Class separation moves with it: L2 goes from **+0.09** to **+1.08**
 standard deviations (**11.8×**), cosine from −0.13 to −0.45.
@@ -159,10 +159,74 @@ standard deviations (**11.8×**), cosine from −0.13 to −0.45.
 **What this settles, and what it does not.** *Measured:* the temporal
 signal is not blind to ALIE — it was swamped at z = 1. So §4.1's null is
 about **amplitude**, not about the signal being the wrong thing to measure.
-*Not established:* KeTS's +0.1631 AUC lead over BVD at z = 10 is 3 of 3
-seeds but **exact p = 0.2500 at a floor of 0.2500** — untestable by
-construction at 3 seeds, exactly as registered in advance. It is a
-measurement of the dose curve, not a significance claim.
+At 10 seeds the lead is **+0.1390 AUC, 10 of 10 seeds, exact p = 0.0020 at
+a floor of 0.0020** on the pre-registered score — significant, where the
+3-seed version could not be. (The exploratory cosine **fails**: p = 0.9629,
+5 of 10. Reporting the best of the three would be selection after the fact.)
+
+**4.3 The lead is BVD's weakness, not KeTS's strength.** Stratifying by how
+many clients were actually verified in the round — BVD's score is 0 by
+construction when it has no peers — the lead does not survive:
+
+| min verified cohort | KeTS | BVD | difference | seeds favouring | exact p | rows |
+|---|---|---|---|---|---|---|
+| ≥ 1 | 0.7849 | 0.6458 | **+0.1391** | 10/10 | 0.0020 | 2,552 |
+| ≥ 2 | 0.7846 | 0.6609 | +0.1236 | 10/10 | 0.0020 | 2,375 |
+| ≥ 3 | 0.7927 | 0.6907 | +0.1020 | 9/10 | 0.0039 | 1,823 |
+| ≥ 5 | 0.8063 | 0.8016 | **+0.0047** | 6/10 | 0.8027 | 647 |
+
+Read the two detector columns, not the difference: **KeTS is flat and BVD
+rises.** Tested within seed (cohort ≥ 5 minus cohort ≥ 1), not eyeballed:
+KeTS **+0.0214, 6/10, p = 0.3223** against a floor of 0.0020 — a genuine
+null; BVD **+0.1558, 10/10, p = 0.0020**. The whole gradient is BVD's.
+
+So the claim is **"BVD degrades as its reference set is starved, while the
+temporal signal does not care"** — not "temporal beats spatial". An external
+statistical review confirmed the convergence is real and not a power
+artefact: resampling the cohort ≥ 1 rows down to the cohort ≥ 5 size and
+class balance 2,000 times detects a +0.139 effect in **98.2%** of draws. The
+honest ceiling on any residual advantage at cohort ≥ 5 is the 95% CI
+**[−0.033, +0.043]**, i.e. at most about 30% of the cohort ≥ 1 size — *small*,
+not *absent*.
+
+**Correction (2026-12-28), twice.** This section previously said KeTS
+"scores where BVD **structurally cannot**". That is wrong: BVD's score is
+identically 0 by construction **only at cohort 1**, which is **7.7%** of
+BVD-scored client-rounds (1,004 of 13,102), not the bulk; at cohorts 2–4 it
+produces a real ordering and is merely poor. The right word is **degrades**.
+The operational figure is that **cohorts 1–4 are 73.5%** of BVD-scored
+client-rounds (9,629 of 13,102), and **cohorts 0–4 are 74.4%** (9,749).
+Earlier answers in this project quoted **8.4%** and described 74.4% as
+"cohorts 1–4"; 8.4% does not reproduce from the data (nearest is 8.6% for
+cohort ≤ 1), and 74.4% is the 0–4 band. All four figures are now computed by
+`verify_kets_detector.py` from the runs, with the full cohort distribution
+printed so the parts reconcile, rather than carried as literals.
+
+**Open inconsistency, not yet diagnosed:** 120 client-rounds (0.9%) log
+`num_verified == 0` and still carry a `bvd_max_z`. A cohort of zero cannot
+produce a score, so either the counter or the score is wrong for those rows.
+
+**Also withdrawn:** an earlier version cited the z = 1 arm's sign reversal
+(+0.0254 → −0.0364) as supporting evidence. Its matched-n power is **6.8%**
+(CI −0.157 to +0.085). It is uninformative and has been dropped.
+
+**The one experiment that would overturn this** is implemented and has not
+been run: `bvd_reference_all_sampled` widens BVD's reference centre from the
+verified cohort to every returned client. If BVD's small-cohort AUC rises
+with it, the weakness is a fixable implementation defect rather than a
+property of spatial detection, and neither this section nor the original
+"KeTS beats BVD" claim survives as worded. Prep: `preflight_kets.py
+--dose 10 --refall`; scoring: `verify_kets_detector.py --dose 10 --refall`
+(measured 11.2 h for 10 cells).
+
+*Caveats that apply to the whole of §4.3:* the cohort strata, and the choice
+of cohort ≥ 1 as the decisive one, were picked **after** seeing the data —
+PREREGISTRATION Part B12 registers the gap stratification only. Eight
+p-values are reported across §4.2–4.3 with no multiplicity correction (at
+four independent tests the family-wise error rate at 0.05 is about 0.185).
+And the strata are **post-treatment**: `num_verified` is set by the scheduler
+from trust, which the detector's own outlier verdict updates, so a change to
+the detector can change which rounds fall in each stratum.
 
 *(Mechanism, from the code: ALIE is `update − z × the client's own
 per-coordinate standard deviation`. At z = 1 the poison is one unit of

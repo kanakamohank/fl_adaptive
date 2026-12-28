@@ -64,9 +64,19 @@ effect.
 > scored on the same client-rounds. At z = 1, KeTS d leads BVD by
 > **+0.0342** AUC, 8 of 10 seeds, exact **p = 0.0703** against a floor of
 > 0.0020 — the test could have found a difference and did not. At z = 10
-> both work (KeTS d **0.8199**, BVD **0.6704** at gap 1) and KeTS leads by
-> +0.1631, but 3 seeds puts that at the 0.2500 floor, so it is a
-> measurement, not a result.
+> both work (KeTS d **0.7745**, BVD **0.6672** pooled at gap 1) and KeTS
+> leads by **+0.1390, 10 of 10 seeds, p = 0.0020** at a floor of 0.0020 —
+> with all ten seeds this IS a result, not just a measurement.
+>
+> **But it is a result about BVD, not about KeTS** (established
+> 2026-12-28). Stratified by how many clients were verified, the lead goes
+> from +0.1391 at cohort ≥ 1 to **+0.0047 (6/10, p = 0.8027)** at cohort
+> ≥ 5, because KeTS is flat across strata (+0.0214, p = 0.3223) while BVD
+> rises (+0.1558, 10/10, p = 0.0020). See `docs/FINAL_POSITION.md` §4.3.
+>
+> *(Superseded: this paragraph read "KeTS d 0.8199, BVD 0.6704 … +0.1631,
+> but 3 seeds puts that at the 0.2500 floor". Those were the 3-seed
+> figures.)*
 >
 > The answer to this section's own question — *"if it is near chance, then
 > the accuracy gains come from the data-removal confound"* — is now:
