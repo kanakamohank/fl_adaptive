@@ -108,6 +108,21 @@ def exact_sign_flip(diffs):
     8 of 10 seeds tied cannot return anything below 0.5 whatever the effect
     size -- use attainable_floor() before reading any 'not significant'.
     """
+    # NaN MUST NOT REACH THE COMPARISON. Every `abs(...) >= abs(obs)`
+    # is False when obs is nan, so the count is 0 and the test returns
+    # p = 0.0000 -- the most significant value there is -- from input it
+    # could not score at all. Measured: exact_sign_flip([nan]) returned
+    # (0, 2, 0.0, 0) and exact_sign_flip([0.1, nan, 0.2]) returned
+    # (0, 8, 0.0, 0). A caller with one unscoreable seed got a maximally
+    # significant stratum. Refusing is the only safe behaviour: a silent
+    # drop would change n, and therefore the attainable floor, without
+    # the caller knowing.
+    if any(d != d for d in diffs):
+        raise ValueError(
+            f"exact_sign_flip received {sum(1 for d in diffs if d != d)} "
+            f"NaN difference(s) out of {len(diffs)}. A NaN silently "
+            f"yields p = 0.0000 here, so the caller must drop or impute "
+            f"those seeds and say so, not pass them in.")
     diffs = [round(d, 9) for d in diffs]
     obs = sum(diffs)
     cnt = sum(1 for sg in itertools.product([1, -1], repeat=len(diffs))
