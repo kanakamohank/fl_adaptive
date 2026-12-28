@@ -562,9 +562,10 @@ their committed anchors on 2026-12-27.
 to the rung-1b backoff arm. Command in Part E.
 
 The repair widens BVD's reference centre from the verified clients to every
-sampled client. It removes two measured holes: the 963 client-rounds at
+sampled client. It removes two measured holes: the client-rounds at
 verified-cohort 1 where the centre is the client itself and `max_z` is 0 by
-construction (12.92% of 7,456 checks, 178 attacker-checks among them), and
+construction (**1,363 of 10,895 checks = 12.51%** over the full 10-cell
+arm; 963 of 7,620 = 12.64% when this was written at 7 cells), and
 the cohort-3 case where `others` has exactly 2 members so `torch.median`
 returns an elementwise minimum rather than a centre (flag rate 0.3019 against
 0.1447 overall at n = 10, 0.1435 at n = 7; 25.6% of all scored
@@ -600,7 +601,7 @@ guards but does not prove at scale.
 
 **What the run cannot tell us.** Whether the repair helps the *thesis*. It is
 a correctness fix. If AUC is unchanged, the right conclusion to publish is
-"the repair removes 12.92% structurally dead checks and a false-positive
+"the repair removes 12.51% structurally dead checks and a false-positive
 generator, and leaves detection where it was" — which is an honest claim and
 strengthens the redesign argument rather than weakening it.
 
@@ -685,17 +686,72 @@ A matched-participation arm is a separate experiment, not this one.
   over all gaps. Registered because the opposite would mean the dilution
   argument is wrong and the plan needs revisiting.
 
+### B12-RESULT. What the instrumented arms returned (2026-12-27/28)
+
+Recorded here because every other registered prediction in this file has a
+RESULT section and this one did not — the script printed the outcomes and
+nothing wrote them down. All figures from
+`experiments/verify_kets_detector.py` (add `--dose 10` for the dose arm).
+
+| prediction | outcome |
+|---|---|
+| **B12-P1** gap distribution matches (mean 4.9–5.0 both classes) | **HELD.** attacker 4.936 (n = 9,941), honest 4.964 (n = 39,559); share at gap 1 0.2028 vs 0.2049 |
+| **B12-P2** gap = 1 yields 1,900–2,150 attacker observations | **SKIPPED, not held or failed.** The stratum has 2,016 attacker observations at z = 10, inside the band — but the band was written for the z = 1 arm and the script reports it as SKIPPED rather than claiming a hit on a different arm |
+| **B12-P3** AUC at gap 1 ≥ AUC pooled over gaps | **HELD.** 0.7745 vs 0.6025 at z = 10 |
+
+**The primary endpoint.** At z = 1, KeTS d leads BVD by **+0.0342**, 8 of
+10 seeds, **p = 0.0703** against a floor of 0.0020 — a genuine null: the
+test could have found a difference and did not. At z = 10 the lead is
+**+0.1390**, 10 of 10 seeds, **p = 0.0020** at a floor of 0.0020.
+
+**What was NOT registered, and is therefore exploratory.** B12 registers
+the gap stratification and no score. So: (a) the cosine and L2 scores are
+exploratory — cosine *fails* at z = 10 (p = 0.9629, 5/10), and reporting
+the best of three would be selection after the fact; (b) the **cohort**
+stratification in `FINAL_POSITION.md` §4.3, and the choice of cohort ≥ 1 as
+the decisive stratum, were both chosen after seeing these results. Eight
+p-values are reported across that section with no multiplicity correction
+(FWER ≈ 0.185 at four independent tests at 0.05). The cohort strata are
+also **post-treatment**: `num_verified` is set by the scheduler from trust,
+which the detector's own outlier verdict updates.
+
 ---
 
 ## Part D — Open items this plan does not cover
 
 1. **The cohort-1 defect.** At cohort 1 BVD's reference list is empty, the
-   centre becomes the client itself, and `max_z` is exactly 0 — 963 of 7,620
-   scored client-rounds (12.92%), all unflaggable, including 178 attacker
-   checks. This is a correctness repair, not an analysis choice, and it
+   centre becomes the client itself, and `max_z` is exactly 0 — **1,363 of
+   10,895 scored client-rounds (12.51%) in the full 10-cell z = 1 campaign
+   arm**, all unflaggable (178 attacker checks when this was first counted
+   at 7 cells). This is a correctness repair, not an analysis choice, and it
    should land **before** seeds 4–10 so every seed runs the same detector.
    If it lands after, seeds 1–3 and 4–10 are different experiments and the
    plan above is void.
+
+   > **Figure corrected 2026-12-28.** This read "12.92% of 7,456 checks" in
+   > one place and "963 of 7,620 scored client-rounds (12.92%)" in another
+   > — two denominators for one quantity, and both from when the arm had 7
+   > cells. Measured over the full 10-cell arm: **1,363 of 10,895
+   > BVD-scored client-rounds = 12.51%** at verified-cohort 1. The
+   > conclusion is unchanged; the number was stale and internally
+   > inconsistent. Source: `verify_claims.load(**RUNG1B_B)` with
+   > `verify_kets_detector.bvd_scores`, full cohort distribution printed.
+
+   > **Status 2026-12-28: the repair did NOT land, and that is the safe
+   > outcome.** `bvd_reference_all_sampled` is implemented and **defaulted
+   > off**, so every seed in every committed arm ran the *same* detector and
+   > the plan above is intact. It has never been run; it is prepped and
+   > costed at 11.2 h (`preflight_kets.py --dose 10 --refall`). Read the
+   > paragraph above as a condition that was met by the repair staying out,
+   > not as work that is pending inside the campaign.
+   >
+   > **The 12.51% is arm-specific; do not carry it across arms.** That is
+   > the z = 1 campaign arm (1,363 of 10,895). In the **z = 10 instrumented
+   > arm** the same quantity is **7.7% (1,004 of 13,102)**, and cohorts 1–4
+   > together are **73.5%** (cohorts 0–4: 74.4%). Both are measured by
+   > `verify_kets_detector.py`, which prints the full cohort distribution so
+   > the parts reconcile. An earlier answer in this project quoted 8.4% for
+   > the z = 10 arm; that does not reproduce and is withdrawn.
 2. **On-off adversaries.** Every cell attacks from round 0. The threat model
    names the attacker's choice of start time as decisive. Untested.
 3. **The stealth–damage frontier** over ALIE dose z, and a scheduler run at
@@ -788,7 +844,7 @@ to be taken only after real BVD reports.
 deliberately: the defect is symmetric (11.9% of backoff's attacker checks at
 cohort 1 against 11.3% of uniform's), so it wastes detection equally in both
 arms and does not bias the comparison. Any write-up must say so: *measured on
-a detector with AUC 0.53 and a documented 12.92% dead-check rate affecting
+a detector with AUC 0.53 and a documented 12.51% dead-check rate affecting
 both arms equally.*
 
 ```

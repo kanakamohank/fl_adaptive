@@ -19,7 +19,13 @@ was silently dropped from the figures while every anchor still passed.
 
 **Every number is computed from the same loaders the tables use**
 (`verify_claims.load`, `verify_targeting_decomposition`,
-`verify_damage_before_detection`). Nothing is retyped from a document.
+`verify_damage_before_detection`, and for figure 7
+`verify_kets_detector.cohort_table` — the same function behind the table in
+`FINAL_POSITION.md` §4.3). Nothing is retyped from a document.
+
+**Figure 7 is on a different arm from figures 1–6.** Those are the z = 1
+campaign arms; figure 7 is the z = 10, 10-seed instrumented arm. Do not read
+an AUC across the two.
 
 ---
 
@@ -31,6 +37,7 @@ was silently dropped from the figures while every anchor still passed.
 | 4 | `fig4_primary_endpoint_by_seed` | **The registered primary endpoint, and its floor.** Per-seed never-caught differences, with the tie count and the smallest p the exact test could have returned. Shows why recall 0.3 is *untestable*, not merely non-significant. | `PREREGISTRATION.md` B8a |
 | 5 | `fig5_detector_is_the_bottleneck` | **The schedule is not the bottleneck.** Left: the detector reaches AUC 0.9881 at 10× the dose, so it is not blind to the attack's shape. Right: at the dose we run it sits at chance, *even at full verification*. | §3, §4 |
 | 6 | `fig6_targeting_decomposition` | **The "targeting" trend is an artefact.** The rising attacker budget share splits into at-risk (falling) and post-flag (rising); only the at-risk part can cause a detection. | §5 |
+| 7 | `fig7_cohort_explains_the_lead` | **The temporal detector's lead is the spatial one's weakness.** Left: KeTS and BVD across verified-cohort strata — KeTS flat (0.7849 → 0.8063), BVD climbing to meet it (0.6458 → 0.8016). Right: each detector paired against itself within seed, with the p-value *and its attainable floor*, because "flat" is a claim and not something to read off four means. | `FINAL_POSITION.md` §4.3 |
 
 ---
 

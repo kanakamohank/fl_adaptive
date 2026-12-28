@@ -136,3 +136,60 @@ def test_grid_is_never_dashed():
     """A dashed rule reads as a data series; the repo's figures use solid."""
     import matplotlib.pyplot as plt
     assert plt.rcParams["grid.linestyle"] == "-"
+
+
+# ------------------------------------------------------------------
+# Figure 7 (the cohort explanation) must not keep its own copy of the
+# numbers.
+#
+# The whole risk with this figure is that it restates a table from
+# FINAL_POSITION 4.3. If it recomputed the strata itself, the figure and
+# the table could disagree while both looked right -- the bug shape this
+# repo has hit repeatedly with duplicated filter lists.
+# ------------------------------------------------------------------
+
+def test_figure7_uses_the_scorer_not_a_local_copy():
+    src = open(_SRC).read()
+    assert "VKD.cohort_table(" in src, (
+        "figure 7 must call verify_kets_detector.cohort_table, the same "
+        "function the table in FINAL_POSITION 4.3 is built from")
+    # And it must not have grown its own stratum loop.
+    assert "num_verified" not in src, (
+        "figure 7 appears to compute cohort strata itself; it must take "
+        "them from cohort_table")
+
+
+def test_figure7_is_registered_in_main_and_anchored():
+    src = open(_SRC).read()
+    assert "fig7_cohort" in src.split("def main")[1], (
+        "figure 7 is defined but main() never calls it, so it would not be "
+        "regenerated with the others")
+    for key in ("kets auc cohort>=1", "bvd auc cohort>=1",
+                "kets auc cohort>=5", "bvd auc cohort>=5",
+                "kets-bvd diff cohort>=5", "kets-bvd p cohort>=5"):
+        assert f'("{key}"' in src, f"anchor missing for {key}"
+
+
+def test_figure7_anchor_values_match_the_published_table():
+    # The six anchors must equal what FINAL_POSITION 4.3 prints. If someone
+    # edits the document, this fails until the figure is re-anchored too.
+    src = open(_SRC).read()
+    for key, want in (("kets auc cohort>=1", "0.7849"),
+                      ("bvd auc cohort>=1", "0.6458"),
+                      ("kets auc cohort>=5", "0.8063"),
+                      ("bvd auc cohort>=5", "0.8016"),
+                      ("kets-bvd diff cohort>=5", "0.0047"),
+                      ("kets-bvd p cohort>=5", "0.8027")):
+        assert f'("{key}", {want},' in src, (
+            f"anchor for {key} is not {want}")
+
+
+def test_the_second_panel_tests_flat_rather_than_asserting_it():
+    # "KeTS is flat" is a claim. The panel must run the paired test, not
+    # draw four means and let the reader eyeball a trend.
+    src = open(_SRC).read()
+    panel = src.split("def fig7_cohort")[1]
+    assert "exact_sign_flip" in panel
+    assert "attainable_floor" in panel, (
+        "a p-value without its attainable floor can be a null that the "
+        "test could never have rejected")

@@ -18,13 +18,19 @@ find the headline in under a minute, and before this page they could not.
 > closely related 2025 paper (KeTS) against this campaign's result and sets
 > out five extensions in priority order.
 >
-> **Every queued experiment is closed** (2026-12-24). `docs/TODO.md` holds
-> what remains, none of it blocking; `docs/RUNBOOK_SIGNFLIP.md` is kept as
-> the worked example of how an arm was run and checked.
+> **Three experiments are queued and unrun** (as of 2026-12-28; this line
+> read "every queued experiment is closed" until then, which the KeTS work
+> made false). They are: `bvd_reference_all_sampled` — the reference-set
+> repair that could overturn `FINAL_POSITION.md` §4.3, prepped and costed
+> at 11.2 h (`preflight_kets.py --dose 10 --refall`); **on-off adversaries**
+> (`TODO.md` item 3, code landed, never run); and the **damage axis** of the
+> stealth-damage frontier (item 4). None blocks the thesis as written.
+> `docs/RUNBOOK_SIGNFLIP.md` is kept as the worked example of how an arm was
+> run and checked.
 >
-> **Want the findings as pictures?** `docs/FIGURES.md` indexes six figures in
-> `results/_figures/`, one per finding, regenerated from the raw runs by
-> `experiments/make_figures.py` with 13 anchors so they cannot drift from
+> **Want the findings as pictures?** `docs/FIGURES.md` indexes seven figures
+> in `results/_figures/`, one per finding, regenerated from the raw runs by
+> `experiments/make_figures.py` with 19 anchors so they cannot drift from
 > the tables.
 
 ---

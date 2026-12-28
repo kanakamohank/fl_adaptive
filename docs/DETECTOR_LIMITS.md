@@ -598,6 +598,56 @@ thesis may claim.
 
 ---
 
+## 6a. A second detector, and what it showed (added 2026-12-28)
+
+This document had no entry for KeTS, although the sharpest result about
+detector limits in the project came from it. Summary; full detail in
+`FINAL_POSITION.md` §4.1–4.3, figure 7, and `verify_kets_detector.py`.
+
+**The question.** §3 argues the hinge is detector quality, resting on one
+detector. So a second, *orthogonal* one was logged on the same cells:
+KeTS's temporal self-consistency — a client against **its own previous
+update**, needing no peers at all.
+
+**At the campaign dose (z = 1): a genuine null.** KeTS d leads BVD by
+**+0.0342**, 8 of 10 seeds, **p = 0.0703** against a floor of 0.0020. The
+test could have found a difference and did not. A second detector does not
+lift the ceiling here.
+
+**At z = 10: both work, and KeTS leads** — **+0.1390**, 10 of 10 seeds,
+**p = 0.0020** at a floor of 0.0020.
+
+**But the lead is BVD's weakness, not KeTS's strength**, which is the part
+that belongs in a document about detector *limits*:
+
+| min verified cohort | KeTS | BVD | difference | exact p |
+|---|---|---|---|---|
+| ≥ 1 | 0.7849 | 0.6458 | **+0.1391** | 0.0020 |
+| ≥ 5 | 0.8063 | 0.8016 | **+0.0047** | 0.8027 |
+
+Tested within seed rather than eyeballed: KeTS changes **+0.0214** across
+strata (6/10, p = 0.3223 — a genuine null against a floor of 0.0020) while
+BVD changes **+0.1558** (10/10, p = 0.0020). The whole gradient is BVD's.
+
+**So the limit this adds to §4.** §4 says the detector is weak here because
+of signal-to-noise. KeTS adds a second, independent weakness that is
+**structural to spatial detection under rationing**: BVD scores a client
+against its verified peers, and when verification is rationed there are
+often none. Its score is 0 by construction at cohort 1 — **7.7%** of
+BVD-scored client-rounds in that arm (1,004 of 13,102) — and merely poor at
+cohorts 2–4, which with cohort 1 are **73.5%**. The word is **degrades**,
+not "cannot"; an earlier version of this claim said "structurally cannot"
+and that was wrong.
+
+**Not ruled out, and it would overturn the paragraph above:**
+`bvd_reference_all_sampled` widens BVD's reference centre to every returned
+client. Implemented, defaulted off, never run (11.2 h;
+`preflight_kets.py --dose 10 --refall`). If BVD recovers at small cohorts,
+this is a fixable implementation defect, not a property of spatial
+detection.
+
+---
+
 ## 7. What would actually settle this
 
 In order. Each is cheap relative to what it decides.

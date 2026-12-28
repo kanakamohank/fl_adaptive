@@ -314,6 +314,17 @@ AUC and why a three-way head-to-head is not possible as stated.
 | | what the score is | what it scores | needs | AUC reported |
 |---|---|---|---|---|
 | **BVD** (ours) | *spatial*: distance to a leave-one-out median of other verified clients, on ESP blocks, max over blocks | **a client, per round** | nothing extra | **0.5151** (measured by us) |
+
+> **0.5151 is the campaign dose (ALIE z = 1), and it is not the whole
+> story** (added 2026-12-28). We since ran KeTS's own temporal signal on the
+> same cells and a 10-seed arm at z = 10. There BVD scores **0.6672** pooled
+> and KeTS **0.7745**, a lead of **+0.1390** (10/10 seeds, p = 0.0020). But
+> stratified by how many clients were verified, the lead is **+0.1391** at
+> cohort ≥ 1 and **+0.0047** (p = 0.8027) at cohort ≥ 5 — KeTS is flat
+> across strata while BVD climbs, so the gap is BVD being starved of peers,
+> not the temporal signal separating better. The comparison a reader should
+> take from this table is therefore *dose- and cohort-dependent*, not a
+> single number. See `FINAL_POSITION.md` §4.3 and figure 7.
 | **KeTS** | *temporal*: cosine + L2 between a client's update and **its own previous** update | **a client** | each client's previous update retained | none |
 | **ADAPT** | CUSUM on `V_t`, the sample **variance across clients** of alignment scores `s_i,t = (1 + cos(g_i, g_0))/2` (Eq. 3, p. 5) | **a round** — it flags *a change in the population*, not a client | a **server reference dataset** `D_0` for the reference gradient `g_0` | none, **and none is possible for the CUSUM** |
 
