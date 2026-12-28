@@ -154,13 +154,23 @@ smaller than the ordinary differences between honest clients.
 longer is — we ran it.** A 500-round arm at z = 10 now exists, on the
 campaign's own settings:
 
-| measured on the 500-round z = 10 arm | AUC |
+| measured on the 500-round z = 10 arm, 10 seeds | AUC |
 |---|---|
-| BVD, all scored rows | **0.6704** |
-| BVD, rounds where ≥ 5 clients were checked | **0.7898** |
-| KeTS d (the temporal signal) | **0.8199** |
+| BVD, all scored rows (pooled) | **0.6672** |
+| BVD, rounds where ≥ 5 clients were checked (mean of per-seed AUCs) | **0.8016** |
+| KeTS d, the temporal signal (pooled, gap 1) | **0.7745** |
 
 **So it is measured now, not inferred: louder attack, better detection.**
+
+*(Two different bases, deliberately labelled. "Pooled" ranks every scored
+client-round together; "mean of per-seed AUCs" scores each of the 10 runs
+and averages. The project tests per seed — pooling across runs treats 500
+rounds of one run as 500 independent observations, which they are not — so
+the per-seed figure is the one any significance claim uses. The two differ:
+pooled BVD is 0.6672, the per-seed mean at cohort ≥ 1 is 0.6458.)*
+
+*(Superseded figures: this table read 0.6704 / 0.7898 / 0.8199 when the arm
+had 3 seeds. Same experiment, more seeds.)*
 
 **But do not read 0.988 off the table above and expect it.** The 40-round
 curve and the 500-round arm are different experiments — they differ in at
@@ -180,7 +190,9 @@ it.)*
 
 **Trap:** don't quote 0.5555 as "the campaign's AUC" (it is 0.5151), and
 don't quote 0.9881 as what BVD does at z = 10 in this campaign (it is
-0.6704, or 0.7898 excluding the structurally broken rows from §2.1).
+0.6672 pooled, or 0.8016 per seed once the rounds where BVD had fewer than
+5 peers are excluded — see §2.1; those rows are *starved*, and only the
+cohort-1 ones are broken by arithmetic).
 
 ---
 
@@ -534,10 +546,10 @@ times the client's own wobble — gives:
 
 | | AUC at z = 1 | AUC at z = 10 |
 |---|---|---|
-| KeTS d | 0.5423 | **0.8199** |
-| L2 | 0.5422 | **0.8200** |
-| cosine | 0.5597 | 0.6529 |
-| BVD, same cells | 0.5151 | **0.6704** |
+| KeTS d | 0.5423 | **0.7745** |
+| L2 | 0.5422 | **0.7746** |
+| cosine | 0.5597 | 0.6258 |
+| BVD, same cells | 0.5151 | **0.6672** |
 
 The class separation tells the same story: L2 goes from **+0.09** to
 **+1.08** standard deviations, a **11.8×** increase.
@@ -546,11 +558,60 @@ The class separation tells the same story: L2 goes from **+0.09** to
 The temporal question is a sensible one to ask; at the dose this campaign
 runs, the answer is buried in noise.
 
-**And the honest limit on this arm:** it is **3 seeds**. KeTS leads BVD by
-+0.1631 AUC there, and all three seeds agree — but the exact test returns
-**p = 0.2500 against a floor of 0.2500**. Go back to §4.2: that is
-*untestable by construction*. It is a measurement of the dose curve, and it
-is not allowed to be anything more.
+This arm has all **10 seeds**, so the lead *is* testable: **+0.1390 AUC,
+10 of 10 seeds, exact p = 0.0020 against a floor of 0.0020**, on the
+pre-registered score. (The exploratory cosine fails outright: p = 0.9629,
+5 of 10. Picking the best of three afterwards would not be a result.)
+
+### Then the lead turned out not to be about KeTS at all
+
+Here is the part worth reading slowly, because the obvious reading is the
+wrong one.
+
+BVD compares a client to the **middle of the other verified clients**. If
+only one client was verified that round, there are no others — so BVD's
+score is **0 for everyone, by arithmetic, no matter what they sent**. KeTS
+needs no peers at all: it compares you to your own past. So before
+concluding "temporal beats spatial", you must ask: *was the win just the
+rounds where BVD had nobody to compare against?*
+
+Split the same rows by how many clients were actually verified:
+
+| clients verified | KeTS | BVD | gap | seeds agreeing | exact p |
+|---|---|---|---|---|---|
+| ≥ 1 | 0.7849 | 0.6458 | **+0.1391** | 10/10 | 0.0020 |
+| ≥ 2 | 0.7846 | 0.6609 | +0.1236 | 10/10 | 0.0020 |
+| ≥ 3 | 0.7927 | 0.6907 | +0.1020 | 9/10 | 0.0039 |
+| ≥ 5 | 0.8063 | 0.8016 | **+0.0047** | 6/10 | 0.8027 |
+
+**Look down the two detector columns, not the gap.** KeTS barely moves:
+0.7849 → 0.8063. BVD climbs: 0.6458 → 0.8016. Tested within each seed
+rather than eyeballed from the means, KeTS changes **+0.0214 (6/10,
+p = 0.3223)** — a real null, since the floor is 0.0020 — and BVD changes
+**+0.1558 (10/10, p = 0.0020)**.
+
+In plain words: **the gap was never KeTS getting better. It was BVD being
+crippled when it had nobody to compare you against.** Give BVD five peers
+and the two detectors are indistinguishable.
+
+Why that is still worth something: under a rationing schedule, small
+cohorts are the normal case, not the exception. Over 5,000 scheduled rounds,
+**92.9%** had fewer than 5 verified clients and **39.1%** fewer than 2.
+
+**Two corrections to what this tutorial said before.** It said KeTS "scores
+where BVD *structurally cannot*". Wrong word: BVD's score is 0 by
+construction **only at cohort 1**, which is **7.7%** of BVD-scored
+client-rounds (1,004 of 13,102). At cohorts 2–4 BVD produces a real ranking
+and is merely poor. The word is **degrades**. And the earlier claim that the
+z = 1 arm's sign flipped in support of this is **withdrawn** — that test had
+**6.8% power**, so it could not have shown anything.
+
+**And the experiment that could overturn all of it**, implemented but not
+yet run: give BVD a wider reference set (`bvd_reference_all_sampled` — every
+returned client, not just the verified ones). If BVD recovers at small
+cohorts, then its weakness was a fixable implementation choice, not
+something intrinsic to comparing clients against peers, and this whole
+section needs rewriting again.
 
 A second thing the data showed: honest clients' consecutive updates are
 **99.85%** parallel. Everyone is descending the same hill, so the whole

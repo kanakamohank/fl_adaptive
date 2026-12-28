@@ -383,15 +383,21 @@ direction holds — the exact test cannot clear 0.250 at n = 3.
 
 ## 4. The stealth–damage frontier over ALIE dose z
 
-> **Partly answered 2026-12-27 for the DETECTOR half.** A z = 10 arm now
-> exists (3 seeds, `ai-100`). Both detectors improve sharply: at gap 1,
-> KeTS d goes **0.5423 → 0.8199** and BVD on the same cells **0.5151 →
-> 0.6704**; L2's class separation goes **+0.09 → +1.08** sd (11.8×). So the
+> **Partly answered 2026-12-27, extended to 10 seeds 2026-12-28, for the
+> DETECTOR half.** The z = 10 arm (`ai-100`) now has all 10 seeds. Both
+> detectors improve sharply: at gap 1, KeTS d goes **0.5423 → 0.7745** and
+> BVD on the same cells **0.5151 → 0.6672**; L2's class separation goes
+> **+0.09 → +1.08** sd (11.8×). At 10 seeds the lead is testable and
+> significant: **+0.1390, 10/10, p = 0.0020** at a floor of 0.0020. So the
 > detector axis of this frontier is measured at two points. **The damage
 > axis is not** — nobody has measured what ALIE at z = 10 costs in
-> accuracy, which is the other half of a stealth–damage plot. At 3 seeds
-> the exact test's floor is 0.2500, so none of it supports a significance
-> claim.
+> accuracy, which is the other half of a stealth–damage plot.
+>
+> *Correction:* this entry previously quoted **0.8199 / 0.6704** and
+> "3 seeds … floor 0.2500". Those were the 3-seed figures; the 10-seed
+> arm gives 0.7745 / 0.6672. The 3-seed numbers were never wrong, but they
+> are superseded, and quoting them now would understate the sample and
+> overstate the AUC.
 
 Damage is now **established** at 500 rounds (−0.0174 at the final round,
 −0.0116 over the whole run, exact p = 0.0020 at a floor of 0.0020, 10 of 10
@@ -408,15 +414,48 @@ to exploit.
 
 ## 5. Decide whether the hybrid architecture is worth building
 
-> **Updated 2026-12-27.** This item was parked as "inert at AUC 0.5151".
-> Two findings bear on it. (a) At the campaign dose a second, orthogonal
-> detector does NOT help: KeTS leads BVD by +0.0342 AUC, exact p = 0.0703
-> against a floor of 0.0020 — a genuine null, so the item stays inert
-> *there*. (b) At z = 10 both detectors work and KeTS leads by +0.1631,
-> but at 3 seeds that is untestable (floor 0.2500). So the honest status
-> is: inert at the dose the campaign runs, **unknown** at doses where
-> detection is feasible, and the cheapest way to settle it is to extend the
-> z = 10 arm to 10 seeds (7 more cells, ~7.9 h at the measured 67.5 min).
+> **Updated 2026-12-27; ANSWERED 2026-12-28.** This item was parked as
+> "inert at AUC 0.5151", then "unknown at doses where detection is
+> feasible". The 10-seed z = 10 arm settles it, and the answer is narrower
+> than "yes" or "no".
+>
+> (a) At the campaign dose a second, orthogonal detector does NOT help:
+> KeTS leads BVD by +0.0342 AUC, exact p = 0.0703 against a floor of
+> 0.0020 — a genuine null, so the item stays inert *there*.
+>
+> (b) At z = 10, where both detectors work, KeTS leads by **+0.1390,
+> 10/10 seeds, p = 0.0020** — now testable, and significant. But
+> stratifying by the verified cohort shows the lead is **entirely BVD's
+> weakness at small cohorts**: the difference falls from +0.1391 at cohort
+> ≥ 1 to **+0.0047 (6/10, p = 0.8027)** at cohort ≥ 5, because **KeTS is
+> flat (+0.0214 across strata, p = 0.3223) while BVD rises (+0.1558,
+> 10/10, p = 0.0020)**.
+>
+> **So the precise answer: a hybrid is worth building only to cover the
+> rounds where the cohort is too small for a spatial detector — and under
+> this schedule that is most rounds.** Measured over 5,000 scheduled rounds
+> in the campaign arm, **92.9%** have a verified cohort below 5 and
+> **39.1%** below 2. That is rationing, not backoff: a uniform comparator
+> at matched cost gives 94.7% and 33.3%, so the shortage is a consequence
+> of verifying only a fraction of clients at all, whichever rule picks
+> them. Where BVD has 5+ peers the two detectors are indistinguishable, so
+> a hybrid buys nothing there.
+>
+> **What is still unmeasured, and it matters:** KeTS's *absolute* quality
+> in exactly those small-cohort rounds. Beating a baseline that scores 0
+> by construction is not the same as being good. Until that is measured,
+> "the hybrid covers the gap" is a hypothesis about the gap's existence,
+> not about the cover being adequate.
+>
+> **What could overturn it entirely:** `bvd_reference_all_sampled` widens
+> BVD's reference centre from the verified cohort to every returned
+> client. It is implemented, defaulted off, and not yet run (11.2 h for 10
+> cells; `preflight_kets.py --dose 10 --refall`). If BVD recovers at small
+> cohorts with a wider centre, the gap this hybrid exists to fill is an
+> implementation defect, and the item goes back to inert.
+>
+> *Withdrawn:* the z = 1 sign reversal (+0.0254 → −0.0364) was cited here
+> as supporting evidence. Matched-n power is 6.8%; it is uninformative.
 
 Free statistical score on every sampled client; expensive proofs allocated by
 that score. It is the only framing where rationing has economic force —

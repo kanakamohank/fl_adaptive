@@ -305,17 +305,43 @@ def test_the_dose_arm_reports_only_the_missing_seeds():
     # and so reported all ten "already complete" for a run that had three.
     # Quoting 0 cells for a 7.9 h job is the kind of error that wastes a
     # night in either direction.
-    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)))
-    assert "already complete: [1, 2, 3]" in seg, seg
-    assert "will run: [4, 5, 6, 7, 8, 9, 10]" in seg, seg
-    assert "7 cells" in seg
+    #
+    # The expected split is DERIVED from the tree, not frozen. This test
+    # used to assert "already complete: [1, 2, 3]", which was true the day
+    # it was written and false the moment the dose arm was extended to ten
+    # seeds. A test that fails because the experiment PROGRESSED teaches
+    # the reader to ignore it.
+    asked, done, todo = _dose_arm_split()
+    seg = _resume_lines(dose=10.0, seeds_override=asked)
+    assert f"already complete: {done}" in seg, seg
+    assert f"will run: {todo}" in seg, seg
+    assert f"{len(todo)} cells" in seg
+    # The regression itself: the SOURCE arm (z = 1) must not be what got
+    # counted. Asking past the end of both arms keeps the two answers
+    # distinguishable however many seeds either arm has.
+    assert todo, ("both arms are complete past the asked range; widen it "
+                  "so this test still distinguishes them")
+
+
+def _dose_arm_split():
+    """(asked, already complete, still to run) read from the real tree."""
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    asked = list(range(1, 13))
+    done = sorted({d["config"].get("seed")
+                   for d in VC.load(**dict(M.KETS_SOURCE, z=10.0))}
+                  & set(asked))
+    return asked, done, [s for s in asked if s not in done]
 
 
 def test_the_time_quoted_is_for_the_cells_that_will_run():
-    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)))
-    # 7 cells x 67.5 min = 7.875 h -> printed as 7.9
-    assert "7.9 h" in seg, seg
-    assert "11.2 h" not in seg, "quoted the full arm instead of the remainder"
+    asked, _done, todo = _dose_arm_split()
+    seg = _resume_lines(dose=10.0, seeds_override=asked)
+    remainder = f"{len(todo) * M.MEDIAN_CELL_MINUTES / 60:.1f} h"
+    whole_arm = f"{len(asked) * M.MEDIAN_CELL_MINUTES / 60:.1f} h"
+    assert remainder in seg, seg
+    assert whole_arm not in seg, "quoted the full arm instead of the remainder"
 
 
 def test_a_finished_arm_says_it_would_do_nothing():
@@ -336,3 +362,176 @@ def test_the_attainable_floor_is_reported_with_the_seed_count():
     seg3 = _resume_lines(dose=10.0, seeds_override=[1, 2, 3])
     assert "floor at 3 seeds: 0.2500" in seg3
     assert "NO significance claim is possible" in seg3
+
+
+# ------------------------------------------------------------------
+# The BVD reference-set repair run (--refall).
+#
+# This is the one experiment that separates "spatial detection needs a
+# cohort" from "this implementation starved its own reference set", so
+# the command it emits has to differ from the run it is compared against
+# in EXACTLY one flag. A second difference makes the comparison
+# unreadable, and nobody would notice for eleven hours.
+# ------------------------------------------------------------------
+
+def test_refall_adds_the_flag_and_nothing_else():
+    # The decisive property. Byte-for-byte, the repair command must be
+    # the z = 10 instrumented command plus one line.
+    base = M.build_command([1, 2], dose=10.0, source=M.KETS_SOURCE)
+    wide = M.build_command([1, 2], dose=10.0, source=M.KETS_SOURCE,
+                           refall=True)
+    assert "--bvd-reference-all-sampled" in wide
+    assert "--bvd-reference-all-sampled" not in base
+    removed = wide.replace("  --bvd-reference-all-sampled \\\n", "", 1)
+    assert removed == base, (
+        "the repair command differs from its partner in more than the "
+        "reference set:\n" + removed + "\n--- vs ---\n" + base)
+
+
+def test_refall_keeps_the_instrument_and_the_dose():
+    # Without --log-kets-temporal there is no KeTS column to put beside
+    # the repaired BVD column, and the run answers half the question.
+    cmd = M.build_command([1], dose=10.0, source=M.KETS_SOURCE, refall=True)
+    assert "--log-kets-temporal" in cmd
+    assert "--attack-intensities 10.0" in cmd
+
+
+def test_the_emitted_refall_flag_is_the_one_the_runner_accepts():
+    # REGRESSION for the --seeds class of bug: a flag spelled from memory
+    # that argparse refuses, discovered at the operator's shell after the
+    # preflight printed PASSED. Read the runner's own parser.
+    runner = (_REPO / "experiments" / "pilot_skip_comparison.py").read_text()
+    assert '"--bvd-reference-all-sampled"' in runner
+
+
+def test_the_runner_actually_carries_refall_into_the_config():
+    # The flag parsing is not the feature. Check it reaches the field the
+    # strategy reads -- five plumbing tests in this repo once asserted
+    # source text while a mutation killed the feature underneath.
+    import sys
+    sys.path.insert(0, str(_REPO))
+    from src.tavs_v2.tavs_esp_strategy import TavsEspConfig
+    cfg = TavsEspConfig()
+    assert hasattr(cfg, "bvd_reference_all_sampled")
+    assert cfg.bvd_reference_all_sampled is False, (
+        "the default must stay OFF or every committed cell changes meaning")
+
+
+def test_refall_cells_are_isolated_from_the_partner_arm():
+    # The filter key must separate them, or the repair cells pool into the
+    # arm they are supposed to be compared against -- the exact bug that
+    # gave RUNG1B_B eleven cells across two detectors.
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    narrow = VC.load(**dict(M.KETS_SOURCE, z=10.0))
+    wide = VC.load(**dict(M.KETS_SOURCE, z=10.0, refall=True))
+    assert len(narrow) == 10, f"expected the 10-seed z=10 arm, got {len(narrow)}"
+    assert not any(d in narrow for d in wide)
+
+
+def test_refall_reports_the_partner_arm_not_the_source_arm():
+    # The cells to compare against are the SAME-dose narrow-reference
+    # cells, not the z = 1 ones the settings are copied from. Getting
+    # this wrong is how a z = 10 run gets checked against a z = 1 arm.
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        M.main(dose=10.0, seeds_override=[1], refall=True)
+    out = buf.getvalue()
+    seg = out[out.index("[2]"):out.index("[3]")]
+    assert "'z': 10.0" in seg, seg
+    assert "'refall': True" not in seg, "the partner must be the NARROW arm"
+
+
+def test_refall_does_not_read_the_partner_seeds_as_its_own():
+    # REGRESSION, one arm over from the dose-run bug: the partner arm has
+    # all ten seeds finished. If [5b] queries it instead of the refall
+    # arm, an eleven-hour job is reported as "would do nothing".
+    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)),
+                        refall=True)
+    assert "already complete: []" in seg, seg
+    assert "will run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" in seg, seg
+    assert "10 cells" in seg
+    assert "would do nothing" not in seg
+
+
+def test_refall_does_not_fail_its_own_collision_check():
+    # The partner cells all carry the 'kets' tag by construction. A
+    # collision check looking for 'kets' would fail the preflight on the
+    # only run it was written to clear.
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = M.main(dose=10.0, seeds_override=[1], refall=True)
+    out = buf.getvalue()
+    seg = out[out.index("[3]"):out.index("[4]")]
+    assert "FAIL" not in seg, seg
+    assert "refall" in seg
+    assert rc == 0, out[-1500:]
+
+
+def test_refall_passes_end_to_end_against_the_real_runner():
+    assert M.main(dose=10.0, seeds_override=[1, 2, 3], refall=True) == 0
+
+
+# ------------------------------------------------------------------
+# Block [3] must be able to FAIL.
+#
+# It could not. It read d["_path"], a key verify_claims.load has never
+# written, so `sample` was always None, the guard was always false, and
+# it printed "ok" on every run since it was written without testing
+# anything. A check that cannot fail is worse than no check: it occupies
+# the place where a real one would go.
+# ------------------------------------------------------------------
+
+def test_the_collision_check_reads_a_real_directory_name():
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        M.main(dose=10.0, seeds_override=[1], refall=True)
+    out = buf.getvalue()
+    seg = out[out.index("[3]"):out.index("[4]")]
+    # Not the old vacuous output.
+    assert "comparison cell: None" not in seg, seg
+    # A real tag, from the runner, for both sides.
+    assert "would land in:" in seg, seg
+    assert "_refall_" in seg, seg
+    assert "split-dirichlet" in seg, seg
+
+
+def test_the_two_runs_resolve_to_different_directories():
+    # The property the check exists to protect: with and without the flag
+    # must not land in the same place, or --skip-completed silently
+    # reuses a narrow-reference run as a wide-reference one.
+    args = dict(dose=10.0, source=M.KETS_SOURCE)
+    wide = M._output_tag(M.build_command([1], refall=True, **args))
+    narrow = M._output_tag(M.build_command([1], refall=False, **args))
+    assert wide and narrow, (wide, narrow)
+    assert wide != narrow
+    assert "_refall" in wide and "_refall" not in narrow
+    # And the name the preflight DERIVES for the partner, by removing the
+    # one segment under test, must be the name the runner itself gives
+    # that partner -- not merely a different string.
+    assert wide.replace("_refall", "", 1) == narrow
+
+
+def test_the_partner_name_is_a_directory_that_exists():
+    # The cross-check that stops the block being string arithmetic.
+    import glob
+    narrow = M._output_tag(M.build_command([1], dose=10.0,
+                                           source=M.KETS_SOURCE))
+    hits = glob.glob(str(_REPO / "results" / "**" / narrow), recursive=True)
+    assert hits, f"the runner names a partner directory that is not on disk: {narrow}"
+
+
+def test_the_tag_reader_returns_none_on_a_command_that_does_not_parse():
+    # Failure path. A confident wrong tag is worse than no tag, and the
+    # space-separated --seeds bug is exactly how a bad command reaches
+    # this point.
+    assert M._output_tag("PYTHONPATH=. python3 "
+                         "experiments/pilot_skip_comparison.py "
+                         "--not-a-real-flag 1") is None

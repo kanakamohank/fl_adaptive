@@ -79,13 +79,20 @@ def stored_config(docs):
 
 
 def build_command(seeds, results_dir="results/long500", dose=None,
-                  source=None):
+                  source=None, refall=False):
     """The exact command, derived from the stored config of real cells.
 
     Built from the DATA so it cannot drift from what actually produced
     them. `dose` overrides ALIE's z (the only thing a dose run changes);
     `source` picks which cells to copy settings from -- the instrumented
     arm for a dose run, so the comparison differs in z alone.
+
+    `refall` adds --bvd-reference-all-sampled, which widens BVD's reference
+    centre from the verified cohort to every returned client. Everything
+    else in the command is byte-identical to the run it is compared
+    against, because both are built from the same stored config: the ONLY
+    difference is the reference set. That is the whole point -- a second
+    difference would make the comparison unreadable.
     """
     docs = VC.load(**(source if source is not None else TARGET))
     c, t = stored_config(docs)
@@ -122,6 +129,7 @@ def build_command(seeds, results_dir="results/long500", dose=None,
         f"--backoff-s {t.get('backoff_s')} --backoff-p-min {t.get('backoff_p_min')} \\\n"
         f"  --theta-low {t.get('theta_low')} \\\n"
         "  --log-kets-temporal \\\n"
+        + ("  --bvd-reference-all-sampled \\\n" if refall else "") +
         # COMMA-separated. --seeds takes ONE argument; a space-separated
         # list is swallowed as stray positionals and argparse refuses the
         # whole command. That is exactly how the first version of this
@@ -132,8 +140,71 @@ def build_command(seeds, results_dir="results/long500", dose=None,
     )
 
 
-def main(dose=None, seeds_override=None) -> int:
+def _validate(cmd_text, timeout=300):
+    """Run the real runner on an emitted command with --validate-only.
+
+    Shared by [3] and [6] so the command that is checked for a directory
+    collision is the same text that is checked for parsing, and neither
+    can drift from the command that is finally printed.
+    """
+    import shlex
+    import subprocess
+    # Strip the shell prefix by TOKEN, not by matching a literal string:
+    # a literal went stale the moment the prefix changed from "$PY" to the
+    # venv path, and the check then failed on its own strip rather than on
+    # the command.
+    _PREFIX = {"PYTHONPATH=.", ".venv/bin/python3", "$PY", "python3",
+               "experiments/pilot_skip_comparison.py"}
+    argv = [a for a in shlex.split(cmd_text.replace("\\\n", " "))
+            if a and a not in _PREFIX]
+    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return subprocess.run(
+        [sys.executable, os.path.join(repo, "experiments",
+                                      "pilot_skip_comparison.py"),
+         *argv, "--validate-only"],
+        capture_output=True, text=True, cwd=repo, timeout=timeout,
+        env={**os.environ, "PYTHONPATH": repo})
+
+
+def _output_tag(cmd_text):
+    """The directory name the runner says a command would write to.
+
+    Read from the runner's own --validate-only output rather than rebuilt
+    here: a second copy of the tag logic is this repo's recurring bug
+    shape. Returns None if the command does not validate, so a caller
+    reports "could not determine" instead of a confident wrong answer.
+    """
+    proc = _validate(cmd_text)
+    if proc.returncode != 0:
+        return None
+    for line in proc.stdout.splitlines():
+        if "output tag" in line and ":" in line:
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def main(dose=None, seeds_override=None, refall=False) -> int:
     bad = 0
+    if refall:
+        print("PREFLIGHT: BVD REFERENCE-SET REPAIR"
+              + (f" at DOSE z = {dose:g}" if dose is not None else
+                 " at the campaign dose"))
+        print("  --bvd-reference-all-sampled widens BVD's reference centre")
+        print("  from the VERIFIED cohort to every RETURNED client. Only")
+        print("  verified clients are still scored and flagged; the change")
+        print("  is whose updates form the centre they are measured")
+        print("  against. Under server-side detection the server already")
+        print("  holds those updates, so this costs projections, not trust.")
+        print()
+        print("  WHY IT HAS TO BE RE-RUN rather than re-scored offline:")
+        print("  the stored artefacts keep only the FINAL score")
+        print("  (oracle_signal_history[round][cid]['bvd_max_z']), not the")
+        print("  projections, and the raw updates are never written to")
+        print("  disk at all. There is nothing on disk to recompute a")
+        print("  wider centre from. The flag also changes the flags, so")
+        print("  trust and aggregation diverge: it is a different run,")
+        print("  not a different read of the same run.")
+        print()
     if dose is None:
         print("PREFLIGHT: KeTS-instrumented 500-round run (campaign dose)")
         source = TARGET
@@ -169,11 +240,21 @@ def main(dose=None, seeds_override=None) -> int:
     # --- 2. the comparison partner exists -----------------------------
     print()
     print("[2] the BVD cells this will be compared against")
-    docs = VC.load(**source)
+    # WHICH cells are the partner is not always the cells the settings are
+    # copied from. For a dose run the partner is the z = 1 instrumented arm
+    # (the dose curve is read against it). For a reference-set run the
+    # partner is the SAME-DOSE, same-instrument, narrow-reference arm --
+    # the only honest comparison, because refall is then the one thing
+    # that differs. Querying `source` here would have pointed a z = 10
+    # repair run at the z = 1 cells, which is the same mistake that once
+    # reported ten seeds "already complete" for a run that had three.
+    _cmp = (dict(source, z=float(dose))
+            if (refall and dose is not None) else source)
+    docs = VC.load(**_cmp)
     seeds = sorted(d.get("config", {}).get("seed") for d in docs)
     if seeds_override:
         seeds = sorted(seeds_override)
-    print(f"    filters: {source}")
+    print(f"    filters: {_cmp}")
     print(f"    cells found: {len(docs)}   seeds: {seeds}")
     if not docs:
         print("    FAIL  NO comparison cells matched these filters at all. "
@@ -194,17 +275,74 @@ def main(dose=None, seeds_override=None) -> int:
     # --- 3. the new run cannot collide with them ----------------------
     print()
     print("[3] the instrumented run lands in its OWN directory")
+    # THIS CHECK USED TO BE VACUOUS. It read d["_path"], a key
+    # `verify_claims.load` has never written, so `sample` was always None,
+    # the `if sample and ...` guard was always false, and it printed "ok"
+    # on every run without testing anything -- a check that cannot fail,
+    # which is the same defect an external review had just caught in
+    # verify_kets_detector's `_survives`. Found by running it for a
+    # reference-set run and noticing it reported "an existing comparison
+    # cell: None".
+    #
+    # It now asks the RUNNER for the directory name, through the same
+    # _config_tag the runner itself uses to place results, so the segment
+    # being checked is the segment that will be on disk.
     sample = None
     for d in docs:
         sample = d.get("_path") or d.get("path")
         if sample:
             break
+    _tag = "refall" if refall else "kets"
+    if not sample:
+        # Ask the RUNNER where this run would land, then derive the
+        # partner's name by removing the one segment under test. An
+        # earlier version of this built the partner by flipping `refall`,
+        # which is wrong for the instrumented run: the feature under test
+        # there is the INSTRUMENT, so flipping refall produced a partner
+        # whose name still contained "_kets" and failed the check on two
+        # runs that were fine. Caught by the two end-to-end tests.
+        _mine = _output_tag(build_command(seeds or list(range(1, 11)),
+                                          dose=dose, source=source,
+                                          refall=refall))
+        print("    (the results index stores no path; asked the runner "
+              "itself)")
+        print(f"    this run would land in:   {_mine}")
+        if not _mine:
+            print("    FAIL  the runner would not say where this lands; "
+                  "see [6] for why the command did not validate")
+            bad += 1
+        elif f"_{_tag}" not in _mine:
+            print(f"    FAIL  the directory carries no '{_tag}' segment, so "
+                  f"--skip-completed cannot tell this run from its partner")
+            bad += 1
+        else:
+            sample = _mine.replace(f"_{_tag}", "", 1)
+            # Cross-check the derivation against the tree: the partner
+            # name must be a directory that EXISTS. Without this the
+            # whole block is still only string arithmetic.
+            import glob as _glob
+            _hits = _glob.glob(os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "..",
+                "results", "**", sample), recursive=True)
+            print(f"    partner on disk: {'found' if _hits else 'NOT FOUND'}"
+                  f" ({len(_hits)} match)")
+            if not _hits:
+                print("    NOTE could not confirm the partner directory on "
+                      "this machine; [2] still found its cells, so this is "
+                      "a path-layout difference, not a missing arm.")
     print(f"    an existing comparison cell: {sample}")
-    if sample and "_kets" in str(sample):
-        print("    FAIL  an existing cell already carries the kets tag")
+    # WHICH tag separates this run from its partner depends on the run.
+    # For the instrumented run it is 'kets'. For a reference-set run the
+    # partner ALREADY carries 'kets' -- that is what makes it the partner
+    # -- so checking for 'kets' here would fail the preflight on the one
+    # run it was asked to clear. The separating segment is 'refall'.
+    # (_tag is set above, before the partner name is derived from it.)
+    if sample and f"_{_tag}" in str(sample):
+        print(f"    FAIL  an existing cell already carries the {_tag} tag")
         bad += 1
     else:
-        print("    ok    existing cells carry no 'kets' tag, so --skip-completed")
+        print(f"    ok    existing cells carry no '{_tag}' tag, so "
+              f"--skip-completed")
         print("          cannot reuse them and the new run cannot overwrite them")
 
     # --- 4. settings come from the data, not from a script ------------
@@ -259,6 +397,13 @@ def main(dose=None, seeds_override=None) -> int:
     # reported all ten seeds "already complete" for a z = 10 run that had
     # only three.
     _target = source if dose is None else dict(source, z=float(dose))
+    if refall:
+        # The run writes to the refall arm, which is a DIFFERENT arm from
+        # the partner queried in [2]. Omitting this would read the
+        # partner's ten finished seeds as this run's and report "every
+        # requested seed is already complete" for a job that has not
+        # started -- the dose-run bug, one arm over.
+        _target = dict(_target, refall=True)
     _already = {d.get("config", {}).get("seed") for d in VC.load(**_target)}
     _todo = [sd for sd in seeds if sd not in _already]
     print(f"    asked for {len(seeds)} seeds: {seeds}")
@@ -281,26 +426,9 @@ def main(dose=None, seeds_override=None) -> int:
     # training.
     print()
     print("[6] the emitted command parses and validates (runs the real runner)")
-    import shlex
-    import subprocess
     cmd_text = build_command(seeds or list(range(1, 11)), dose=dose,
-                             source=source)
-    # Strip the shell prefix by TOKEN, not by matching a literal string:
-    # a literal went stale the moment the prefix changed from "$PY" to the
-    # venv path, and check [6] then failed on its own strip rather than on
-    # the command. Dropping any token that is not a flag or a flag's value
-    # is wrong too, so drop exactly the known prefix tokens.
-    _PREFIX = {"PYTHONPATH=.", ".venv/bin/python3", "$PY", "python3",
-               "experiments/pilot_skip_comparison.py"}
-    argv = [a for a in shlex.split(cmd_text.replace("\\\n", " "))
-            if a and a not in _PREFIX]
-    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    proc = subprocess.run(
-        [sys.executable, os.path.join(repo, "experiments",
-                                      "pilot_skip_comparison.py"),
-         *argv, "--validate-only"],
-        capture_output=True, text=True, cwd=repo, timeout=300,
-        env={**os.environ, "PYTHONPATH": repo})
+                             source=source, refall=refall)
+    proc = _validate(cmd_text)
     if proc.returncode != 0:
         print("    FAIL  the command this preflight prints does NOT parse:")
         for line in (proc.stdout + proc.stderr).strip().splitlines()[-6:]:
@@ -321,10 +449,27 @@ def main(dose=None, seeds_override=None) -> int:
     print("=" * 72)
     print()
     print(build_command(seeds or list(range(1, 11)), dose=dose,
-                        source=source))
+                        source=source, refall=refall))
     print()
     print("Then score it:")
-    if dose is None:
+    if refall:
+        print(f"  python3 -I experiments/verify_kets_detector.py"
+              f"{f' --dose {dose:g}' if dose is not None else ''} --refall")
+        print("  (--refall support in the scorer is NOT written yet; it")
+        print("  goes in while this run is in flight.) What it has to")
+        print("  print is the [5c] table twice -- narrow reference and")
+        print("  wide -- so BVD's own cohort gradient can be read before")
+        print("  and after. The measured narrow-reference baseline it")
+        print("  must reproduce, from this session's own output:")
+        print("    cohort >= 1  BVD 0.6458   >= 2  0.6609")
+        print("    cohort >= 3  BVD 0.6907   >= 5  0.8016")
+        print("  Outcomes, decided BEFORE the run: BVD's >= 1 figure rises")
+        print("  toward its own 0.8016 -> the small-cohort weakness is an")
+        print("  implementation defect and the walk-back does not survive")
+        print("  as worded. It does not move -> the weakness is a property")
+        print("  of spatial detection under a starved cohort, and the")
+        print("  walk-back stands on a second, independent arm.")
+    elif dose is None:
         print("  python3 -I experiments/verify_kets_detector.py")
     else:
         print(f"  python3 -I experiments/verify_kets_detector.py "
@@ -358,7 +503,20 @@ if __name__ == "__main__":
                           "605 attacker observations at gap 1. At 3 seeds "
                           "the exact test's attainable floor is 0.250, so "
                           "NO significance claim is available.")
+    _ap.add_argument("--refall", action="store_true",
+                     help="Prep the BVD reference-set repair run: add "
+                          "--bvd-reference-all-sampled, which widens BVD's "
+                          "reference centre from the verified cohort to "
+                          "every returned client. Combine with --dose 10 "
+                          "to pair it against the 10-seed z = 10 "
+                          "instrumented arm, where BVD's cohort gradient "
+                          "was measured (AUC 0.6458 at cohort >= 1 rising "
+                          "to 0.8016 at >= 5). This is the one experiment "
+                          "that separates 'spatial detection needs a "
+                          "cohort' from 'this implementation starved its "
+                          "own reference set'.")
     _a = _ap.parse_args()
     sys.exit(main(dose=_a.dose,
                   seeds_override=([int(x) for x in _a.seeds.split(",")]
-                                  if _a.seeds else None)))
+                                  if _a.seeds else None),
+                  refall=_a.refall))
