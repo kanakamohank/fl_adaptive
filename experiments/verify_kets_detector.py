@@ -1036,6 +1036,17 @@ def main(dose=None, refall=False) -> int:
         print("    show no detector can: the dose curve reaches 0.9881 at")
         print("    z = 10, so the signal is there and both statistics miss")
         print("    it at this amplitude.")
+        print()
+        print("    QUALIFIED 2026-12-29, and this is the honest caveat:")
+        print("    both detectors here are measured in the PUBLISHED BVD")
+        print("    configuration, which the reference-set repair has since")
+        print("    shown was starving BVD of peers. At this dose the")
+        print("    repair has 3 of 10 seeds: pooled AUC 0.5960 against")
+        print("    0.5151, higher on all three, but the exact test's floor")
+        print("    at 3 seeds is 0.2500 so it is UNTESTABLE -- a")
+        print("    measurement, not a result. So 'a second detector does")
+        print("    not lift the ceiling' holds; 'the ceiling is where we")
+        print("    measured it' is pending those 7 seeds (TODO item 6).")
 
     print()
     if bad:
