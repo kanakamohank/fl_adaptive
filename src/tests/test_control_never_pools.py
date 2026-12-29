@@ -118,11 +118,36 @@ def test_every_verify_claims_filter_pins_byz():
 
 
 def test_verify_claims_loader_extracts_byz():
-    """The loader must read byzantine_fraction, or the pin cannot match."""
-    import inspect
-    src = inspect.getsource(VC.load)
-    assert '"byz"' in src and "byzantine_fraction" in src, (
-        "verify_claims.load() does not extract byzantine_fraction")
+    """The loader must read byzantine_fraction, or the pin cannot match.
+
+    Checked BEHAVIOURALLY. This used to read `inspect.getsource(VC.load)`
+    for the strings '"byz"' and "byzantine_fraction", which broke the
+    moment the key extraction moved into `cell_key` for the index -- while
+    the guarantee itself was intact. A source-text assertion fails on a
+    harmless refactor and passes on a mutation that keeps the words, which
+    is the wrong way round.
+    """
+    # The extraction, on a real cell.
+    attacked = VC.load(**dict(VC.RUNG1B_B))
+    assert attacked, "no attacked cells found; this test proves nothing"
+    key = VC.cell_key(attacked[0])
+    assert "byz" in key, "the cell key does not carry byzantine_fraction"
+    assert key["byz"] == attacked[0]["config"]["byzantine_fraction"]
+
+    # The consequence: a control must not be returned under an attacked pin.
+    # The control differs in TWO keys, not one -- with no attackers
+    # `attack_tag` returns "none", not "alie" -- so both must be relaxed to
+    # select it. That is itself the point of the pins.
+    control = VC.load(**dict(VC.RUNG1B_B, byz=0.0, atk="none"))
+    atk_seeds = {d["config"]["seed"] for d in attacked}
+    ctl_seeds = {d["config"]["seed"] for d in control}
+    assert control, "no control cells found; this test proves nothing"
+    assert all(d["config"]["byzantine_fraction"] == 0.0 for d in control)
+    assert all(d["config"]["byzantine_fraction"] > 0.0 for d in attacked)
+    # Same seeds, disjoint arms -- which is exactly why the pin is needed.
+    assert atk_seeds == ctl_seeds, (
+        "the two arms should cover the same seeds; if they do not, this "
+        "test is no longer exercising the pooling risk it was written for")
 
 
 def test_gate_defaults_to_attacked_cells_only():

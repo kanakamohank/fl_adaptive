@@ -54,6 +54,11 @@ def _load(name, fname):
 
 VTD = _load("_fig_vtd", "verify_targeting_decomposition.py")
 DBD = _load("_fig_dbd", "verify_damage_before_detection.py")
+# Figure 7's numbers come from the SAME function the KeTS table uses.
+# A second copy of the stratum rule would let the figure and the table
+# disagree while both looked right -- the bug shape this file exists to
+# prevent.
+VKD = _load("_fig_vkd", "verify_kets_detector.py")
 
 OUT = os.path.join(_ROOT, "results", "_figures")
 
@@ -510,11 +515,102 @@ def fig6_targeting(anchors):
     return _save(fig, "fig6_targeting_decomposition")
 
 
+# --------------------------------------------------------------- figure 7
+
+def fig7_cohort(anchors):
+    """The repair, and the placebo that shows it is the reference set.
+
+    Rewritten 2026-12-29. The first version argued the temporal detector's
+    lead was BVD being starved of peers, which the repair run then
+    confirmed AND overturned: with a wide reference set BVD does not just
+    recover, it overtakes KeTS. Both panels come from
+    verify_kets_detector (cohort_table and exact_cohort_auc), the same
+    functions behind FINAL_POSITION 4.3.
+    """
+    docs_n = VC.load(**dict(VKD.KETS_CELLS, z=10.0))
+    docs_w = VC.load(**dict(VKD.KETS_CELLS, z=10.0, refall=True))
+    tn, tw = VKD.cohort_table(docs_n), VKD.cohort_table(docs_w)
+    strata = sorted(set(tn) & set(tw))
+
+    fig, axes = plt.subplots(1, 2, figsize=(8.9, 3.5))
+
+    # ---- left: three detectors across strata ------------------------
+    ax = axes[0]
+    xs = list(range(len(strata)))
+    series = (("BVD, wide reference", [tw[m]["bvd"] for m in strata], S3, "o"),
+              ("KeTS (temporal)", [tn[m]["kets"] for m in strata], S1, "o"),
+              ("BVD, as published", [tn[m]["bvd"] for m in strata], S2, "o"))
+    for name, ys, col, mk in series:
+        ax.plot(xs, ys, color=col, lw=2, marker=mk, ms=8, zorder=3,
+                markeredgecolor=SURFACE, markeredgewidth=2, label=name)
+    # Label the left end of each line, so the panel carries the three
+    # numbers that matter without crowding every point.
+    for name, ys, col, _m in series:
+        ax.annotate("%.4f" % ys[0], (xs[0], ys[0]), xytext=(-4, -4),
+                    textcoords="offset points", ha="right", fontsize=8,
+                    color=INK)
+    ax.axhline(0.5, color=ZERO, lw=1.2, zorder=2)
+    ax.annotate("0.5 = chance", (xs[0], 0.5), xytext=(0, 6),
+                textcoords="offset points", ha="left", fontsize=7.5,
+                color=INK2)
+    ax.set_xticks(xs)
+    ax.set_xticklabels(["\u2265 %d" % m for m in strata])
+    ax.set_xlabel("rounds kept: at least this many clients verified")
+    ax.set_ylabel("AUC")
+    ax.set_ylim(0.45, 1.0)
+    ax.set_xlim(-0.75, len(strata) - 0.5)
+    ax.set_title("Repairing the reference set overturns the ordering",
+                 loc="left")
+    ax.legend(loc="lower right", fontsize=7.5)
+    _despine(ax)
+
+    # ---- right: the gain by exact cohort size, with the placebo -----
+    # "At least k" strata overlap, so a difference there can come from the
+    # two arms having different mixes of cohort size. Exact sizes hold the
+    # mix fixed, and cohort 10 is a PLACEBO: every returned client is
+    # verified, so both arms use the SAME reference set by construction
+    # and a real effect must vanish.
+    ax = axes[1]
+    en = VKD.exact_cohort_auc(docs_n)
+    ew = VKD.exact_cohort_auc(docs_w)
+    sizes = sorted(set(en) & set(ew))
+    gains = [ew[s][0] - en[s][0] for s in sizes]
+    cols = [NEUTRAL if s == 10 else S3 for s in sizes]
+    ax.bar(sizes, gains, color=cols, width=0.68, zorder=3)
+    ax.axhline(0.0, color=ZERO, lw=1.2, zorder=4)
+    ax.annotate("placebo\n%+.4f" % gains[-1], (sizes[-1], gains[-1]),
+                xytext=(0, 8), textcoords="offset points", ha="center",
+                fontsize=8, color=INK)
+    ax.annotate("%+.4f" % gains[1], (sizes[1], gains[1]), xytext=(0, 5),
+                textcoords="offset points", ha="center", fontsize=8,
+                color=INK)
+    ax.set_xticks(sizes)
+    ax.set_xlabel("clients verified that round (exact)")
+    ax.set_ylabel("AUC gain from the wide reference")
+    ax.set_ylim(-0.02, max(gains) + 0.07)
+    ax.set_title("The gain is largest where BVD had no peers, and zero\n"
+                 "where the flag changes nothing", loc="left", fontsize=9)
+    ax.grid(axis="x", visible=False)
+    _despine(ax)
+
+    fig.suptitle("BVD was starved of peers, not outclassed",
+                 x=0.005, ha="left", fontsize=10, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    anchors["kets auc cohort>=1"] = tn[1]["kets"]
+    anchors["bvd narrow cohort>=1"] = tn[1]["bvd"]
+    anchors["bvd wide cohort>=1"] = tw[1]["bvd"]
+    anchors["bvd wide cohort>=5"] = tw[5]["bvd"]
+    anchors["placebo gain cohort=10"] = ew[10][0] - en[10][0]
+    anchors["gain cohort=1"] = ew[1][0] - en[1][0]
+    return _save(fig, "fig7_cohort_explains_the_lead")
+
+
 def main() -> int:
     anchors = {}
     made = []
     for fn in (fig1_mechanism, fig2_detection_curves, fig3_exposure_vs_damage,
-               fig4_seed_level, fig5_detector, fig6_targeting):
+               fig4_seed_level, fig5_detector, fig6_targeting,
+               fig7_cohort):
         made.append(fn(anchors))
         print("wrote %s" % made[-1])
 
@@ -533,7 +629,18 @@ def main() -> int:
             ("primary recall 0.3 p", 0.5, 1e-6),
             ("targeting real BVD", 0.1954, 0.0005),
             ("targeting recall 0.3", 0.3445, 0.0005),
-            ("auc pooled", 0.5151, 0.0005)):
+            ("auc pooled", 0.5151, 0.0005),
+            # Figure 7, the z = 10 instrumented arm. Same tolerances as the
+            # table in FINAL_POSITION 4.3, so the figure cannot drift from it.
+            ("kets auc cohort>=1", 0.7849, 0.0001),
+            ("bvd narrow cohort>=1", 0.6458, 0.0001),
+            ("bvd wide cohort>=1", 0.9108, 0.0001),
+            ("bvd wide cohort>=5", 0.9345, 0.0001),
+            # The placebo: at cohort 10 the flag cannot act, so this must
+            # be ~0. If it ever is not, the figure is comparing two runs,
+            # not two reference sets, and must not be published.
+            ("placebo gain cohort=10", 0.0026, 0.0001),
+            ("gain cohort=1", 0.3816, 0.0001)):
         got = anchors.get(key)
         mark = "OK " if got is not None and abs(got - want) <= tol else "FAIL"
         if mark == "FAIL":

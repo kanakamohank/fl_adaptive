@@ -136,3 +136,67 @@ def test_grid_is_never_dashed():
     """A dashed rule reads as a data series; the repo's figures use solid."""
     import matplotlib.pyplot as plt
     assert plt.rcParams["grid.linestyle"] == "-"
+
+
+# ------------------------------------------------------------------
+# Figure 7 (the cohort explanation) must not keep its own copy of the
+# numbers.
+#
+# The whole risk with this figure is that it restates a table from
+# FINAL_POSITION 4.3. If it recomputed the strata itself, the figure and
+# the table could disagree while both looked right -- the bug shape this
+# repo has hit repeatedly with duplicated filter lists.
+# ------------------------------------------------------------------
+
+def test_figure7_uses_the_scorer_not_a_local_copy():
+    src = open(_SRC).read()
+    assert "VKD.cohort_table(" in src, (
+        "figure 7 must call verify_kets_detector.cohort_table, the same "
+        "function the table in FINAL_POSITION 4.3 is built from")
+    # And it must not have grown its own stratum loop.
+    assert "num_verified" not in src, (
+        "figure 7 appears to compute cohort strata itself; it must take "
+        "them from cohort_table")
+
+
+def test_figure7_is_registered_in_main_and_anchored():
+    src = open(_SRC).read()
+    assert "fig7_cohort" in src.split("def main")[1], (
+        "figure 7 is defined but main() never calls it, so it would not be "
+        "regenerated with the others")
+    for key in ("kets auc cohort>=1", "bvd narrow cohort>=1",
+                "bvd wide cohort>=1", "bvd wide cohort>=5",
+                "placebo gain cohort=10", "gain cohort=1"):
+        assert f'("{key}"' in src, f"anchor missing for {key}"
+
+
+def test_figure7_anchor_values_match_the_published_table():
+    # The six anchors must equal what FINAL_POSITION 4.3 prints. If someone
+    # edits the document, this fails until the figure is re-anchored too.
+    src = open(_SRC).read()
+    for key, want in (("kets auc cohort>=1", "0.7849"),
+                      ("bvd narrow cohort>=1", "0.6458"),
+                      ("bvd wide cohort>=1", "0.9108"),
+                      ("bvd wide cohort>=5", "0.9345"),
+                      ("placebo gain cohort=10", "0.0026"),
+                      ("gain cohort=1", "0.3816")):
+        assert f'("{key}", {want},' in src, (
+            f"anchor for {key} is not {want}")
+
+
+def test_the_second_panel_carries_the_placebo():
+    # The figure claims a repair. The one thing that distinguishes "the
+    # reference set was the problem" from "these are just two different
+    # runs" is the cohort-10 placebo, where the flag cannot act because
+    # both arms use the same reference set by construction. It must be ON
+    # the figure, not only in the prose.
+    src = open(_SRC).read()
+    panel = src.split("def fig7_cohort")[1]
+    assert "exact_cohort_auc" in panel, (
+        "the gain panel must use exact cohort sizes; overlapping 'at "
+        "least k' strata cannot separate a scoring change from a change "
+        "in the mix of cohort sizes")
+    assert "placebo" in panel.lower()
+    assert '("placebo gain cohort=10", 0.0026' in src, (
+        "the placebo must be anchored, so a future run that breaks it "
+        "fails the figure build rather than publishing quietly")

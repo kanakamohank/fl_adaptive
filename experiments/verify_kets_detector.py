@@ -189,6 +189,45 @@ def auc_for(rows, key, gap=None):
     return auc(pos, neg), len(pos), len(neg)
 
 
+def exact_cohort_auc(docs, sizes=range(0, 11)):
+    """BVD's pooled AUC at each EXACT verified-cohort size.
+
+    WHY EXACT SIZES, when cohort_table uses "at least k". The "at least"
+    strata overlap, so a difference between two arms there can come from
+    the two arms having different mixes of cohort sizes rather than from
+    scoring differently. Exact sizes hold the mix fixed by construction.
+
+    It also gives a PLACEBO. At cohort 10 every returned client is
+    verified, so the narrow and wide reference sets are the SAME set by
+    construction and a genuine scoring effect must be ~0 there. A gain
+    that persists at cohort 10 would mean the comparison is measuring
+    something other than the reference set.
+
+    Pooled over seeds within a size, because the per-size row counts are
+    too small to score per seed (cohort 10 has 170 rows over 10 cells).
+    Returns {size: (auc, n_rows, n_attacker_rows)}; a size with no rows,
+    or only one class, is ABSENT rather than nan.
+    """
+    import math
+    buckets = {}
+    for doc in docs:
+        nv = {int(r.get("round") or (i + 1)): int(r.get("num_verified") or 0)
+              for i, r in enumerate(doc["scheduling_history"])}
+        for key, (z, is_atk) in bvd_scores(doc).items():
+            buckets.setdefault(nv.get(key[0], 0), ([], []))[
+                0 if is_atk else 1].append(z)
+    out = {}
+    for size in sizes:
+        pos, neg = buckets.get(size, ([], []))
+        if not pos or not neg:
+            continue
+        a = auc(pos, neg)
+        if math.isnan(a):
+            continue
+        out[size] = (a, len(pos) + len(neg), len(pos))
+    return out
+
+
 def cohort_table(docs, min_cohorts=(1, 2, 3, 5), min_rows=10):
     """Per-stratum KeTS and BVD AUC, paired by seed.
 
@@ -842,12 +881,15 @@ def main(dose=None, refall=False) -> int:
         print(f"    {100 * _c14 / max(1, _call):.1f}% of all BVD-scored "
               f"client-rounds under this")
         print("    schedule.")
-        print("    NOT RULED OUT, and it is the experiment that would")
-        print("    settle this: bvd_reference_all_sampled widens the")
-        print("    reference set to every sampled client. It is already")
-        print("    implemented and defaulted OFF. If BVD at small cohorts")
-        print("    rises with it, this is a fixable implementation defect,")
-        print("    not a property of spatial detection.")
+        print("    SETTLED 2026-12-29, and it went the other way: the")
+        print("    experiment named here as 'not ruled out' was run.")
+        print("    bvd_reference_all_sampled widens the reference set to")
+        print("    every returned client, and BVD's AUC at cohort >= 1")
+        print("    goes 0.6458 -> 0.9108 (+0.2650, 10/10 seeds,")
+        print("    p = 0.0020) -- repaired BVD then BEATS KeTS at every")
+        print("    stratum. So this IS a fixable implementation defect,")
+        print("    not a property of spatial detection. Run this with")
+        print("    --refall to see block [5d] and the cohort-10 placebo.")
     elif _survives:
         print("    IT SURVIVES at cohort >= 5, so the advantage is not an")
         print("    artefact of BVD's unflaggable rows.")
@@ -892,6 +934,44 @@ def main(dose=None, refall=False) -> int:
             print("    coverage cannot be mistaken for a change in skill.")
             for _line in repair_report(_table, _wide, n_seeds=len(_re_docs)):
                 print(_line)
+            # THE DECISIVE CHECK, and it carries its own placebo.
+            # Exact cohort sizes hold the mix fixed; at cohort 10 the two
+            # arms' reference sets are the SAME set by construction, so a
+            # real scoring effect must vanish there. If it does not, the
+            # comparison is measuring something other than the reference
+            # set and nothing above can be read as a repair.
+            print()
+            print("    BVD by EXACT cohort size (mix held fixed), and the")
+            print("    cohort-10 PLACEBO where both arms' reference sets are")
+            print("    identical by construction:")
+            print(f"    {'cohort':>7} {'narrow':>8} {'wide':>8} {'gain':>8} "
+                  f"{'rows n/w':>13}")
+            _en = exact_cohort_auc(kets_docs)
+            _ew = exact_cohort_auc(_re_docs)
+            for _sz in sorted(set(_en) & set(_ew)):
+                _mark = "   <- placebo" if _sz == 10 else ""
+                print(f"    {_sz:>7} {_en[_sz][0]:>8.4f} {_ew[_sz][0]:>8.4f} "
+                      f"{_ew[_sz][0] - _en[_sz][0]:>+8.4f} "
+                      f"{str(_en[_sz][1]) + '/' + str(_ew[_sz][1]):>13}"
+                      f"{_mark}")
+            if 10 in _en and 10 in _ew:
+                _pl = _ew[10][0] - _en[10][0]
+                print()
+                if abs(_pl) < 0.05:
+                    print(f"    PLACEBO PASSES: {_pl:+.4f} at cohort 10, where")
+                    print("    the flag changes nothing. So the gain at small")
+                    print("    cohorts is the reference set, not a difference")
+                    print("    between the two runs at large.")
+                else:
+                    print(f"    PLACEBO FAILS: {_pl:+.4f} at cohort 10, where")
+                    print("    the flag cannot act. Something OTHER than the")
+                    print("    reference set differs between these arms; do")
+                    print("    not read the rows above as a repair.")
+            else:
+                print()
+                print("    PLACEBO NOT AVAILABLE: no cohort-10 rows in one")
+                print("    arm. The mix-free evidence above is weaker without")
+                print("    it.")
 
     # ---- 6. the verdict, DERIVED -----------------------------------------
     # Derived from the test, never a hardcoded threshold: this repo has

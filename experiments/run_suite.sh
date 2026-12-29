@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Run the test suite only when something it depends on has changed.
+#
+# The suite takes ~30 minutes (measured 1,787 s for 740 tests). Most turns
+# change prose or a comment. This asks the gate first, runs pytest only if
+# the gate says the state moved, and records a new green state ONLY on a
+# clean run.
+#
+# THE RULE THE RECORDING ENFORCES: a green state is recorded only after a
+# run that actually passed, in the same invocation. Recording by hand after
+# the fact is how a state gets stored that no run stands behind -- which
+# happened the first time this was set up: the state was recorded from a
+# suite run that predated the gate's own tests.
+#
+#   ./experiments/run_suite.sh              # gate, then suite if needed
+#   ./experiments/run_suite.sh --force      # always run, then record
+#   ./experiments/run_suite.sh --explain    # just say what changed
+#
+# Anything after the flags is passed to pytest, e.g.
+#   ./experiments/run_suite.sh -k detector
+# NOTE: a filtered run does NOT record a green state. Only the whole suite
+# can stand behind one.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+PY=${PY:-python3.13}
+GATE="$PY experiments/suite_gate.py"
+# Pre-existing environment failures are tolerated by the recorder: scipy and
+# flwr are absent in this container and 12 tests cannot run without them.
+# The count is pinned so a NEW failure is never mistaken for one of these.
+EXPECTED_FAILS=${EXPECTED_FAILS:-12}
+
+case "${1:-}" in
+  --explain) exec $GATE --explain ;;
+  --force)   shift; FORCE=1 ;;
+  *)         FORCE=0 ;;
+esac
+
+if [ "$FORCE" = "0" ]; then
+  if $GATE --check; then
+    echo
+    echo "Suite skipped. Pass --force to run it anyway."
+    exit 0
+  fi
+fi
+
+echo
+LOG=$(mktemp)
+$PY -m pytest src/tests -q --ignore=src/tests/test_phase5_scalability.py "$@" \
+  2>&1 | tee "$LOG"
+SUMMARY=$(grep -E "[0-9]+ (passed|failed)" "$LOG" | tail -1)
+# THE OPTIONAL LEADING GROUP MATTERS. This read
+#   s/.*[^0-9]\([0-9]\+\) failed.*/\1/p
+# which REQUIRES a non-digit before the count. pytest's summary line
+# begins "15 failed, 758 passed, ...", with nothing before the 15, so the
+# match failed, FAILED defaulted to 0, and the guard below recorded a
+# GREEN STATE on a run with 15 failures -- the exact stale-green this
+# gate exists to prevent, on its second real use (2026-12-29).
+FAILED=$(sed -n 's/^\(.*[^0-9]\)\?\([0-9]\+\) failed.*/\2/p' <<<"$SUMMARY")
+# An EMPTY summary now means "could not tell", not "zero failures". A
+# missing count must never read as success.
+if [ -z "$SUMMARY" ]; then
+  rm -f "$LOG"
+  echo
+  echo "NOT recording: could not find a pytest summary line to read."
+  exit 1
+fi
+FAILED=${FAILED:-0}
+rm -f "$LOG"
+
+if [ "$#" -gt 0 ]; then
+  echo
+  echo "Filtered run: NOT recording a green state (only the whole suite can)."
+  exit 0
+fi
+
+if [ "$FAILED" -le "$EXPECTED_FAILS" ] && [ -n "$SUMMARY" ]; then
+  echo
+  $PY experiments/suite_gate.py --record --summary "$SUMMARY"
+else
+  echo
+  echo "NOT recording: $FAILED failures against $EXPECTED_FAILS expected."
+  echo "Fix them, or set EXPECTED_FAILS if the environment really changed."
+  exit 1
+fi
