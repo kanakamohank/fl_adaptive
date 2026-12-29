@@ -463,6 +463,55 @@ is a design decision, not an experiment.
 
 ---
 
+## 6. Extend the z = 1 reference-set repair to 10 seeds — **this one gates the headline**
+
+> **Added 2026-12-29. Highest priority of anything open here**, because it
+> decides whether `FINAL_POSITION.md`'s central claim is *established* or
+> merely *supported*.
+>
+> **Why it matters.** The headline reads: *"a schedule can only concentrate
+> checks where a detector points, and ours operates at chance (AUC
+> 0.5151)."* §4.4 then shows that detector was **starved of peers** — it
+> compared each client only against others verified that round, and under
+> rationing there are often none. So the sentence now rests on a
+> configuration we have shown to be defective.
+>
+> **What exists already.** A z = 1 repair arm is on disk with **3 of 10
+> seeds**: pooled AUC **0.5960** against the published **0.5151**, higher
+> on all three seeds (per seed: published [0.5584, 0.5240, 0.4967],
+> repaired [0.6813, 0.5370, 0.5618]). At 3 seeds the exact test's floor is
+> **0.2500**, so p = 0.2500 is **untestable by construction**. It is a
+> measurement, not a result.
+>
+> **Why it is not already settled by the z = 10 arm.** That arm is at
+> **ten times** the attack dose. It establishes the repair's *mechanism*
+> (0.6458 → 0.9108, 10/10, p = 0.0020) but says nothing about its size at
+> the dose this campaign actually runs.
+>
+> **The two outcomes, written down before the run:**
+> - AUC stays near chance (~0.5–0.6, not significant at 10 seeds) → the
+>   corollary is **established**: even a correctly configured detector is
+>   at chance here, so the ceiling argument holds on its own terms.
+> - AUC rises clear of chance and the lift is significant → the headline's
+>   second sentence **fails**: the detector was not at chance, it was
+>   mis-configured, and the ceiling argument must be rewritten around the
+>   repaired detector.
+>
+> Either way the first sentence — scheduling does not beat a cost-matched
+> fixed rate — is untouched; that is measured directly.
+>
+> **Cost:** 7 cells × 67.5 min ≈ **7.9 h**. Prep with
+> `python3 experiments/preflight_kets.py --refall` (no `--dose`), which
+> emits the command and checks it parses. Score with
+> `verify_detector_cohort.py` and the refall filter.
+>
+> **Note on the existing 3 cells:** they were run WITHOUT
+> `--log-kets-temporal`, unlike the z = 10 repair arm. The instrument
+> changes no decision, but the 7 new cells must match the 3 existing ones
+> or the arm is not one experiment — the preflight checks this.
+
+---
+
 ## Deliberately not doing
 
 - **Extending recall 0.5 and 0.9 to n = 10.** 28 cells, ~32 h, and the
