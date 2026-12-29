@@ -182,3 +182,62 @@ def test_explain_never_blocks(monkeypatch, tmp_path):
 def test_the_cli_refuses_to_do_nothing():
     r = _run()
     assert r.returncode != 0, "a bare invocation must not silently pass"
+
+
+# ------------------------------------------------------------------
+# The wrapper's failure COUNTING.
+#
+# This is where the gate actually failed in practice (2026-12-29): the
+# extraction required a non-digit before the count, pytest's summary line
+# starts "15 failed, ...", the match returned nothing, the count defaulted
+# to 0, and a green state was recorded on a run with 15 failures. Nothing
+# tested the counting, only the state key.
+# ------------------------------------------------------------------
+
+def _count_failures(summary):
+    """Run the wrapper's own extraction line against a summary string."""
+    import re
+    script = (_REPO / "experiments" / "run_suite.sh").read_text()
+    m = re.search(r"^FAILED=\$\(sed -n '(.*)' <<<\"\$SUMMARY\"\)$",
+                  script, re.M)
+    assert m, "could not find the extraction line in run_suite.sh"
+    out = subprocess.run(["sed", "-n", m.group(1)], input=summary,
+                         capture_output=True, text=True, timeout=60)
+    return out.stdout.strip()
+
+
+@pytest.mark.parametrize("summary,want", [
+    # THE REGRESSION: the count is the first thing on the line.
+    ("15 failed, 758 passed, 1 skipped, 210 warnings in 639.66s", "15"),
+    ("12 failed, 740 passed, 1 skipped in 1787.07s (0:29:47)", "12"),
+    ("1 failed, 9 passed in 3.46s", "1"),
+    # No failures at all -> nothing extracted, which the caller reads as 0.
+    ("761 passed, 1 skipped in 596.62s (0:09:56)", ""),
+    ("37 passed, 2 warnings in 173.30s", ""),
+    # A count that is not at the start still works.
+    ("= 3 failed, 5 passed =", "3"),
+])
+def test_the_failure_count_is_extracted(summary, want):
+    assert _count_failures(summary) == want, (
+        f"extraction returned {_count_failures(summary)!r} from {summary!r}; "
+        f"a missed count defaults to 0 and records a false green state")
+
+
+def test_an_unreadable_summary_refuses_to_record():
+    # "Could not tell" must not read as "zero failures".
+    script = (_REPO / "experiments" / "run_suite.sh").read_text()
+    assert 'if [ -z "$SUMMARY" ]' in script, (
+        "an empty summary must stop the recording, not fall through to "
+        "FAILED=0")
+    i = script.index('if [ -z "$SUMMARY" ]')
+    j = script.index("FAILED=${FAILED:-0}")
+    assert i < j, "the empty-summary guard must come BEFORE the :-0 default"
+
+
+def test_the_expected_failure_count_is_pinned():
+    # The 12 pre-existing environment failures are tolerated; a 13th is
+    # not. If this number is ever raised, it must be because the
+    # environment changed, not because a test broke.
+    script = (_REPO / "experiments" / "run_suite.sh").read_text()
+    assert "EXPECTED_FAILS=${EXPECTED_FAILS:-12}" in script
+    assert '[ "$FAILED" -le "$EXPECTED_FAILS" ]' in script

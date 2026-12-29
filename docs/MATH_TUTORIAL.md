@@ -598,20 +598,65 @@ Why that is still worth something: under a rationing schedule, small
 cohorts are the normal case, not the exception. Over 5,000 scheduled rounds,
 **92.9%** had fewer than 5 verified clients and **39.1%** fewer than 2.
 
-**Two corrections to what this tutorial said before.** It said KeTS "scores
-where BVD *structurally cannot*". Wrong word: BVD's score is 0 by
-construction **only at cohort 1**, which is **7.7%** of BVD-scored
-client-rounds (1,004 of 13,102). At cohorts 2–4 BVD produces a real ranking
-and is merely poor. The word is **degrades**. And the earlier claim that the
-z = 1 arm's sign flipped in support of this is **withdrawn** — that test had
-**6.8% power**, so it could not have shown anything.
+### Then we fixed BVD, and the whole thing turned around
 
-**And the experiment that could overturn all of it**, implemented but not
-yet run: give BVD a wider reference set (`bvd_reference_all_sampled` — every
-returned client, not just the verified ones). If BVD recovers at small
-cohorts, then its weakness was a fixable implementation choice, not
-something intrinsic to comparing clients against peers, and this whole
-section needs rewriting again.
+Everything above says BVD loses because it has nobody to compare you to.
+That suggests an obvious thing to try: **stop restricting the comparison
+group to the clients we verified**. The server already holds an update
+from *every* client who reported in that round — it just wasn't using
+them to work out what "normal" looks like. Only verified clients still get
+scored and flagged; the change is purely *who the comparison is against*.
+
+We ran it. 10 seeds, everything else identical. The result is not a small
+improvement:
+
+| clients verified | KeTS | BVD before | BVD after | gain |
+|---|---|---|---|---|
+| ≥ 1 | 0.7849 | 0.6458 | **0.9108** | **+0.2650** |
+| ≥ 5 | 0.8063 | 0.8016 | 0.9345 | +0.1329 |
+
+All 10 seeds improve, every stratum (p = 0.0020). And **BVD now beats
+KeTS** everywhere — 0 of 10 seeds favour KeTS. KeTS itself hardly moved
+(0.7849 → 0.7893), so the reversal is entirely BVD's.
+
+**How do we know it's the comparison group and not just luck?** This is
+the bit worth understanding, because the two runs are separate 500-round
+simulations and lots of things differ between them.
+
+The trick is to find a case where the change *cannot possibly* matter, and
+check that nothing happens there. That case exists: **rounds where all 10
+clients were verified.** Then "the verified clients" and "everyone who
+reported" are the same ten people, so the flag changes literally nothing.
+This is called a **placebo** — a test you expect to come back empty.
+
+It comes back empty: **+0.0026**. And in between, the gain slides smoothly
+with how many peers BVD had:
+
+| clients verified | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gain | +0.3816 | +0.2727 | +0.2814 | +0.2177 | +0.2018 | +0.1425 | +0.1307 | +0.0838 | +0.0305 | **+0.0026** |
+
+Biggest where BVD had no peers, zero where it had all of them. That is the
+shape a "starved comparison group" explanation predicts, and a lucky
+difference between two runs has no reason to produce it.
+
+**One honest deflation.** +0.2650 is the headline, but most scored
+attacker rows are checks on attackers *already caught*. Only checks before
+an attacker is first flagged can actually cause a detection, and on those
+the gain is **+0.1244** (still 10 of 10 seeds, p = 0.0020). Quote that one
+when you mean "better at catching attackers".
+
+**Three corrections to what this tutorial said before.** It said KeTS
+"scores where BVD *structurally cannot*" — wrong: BVD scores there fine
+once given a comparison group. It then said BVD "degrades as its reference
+set is starved" — right about the old configuration, wrong as a statement
+about spatial detection. And the claim that the z = 1 arm's sign flipped in
+support of this is **withdrawn**: that test had **6.8% power**, so it could
+not have shown anything.
+
+**What is still not settled.** The repair lets *unverified* clients shape
+the comparison group — attackers included. With 2 attackers in 10, the
+median ignores them. Above that, nobody has tested it.
 
 A second thing the data showed: honest clients' consecutive updates are
 **99.85%** parallel. Everyone is descending the same hill, so the whole

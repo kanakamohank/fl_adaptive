@@ -629,22 +629,42 @@ Tested within seed rather than eyeballed: KeTS changes **+0.0214** across
 strata (6/10, p = 0.3223 — a genuine null against a floor of 0.0020) while
 BVD changes **+0.1558** (10/10, p = 0.0020). The whole gradient is BVD's.
 
-**So the limit this adds to §4.** §4 says the detector is weak here because
-of signal-to-noise. KeTS adds a second, independent weakness that is
-**structural to spatial detection under rationing**: BVD scores a client
-against its verified peers, and when verification is rationed there are
-often none. Its score is 0 by construction at cohort 1 — **7.7%** of
-BVD-scored client-rounds in that arm (1,004 of 13,102) — and merely poor at
-cohorts 2–4, which with cohort 1 are **73.5%**. The word is **degrades**,
-not "cannot"; an earlier version of this claim said "structurally cannot"
-and that was wrong.
+**So the limit this adds to §4 — and the one it removes (2026-12-29).**
+§4 says the detector is weak here because of signal-to-noise. KeTS looked
+like a second, independent weakness: BVD scores a client against its
+verified peers, and when verification is rationed there are often none.
+Its score is 0 by construction at cohort 1 — **7.7%** of BVD-scored
+client-rounds in that arm (1,004 of 13,102) — and poor at cohorts 2-4,
+which with cohort 1 are **73.5%**.
 
-**Not ruled out, and it would overturn the paragraph above:**
-`bvd_reference_all_sampled` widens BVD's reference centre to every returned
-client. Implemented, defaulted off, never run (11.2 h;
-`preflight_kets.py --dose 10 --refall`). If BVD recovers at small cohorts,
-this is a fixable implementation defect, not a property of spatial
-detection.
+**But that limit turned out to be an implementation choice, not a property
+of spatial detection.** `bvd_reference_all_sampled` widens the reference
+centre from the verified cohort to every returned client. Run at 10 seeds:
+
+| min verified cohort | BVD as published | BVD repaired | gain | seeds | exact p |
+|---|---|---|---|---|---|
+| ≥ 1 | 0.6458 | **0.9108** | **+0.2650** | 10/10 | 0.0020 |
+| ≥ 5 | 0.8016 | 0.9345 | +0.1329 | 10/10 | 0.0020 |
+
+Repaired BVD also overtakes KeTS at every stratum (0 of 10 seeds favour
+KeTS, p = 0.0020). That it is the reference set, and not a run-to-run
+difference, is shown by a **placebo at cohort 10** — where both arms use
+the same reference set by construction — of **+0.0026**, with the gain
+decaying monotonically from **+0.3816** at cohort 1. Full detail,
+including the smaller operational effect size (**+0.1244** on the
+pre-flag checks that can actually cause a detection) and what the repair
+does *not* establish, is in `FINAL_POSITION.md` §4.4.
+
+**So the honest limit for this document is narrower than it was:** BVD as
+*configured here* was starved of peers. Spatial detection under rationing
+is not thereby shown to be weak — the opposite, once the centre is
+estimated from everything the server already holds.
+
+**Corrected:** this section previously said BVD "degrades as its reference
+set is starved", and an earlier version said it "structurally cannot"
+score at small cohorts. The first is right about the published
+configuration and wrong as a statement about the method; the second was
+wrong twice over.
 
 ---
 

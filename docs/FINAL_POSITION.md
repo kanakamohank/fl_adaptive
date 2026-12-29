@@ -164,69 +164,101 @@ a floor of 0.0020** on the pre-registered score — significant, where the
 3-seed version could not be. (The exploratory cosine **fails**: p = 0.9629,
 5 of 10. Reporting the best of the three would be selection after the fact.)
 
-**4.3 The lead is BVD's weakness, not KeTS's strength.** Stratifying by how
-many clients were actually verified in the round — BVD's score is 0 by
-construction when it has no peers — the lead does not survive:
+**4.3 The lead was BVD being starved of peers — and repairing that
+reverses the result.** Stratifying by how many clients were actually
+verified in the round (BVD's score is 0 by construction when it has no
+peers), the KeTS lead shrinks to nothing:
 
-| min verified cohort | KeTS | BVD | difference | seeds favouring | exact p | rows |
+| min verified cohort | KeTS | BVD as published | difference | seeds | exact p |
+|---|---|---|---|---|---|
+| ≥ 1 | 0.7849 | 0.6458 | **+0.1391** | 10/10 | 0.0020 |
+| ≥ 2 | 0.7846 | 0.6609 | +0.1236 | 10/10 | 0.0020 |
+| ≥ 3 | 0.7927 | 0.6907 | +0.1020 | 9/10 | 0.0039 |
+| ≥ 5 | 0.8063 | 0.8016 | **+0.0047** | 6/10 | 0.8027 |
+
+KeTS is flat across strata (**+0.0214 within seed, p = 0.3223** against a
+floor of 0.0020 — a genuine null) while BVD climbs (**+0.1558, 10/10,
+p = 0.0020**). So the gap was BVD's weakness, not KeTS's strength.
+
+**4.4 The repair works, and it overturns §4.3 (run 2026-12-29).** This
+section used to end by naming `bvd_reference_all_sampled` as the unrun
+experiment that could overturn it. It has now been run: 10 seeds, z = 10,
+identical in every other setting. Widening BVD's reference centre from the
+verified cohort to every returned client does not merely recover it —
+**repaired BVD overtakes the temporal detector**:
+
+| min verified cohort | KeTS | BVD published | BVD repaired | repair gain | seeds | exact p |
 |---|---|---|---|---|---|---|
-| ≥ 1 | 0.7849 | 0.6458 | **+0.1391** | 10/10 | 0.0020 | 2,552 |
-| ≥ 2 | 0.7846 | 0.6609 | +0.1236 | 10/10 | 0.0020 | 2,375 |
-| ≥ 3 | 0.7927 | 0.6907 | +0.1020 | 9/10 | 0.0039 | 1,823 |
-| ≥ 5 | 0.8063 | 0.8016 | **+0.0047** | 6/10 | 0.8027 | 647 |
+| ≥ 1 | 0.7849 | 0.6458 | **0.9108** | **+0.2650** | 10/10 | 0.0020 |
+| ≥ 2 | 0.7846 | 0.6609 | 0.9132 | +0.2522 | 10/10 | 0.0020 |
+| ≥ 3 | 0.7927 | 0.6907 | 0.9159 | +0.2252 | 10/10 | 0.0020 |
+| ≥ 5 | 0.8063 | 0.8016 | 0.9345 | +0.1329 | 10/10 | 0.0020 |
 
-Read the two detector columns, not the difference: **KeTS is flat and BVD
-rises.** Tested within seed (cohort ≥ 5 minus cohort ≥ 1), not eyeballed:
-KeTS **+0.0214, 6/10, p = 0.3223** against a floor of 0.0020 — a genuine
-null; BVD **+0.1558, 10/10, p = 0.0020**. The whole gradient is BVD's.
+Inside the repaired arm the ordering **flips**: KeTS − BVD is **−0.1215 /
+−0.1177 / −0.1097 / −0.1002**, with **0 of 10** seeds favouring KeTS
+(p = 0.0020). Per-seed the repair gain runs **+0.194 to +0.321**, and the
+two distributions do not overlap (published max 0.6944 < repaired min
+0.8688). KeTS itself barely moves (0.7849 → 0.7893), so the reversal is
+entirely BVD's.
 
-So the claim is **"BVD degrades as its reference set is starved, while the
-temporal signal does not care"** — not "temporal beats spatial". An external
-statistical review confirmed the convergence is real and not a power
-artefact: resampling the cohort ≥ 1 rows down to the cohort ≥ 5 size and
-class balance 2,000 times detects a +0.139 effect in **98.2%** of draws. The
-honest ceiling on any residual advantage at cohort ≥ 5 is the 95% CI
-**[−0.033, +0.043]**, i.e. at most about 30% of the cohort ≥ 1 size — *small*,
-not *absent*.
+**Why this is the reference set and not just two different runs.** The two
+arms are separate 500-round feedback loops, so they do not contain the same
+client-rounds and a naive comparison could be measuring anything. Two
+checks close that off, both computed by `verify_kets_detector.py --dose 10
+--refall`:
 
-**Correction (2026-12-28), twice.** This section previously said KeTS
-"scores where BVD **structurally cannot**". That is wrong: BVD's score is
-identically 0 by construction **only at cohort 1**, which is **7.7%** of
-BVD-scored client-rounds (1,004 of 13,102), not the bulk; at cohorts 2–4 it
-produces a real ordering and is merely poor. The right word is **degrades**.
-The operational figure is that **cohorts 1–4 are 73.5%** of BVD-scored
-client-rounds (9,629 of 13,102), and **cohorts 0–4 are 74.4%** (9,749).
-Earlier answers in this project quoted **8.4%** and described 74.4% as
-"cohorts 1–4"; 8.4% does not reproduce from the data (nearest is 8.6% for
-cohort ≤ 1), and 74.4% is the 0–4 band. All four figures are now computed by
-`verify_kets_detector.py` from the runs, with the full cohort distribution
-printed so the parts reconcile, rather than carried as literals.
+1. **Exact cohort sizes**, which hold the mix of cohort sizes fixed, give
+   **+0.2386, 10/10, p = 0.0020** (range +0.1605 to +0.2758).
+2. **A placebo at cohort 10**, where every returned client is verified so
+   the two arms use the *same* reference set by construction and the flag
+   cannot act. There the gain is **+0.0026**. The gain decays monotonically
+   with cohort size — **+0.3816** at cohort 1, +0.2727, +0.2814, +0.2177,
+   +0.2018, +0.1425, +0.1307, +0.0838, +0.0305, **+0.0026** at cohort 10 —
+   which is the shape a reference-set effect must have and a run-to-run
+   difference need not.
 
-**Open inconsistency, not yet diagnosed:** 120 client-rounds (0.9%) log
-`num_verified == 0` and still carry a `bvd_max_z`. A cohort of zero cannot
-produce a score, so either the counter or the score is wrong for those rows.
+**The operationally honest effect size is smaller than the headline.** Only
+checks *before* an attacker is first flagged can cause a detection; those
+are 161 rows (published) and 113 (repaired), 2–4% of scored attacker rows.
+On them the gain is **+0.1244, 10/10, p = 0.0020**, not +0.2650. Quote
++0.1244 for "detection improvement" and +0.2650 only as the pooled AUC
+change.
 
-**Also withdrawn:** an earlier version cited the z = 1 arm's sign reversal
-(+0.0254 → −0.0364) as supporting evidence. Its matched-n power is **6.8%**
-(CI −0.157 to +0.085). It is uninformative and has been dropped.
+**It also improves the model**, which was not the point of the flag:
+whole-run mean accuracy **+0.0225, 10/10, p = 0.0020**; last 100 rounds
+**+0.0117, 10/10, p = 0.0020**. (The last-20-round figure, p = 0.0039, does
+not survive Bonferroni over the 14 tests in this section; these two do, as
+do every repair and ordering p-value above, which adjust to 0.0280.)
 
-**The one experiment that would overturn this** is implemented and has not
-been run: `bvd_reference_all_sampled` widens BVD's reference centre from the
-verified cohort to every returned client. If BVD's small-cohort AUC rises
-with it, the weakness is a fixable implementation defect rather than a
-property of spatial detection, and neither this section nor the original
-"KeTS beats BVD" claim survives as worded. Prep: `preflight_kets.py
---dose 10 --refall`; scoring: `verify_kets_detector.py --dose 10 --refall`
-(measured 11.2 h for 10 cells).
+**What this does NOT establish.** (a) `bvd_reference_all_sampled` changes
+**three** things at once, not one: the centre's width, *and* it switches
+leave-one-out on (it is disabled below cohort 3), *and* it rebases the σ²
+scale from 1–4 clients to 10. "The reference set was starved" is the most
+natural reading, not an isolated one. (b) Every returned client now shapes
+the centre, **attackers included**. At 20% Byzantine the 9-member median
+absorbs them; above 20% this is **untested**. (c) The repaired arm verifies
+*less* (mean cohort 2.5964 → 2.3194) and logs more zero-cohort rows
+(120 → 178, 0.92% → 1.51%) — both unexplained.
 
-*Caveats that apply to the whole of §4.3:* the cohort strata, and the choice
-of cohort ≥ 1 as the decisive one, were picked **after** seeing the data —
-PREREGISTRATION Part B12 registers the gap stratification only. Eight
-p-values are reported across §4.2–4.3 with no multiplicity correction (at
-four independent tests the family-wise error rate at 0.05 is about 0.185).
-And the strata are **post-treatment**: `num_verified` is set by the scheduler
-from trust, which the detector's own outlier verdict updates, so a change to
-the detector can change which rounds fall in each stratum.
+**Corrections this run forced.** Two arguments in the previous version of
+this section were wrong, though their numbers were right. First, it said
+KeTS "scores where BVD **structurally cannot**"; the repair shows BVD can
+score there perfectly well given a reference set, so the word was wrong
+twice over. Second, a draft defended the comparison by saying the repaired
+arm faced a *harder* cohort mix; re-weighting the published arm to the
+repaired arm's mix moves it 0.6866 → **0.6857**, i.e. −0.0009, so that
+argument is worth nothing and is replaced by the placebo above. A third
+claim — that KeTS is "unchanged", offered as a control — holds at cohort ≥ 1
+(95% CI ±0.036) but **not** at cohort ≥ 5, where the CI is
+**[−0.0507, +0.1067]**, wide enough to contain the −0.1002 gap it was meant
+to support.
+
+*Caveats that apply to the whole of §4.3–4.4:* the cohort strata, and the
+choice of cohort ≥ 1 as the decisive one, were picked **after** seeing the
+data — PREREGISTRATION Part B12 registers the gap stratification only. The
+strata are **post-treatment**: `num_verified` is set by the scheduler from
+trust, which the detector's own outlier verdict updates. Multiplicity is
+handled above by Bonferroni over all 14 tests.
 
 *(Mechanism, from the code: ALIE is `update − z × the client's own
 per-coordinate standard deviation`. At z = 1 the poison is one unit of

@@ -414,48 +414,43 @@ to exploit.
 
 ## 5. Decide whether the hybrid architecture is worth building
 
-> **Updated 2026-12-27; ANSWERED 2026-12-28.** This item was parked as
-> "inert at AUC 0.5151", then "unknown at doses where detection is
-> feasible". The 10-seed z = 10 arm settles it, and the answer is narrower
-> than "yes" or "no".
+> **ANSWERED 2026-12-29, and the answer changed from the 2026-12-28 one.**
+> The short version: **do not build the hybrid.** The gap it was meant to
+> cover was an implementation defect in BVD, and fixing that is strictly
+> cheaper and strictly better than adding a second detector.
 >
 > (a) At the campaign dose a second, orthogonal detector does NOT help:
 > KeTS leads BVD by +0.0342 AUC, exact p = 0.0703 against a floor of
-> 0.0020 — a genuine null, so the item stays inert *there*.
+> 0.0020 — a genuine null, so the item was always inert *there*.
 >
-> (b) At z = 10, where both detectors work, KeTS leads by **+0.1390,
-> 10/10 seeds, p = 0.0020** — now testable, and significant. But
-> stratifying by the verified cohort shows the lead is **entirely BVD's
-> weakness at small cohorts**: the difference falls from +0.1391 at cohort
-> ≥ 1 to **+0.0047 (6/10, p = 0.8027)** at cohort ≥ 5, because **KeTS is
-> flat (+0.0214 across strata, p = 0.3223) while BVD rises (+0.1558,
-> 10/10, p = 0.0020)**.
+> (b) At z = 10, KeTS led by **+0.1390, 10/10 seeds, p = 0.0020**, and that
+> lead was concentrated in small-cohort rounds. On 2026-12-28 this item
+> concluded that a hybrid was therefore worth building **only** to cover
+> rounds where the cohort is too small for a spatial detector — most
+> rounds, since 92.9% of 5,000 scheduled rounds have fewer than 5 verified
+> clients and 39.1% fewer than 2.
 >
-> **So the precise answer: a hybrid is worth building only to cover the
-> rounds where the cohort is too small for a spatial detector — and under
-> this schedule that is most rounds.** Measured over 5,000 scheduled rounds
-> in the campaign arm, **92.9%** have a verified cohort below 5 and
-> **39.1%** below 2. That is rationing, not backoff: a uniform comparator
-> at matched cost gives 94.7% and 33.3%, so the shortage is a consequence
-> of verifying only a fraction of clients at all, whichever rule picks
-> them. Where BVD has 5+ peers the two detectors are indistinguishable, so
-> a hybrid buys nothing there.
+> (c) **That conclusion is now withdrawn.** The small-cohort weakness was
+> not a property of spatial detection; it was BVD estimating its centre
+> from the verified cohort only. `bvd_reference_all_sampled` widens it to
+> every returned client — updates the server already holds, so this costs
+> projections, not trust. Repaired BVD scores **0.9108** at cohort ≥ 1
+> against 0.6458 published (**+0.2650, 10/10, p = 0.0020**), and **beats**
+> KeTS at every stratum (0 of 10 seeds favour KeTS). A cohort-10 placebo,
+> where the flag cannot act, gives **+0.0026**, and the gain decays
+> monotonically from +0.3816 at cohort 1 — so it is the reference set, not
+> a run-to-run difference. Details: `FINAL_POSITION.md` §4.4.
 >
-> **What is still unmeasured, and it matters:** KeTS's *absolute* quality
-> in exactly those small-cohort rounds. Beating a baseline that scores 0
-> by construction is not the same as being good. Until that is measured,
-> "the hybrid covers the gap" is a hypothesis about the gap's existence,
-> not about the cover being adequate.
+> **So the hybrid solves a problem that no longer exists.** One detector,
+> correctly configured, covers the small-cohort rounds the hybrid was for.
 >
-> **What could overturn it entirely:** `bvd_reference_all_sampled` widens
-> BVD's reference centre from the verified cohort to every returned
-> client. It is implemented, defaulted off, and not yet run (11.2 h for 10
-> cells; `preflight_kets.py --dose 10 --refall`). If BVD recovers at small
-> cohorts with a wider centre, the gap this hybrid exists to fill is an
-> implementation defect, and the item goes back to inert.
->
-> *Withdrawn:* the z = 1 sign reversal (+0.0254 → −0.0364) was cited here
-> as supporting evidence. Matched-n power is 6.8%; it is uninformative.
+> **What would revive this item**, and neither is speculative: (i) the
+> repair lets *unverified* clients shape the centre, attackers included —
+> sound at 20% Byzantine, **untested above it**; if it breaks at higher
+> Byzantine fractions, the small-cohort gap returns and so does the hybrid.
+> (ii) KeTS's **absolute** quality in small-cohort rounds is still
+> unmeasured; it is now the weaker detector everywhere measured, so a
+> hybrid would be adding the worse signal.
 
 Free statistical score on every sampled client; expensive proofs allocated by
 that score. It is the only framing where rationing has economic force —

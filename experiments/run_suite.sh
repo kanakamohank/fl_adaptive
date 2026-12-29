@@ -49,7 +49,22 @@ LOG=$(mktemp)
 $PY -m pytest src/tests -q --ignore=src/tests/test_phase5_scalability.py "$@" \
   2>&1 | tee "$LOG"
 SUMMARY=$(grep -E "[0-9]+ (passed|failed)" "$LOG" | tail -1)
-FAILED=$(sed -n 's/.*[^0-9]\([0-9]\+\) failed.*/\1/p' <<<"$SUMMARY")
+# THE OPTIONAL LEADING GROUP MATTERS. This read
+#   s/.*[^0-9]\([0-9]\+\) failed.*/\1/p
+# which REQUIRES a non-digit before the count. pytest's summary line
+# begins "15 failed, 758 passed, ...", with nothing before the 15, so the
+# match failed, FAILED defaulted to 0, and the guard below recorded a
+# GREEN STATE on a run with 15 failures -- the exact stale-green this
+# gate exists to prevent, on its second real use (2026-12-29).
+FAILED=$(sed -n 's/^\(.*[^0-9]\)\?\([0-9]\+\) failed.*/\2/p' <<<"$SUMMARY")
+# An EMPTY summary now means "could not tell", not "zero failures". A
+# missing count must never read as success.
+if [ -z "$SUMMARY" ]; then
+  rm -f "$LOG"
+  echo
+  echo "NOT recording: could not find a pytest summary line to read."
+  exit 1
+fi
 FAILED=${FAILED:-0}
 rm -f "$LOG"
 

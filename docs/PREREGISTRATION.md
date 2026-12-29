@@ -737,13 +737,21 @@ which the detector's own outlier verdict updates.
    > inconsistent. Source: `verify_claims.load(**RUNG1B_B)` with
    > `verify_kets_detector.bvd_scores`, full cohort distribution printed.
 
-   > **Status 2026-12-28: the repair did NOT land, and that is the safe
-   > outcome.** `bvd_reference_all_sampled` is implemented and **defaulted
-   > off**, so every seed in every committed arm ran the *same* detector and
-   > the plan above is intact. It has never been run; it is prepped and
-   > costed at 11.2 h (`preflight_kets.py --dose 10 --refall`). Read the
-   > paragraph above as a condition that was met by the repair staying out,
-   > not as work that is pending inside the campaign.
+   > **Status 2026-12-29: the repair never landed INSIDE the campaign, and
+   > that is the safe outcome; it has now been run as a SEPARATE ARM.**
+   > `bvd_reference_all_sampled` stays **defaulted off**, so every seed in
+   > every committed campaign arm ran the same detector and the plan above
+   > is intact. The repair was run on 2026-12-29 as its own 10-seed arm at
+   > z = 10 (`refall` in the filter key, so it cannot pool into any
+   > published arm — `verify_claims.py` still reproduces all 26 claims).
+   >
+   > **It works, and it changes the reading of this item.** BVD's AUC at
+   > verified-cohort ≥ 1 goes **0.6458 → 0.9108** (+0.2650, 10/10 seeds,
+   > p = 0.0020), and repaired BVD then beats the temporal detector at
+   > every stratum. A cohort-10 placebo, where the flag cannot act, gives
+   > **+0.0026**, with the gain decaying monotonically from +0.3816 at
+   > cohort 1. So the "defect" named above is real and fixable — it was
+   > never a property of spatial detection. See `FINAL_POSITION.md` §4.4.
    >
    > **The 12.51% is arm-specific; do not carry it across arms.** That is
    > the z = 1 campaign arm (1,363 of 10,895). In the **z = 10 instrumented

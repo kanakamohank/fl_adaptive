@@ -446,15 +446,31 @@ def test_refall_reports_the_partner_arm_not_the_source_arm():
 
 
 def test_refall_does_not_read_the_partner_seeds_as_its_own():
-    # REGRESSION, one arm over from the dose-run bug: the partner arm has
-    # all ten seeds finished. If [5b] queries it instead of the refall
-    # arm, an eleven-hour job is reported as "would do nothing".
-    seg = _resume_lines(dose=10.0, seeds_override=list(range(1, 11)),
-                        refall=True)
-    assert "already complete: []" in seg, seg
-    assert "will run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" in seg, seg
-    assert "10 cells" in seg
-    assert "would do nothing" not in seg
+    # REGRESSION, one arm over from the dose-run bug: if [5b] queries the
+    # PARTNER arm instead of the refall arm, an eleven-hour job is
+    # reported as "would do nothing".
+    #
+    # This asserted "already complete: []" and "will run: [1..10]", which
+    # was true only while the refall arm was unrun. It was run on
+    # 2026-12-29 and the test failed on the experiment SUCCEEDING -- the
+    # third test in this repo to encode a transient state of the results
+    # tree. The split is now derived from the tree, and the request runs
+    # past the end of BOTH arms so the two answers stay distinguishable
+    # however many seeds either one has.
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    asked = list(range(1, 13))
+    done = sorted({d["config"].get("seed")
+                   for d in VC.load(**dict(M.KETS_SOURCE, z=10.0,
+                                           refall=True))} & set(asked))
+    todo = [s for s in asked if s not in done]
+    seg = _resume_lines(dose=10.0, seeds_override=asked, refall=True)
+    assert f"already complete: {done}" in seg, seg
+    assert f"will run: {todo}" in seg, seg
+    assert f"{len(todo)} cells" in seg
+    assert todo, ("the refall arm is complete past seed 12; widen `asked` "
+                  "so this test still distinguishes the two arms")
 
 
 def test_refall_does_not_fail_its_own_collision_check():

@@ -164,9 +164,9 @@ def test_figure7_is_registered_in_main_and_anchored():
     assert "fig7_cohort" in src.split("def main")[1], (
         "figure 7 is defined but main() never calls it, so it would not be "
         "regenerated with the others")
-    for key in ("kets auc cohort>=1", "bvd auc cohort>=1",
-                "kets auc cohort>=5", "bvd auc cohort>=5",
-                "kets-bvd diff cohort>=5", "kets-bvd p cohort>=5"):
+    for key in ("kets auc cohort>=1", "bvd narrow cohort>=1",
+                "bvd wide cohort>=1", "bvd wide cohort>=5",
+                "placebo gain cohort=10", "gain cohort=1"):
         assert f'("{key}"' in src, f"anchor missing for {key}"
 
 
@@ -175,21 +175,28 @@ def test_figure7_anchor_values_match_the_published_table():
     # edits the document, this fails until the figure is re-anchored too.
     src = open(_SRC).read()
     for key, want in (("kets auc cohort>=1", "0.7849"),
-                      ("bvd auc cohort>=1", "0.6458"),
-                      ("kets auc cohort>=5", "0.8063"),
-                      ("bvd auc cohort>=5", "0.8016"),
-                      ("kets-bvd diff cohort>=5", "0.0047"),
-                      ("kets-bvd p cohort>=5", "0.8027")):
+                      ("bvd narrow cohort>=1", "0.6458"),
+                      ("bvd wide cohort>=1", "0.9108"),
+                      ("bvd wide cohort>=5", "0.9345"),
+                      ("placebo gain cohort=10", "0.0026"),
+                      ("gain cohort=1", "0.3816")):
         assert f'("{key}", {want},' in src, (
             f"anchor for {key} is not {want}")
 
 
-def test_the_second_panel_tests_flat_rather_than_asserting_it():
-    # "KeTS is flat" is a claim. The panel must run the paired test, not
-    # draw four means and let the reader eyeball a trend.
+def test_the_second_panel_carries_the_placebo():
+    # The figure claims a repair. The one thing that distinguishes "the
+    # reference set was the problem" from "these are just two different
+    # runs" is the cohort-10 placebo, where the flag cannot act because
+    # both arms use the same reference set by construction. It must be ON
+    # the figure, not only in the prose.
     src = open(_SRC).read()
     panel = src.split("def fig7_cohort")[1]
-    assert "exact_sign_flip" in panel
-    assert "attainable_floor" in panel, (
-        "a p-value without its attainable floor can be a null that the "
-        "test could never have rejected")
+    assert "exact_cohort_auc" in panel, (
+        "the gain panel must use exact cohort sizes; overlapping 'at "
+        "least k' strata cannot separate a scoring change from a change "
+        "in the mix of cohort sizes")
+    assert "placebo" in panel.lower()
+    assert '("placebo gain cohort=10", 0.0026' in src, (
+        "the placebo must be anchored, so a future run that breaks it "
+        "fails the figure build rather than publishing quietly")

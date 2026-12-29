@@ -18,13 +18,16 @@ find the headline in under a minute, and before this page they could not.
 > closely related 2025 paper (KeTS) against this campaign's result and sets
 > out five extensions in priority order.
 >
-> **Three experiments are queued and unrun** (as of 2026-12-28; this line
-> read "every queued experiment is closed" until then, which the KeTS work
-> made false). They are: `bvd_reference_all_sampled` — the reference-set
-> repair that could overturn `FINAL_POSITION.md` §4.3, prepped and costed
-> at 11.2 h (`preflight_kets.py --dose 10 --refall`); **on-off adversaries**
-> (`TODO.md` item 3, code landed, never run); and the **damage axis** of the
-> stealth-damage frontier (item 4). None blocks the thesis as written.
+> **Two experiments are queued and unrun** (as of 2026-12-29):
+> **on-off adversaries** (`TODO.md` item 3, code landed, never run) and the
+> **damage axis** of the stealth-damage frontier (item 4). Neither blocks
+> the thesis as written.
+>
+> The third, `bvd_reference_all_sampled`, **was run on 2026-12-29 and it
+> overturned `FINAL_POSITION.md` §4.3**: giving BVD a reference centre
+> drawn from every returned client lifts its small-cohort AUC from 0.6458
+> to **0.9108** (10/10 seeds, p = 0.0020) and reverses the ordering against
+> the temporal detector. See §4.4 and figure 7.
 > `docs/RUNBOOK_SIGNFLIP.md` is kept as the worked example of how an arm was
 > run and checked.
 >

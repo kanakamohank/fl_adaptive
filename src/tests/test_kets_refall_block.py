@@ -93,7 +93,14 @@ def test_an_empty_arm_is_not_scored_as_zero_rows():
 # The failure path, which is the CURRENT state of the tree.
 # ------------------------------------------------------------------
 
-def test_refall_says_not_run_yet_rather_than_rendering_a_verdict():
+def test_refall_says_not_run_yet_rather_than_rendering_a_verdict(monkeypatch):
+    # The wide arm EXISTS now (run 2026-12-29), so the failure path can no
+    # longer be reached from the real tree -- and it is the path that must
+    # never regress, because rendering an absent arm as a measured zero is
+    # the defect this block was written against. Serve an empty wide arm.
+    real = K.VC.load
+    monkeypatch.setattr(K.VC, "load",
+                        lambda **kw: [] if kw.get("refall") else real(**kw))
     rc, out = _run(dose=10.0, refall=True)
     seg = out[out.index("[5d]"):out.index("[6]")]
     assert "NOT RUN YET" in seg, seg
@@ -109,9 +116,12 @@ def test_refall_says_not_run_yet_rather_than_rendering_a_verdict():
 
 def test_refall_is_off_by_default():
     # The block must not appear, and must not change any existing number,
-    # when it was not asked for.
+    # when it was not asked for. Matched on the block HEADER, not on the
+    # bare string "[5d]": [5c]'s prose now points the reader at block [5d],
+    # and a substring test failed on that harmless sentence.
     _rc, out = _run(dose=10.0)
-    assert "[5d]" not in out
+    assert "[5d] REPAIR" not in out
+    assert "PLACEBO PASSES" not in out and "PLACEBO FAILS" not in out
 
 
 def test_the_refall_block_does_not_disturb_5c():
