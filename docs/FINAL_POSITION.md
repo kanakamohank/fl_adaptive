@@ -26,6 +26,36 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > schedule can only concentrate checks where a detector points, and ours
 > operates at chance (AUC 0.5151).**
 
+> ### ⚠ The second sentence is weaker than it was (2026-12-29)
+>
+> **The first sentence stands.** "Scheduling does not beat a fixed rate at
+> matched cost" is a separate, directly measured result and nothing below
+> touches it.
+>
+> **The second sentence now rests on a detector we have shown was
+> mis-configured.** AUC 0.5151 is still exactly what the published
+> configuration gives — `verify_claims.py` reproduces it. But §4.4 shows
+> that configuration was starving BVD: it compared each client only
+> against others *verified* that round, and under rationing there are
+> often none. Repairing that at z = 10 took BVD from 0.6458 to **0.9108**.
+>
+> **At the campaign dose the repair has been run on only 3 of 10 seeds.**
+> Those three give pooled AUC **0.5960** against 0.5151, higher in all
+> three — but the exact test's floor at 3 seeds is **0.2500**, so
+> **p = 0.2500 is untestable by construction**. It is a measurement, not a
+> result.
+>
+> **So the honest reading today:** 0.5960 is still close to chance, so the
+> conclusion probably survives — but "our detector operates at chance" is
+> now a statement about *one configuration of one detector*, not about
+> what this setup can achieve. Until the remaining 7 seeds are run
+> (~7.9 h, `preflight_kets.py --refall` without `--dose`), treat the
+> corollary as **supported but no longer established**.
+>
+> Source: `verify_claims.load(**RUNG1B_B)` with and without `refall=True`,
+> scored by `verify_detector_cohort.auc` over all BVD-scored client-rounds
+> (10,895 published rows; 2,392 repaired rows).
+
 The corollary is the part worth defending, because it generalises beyond
 this implementation: **the ceiling on any verification schedule is the
 detector it schedules.** Where the detector cannot sort, concentrating
@@ -114,8 +144,12 @@ exactly why `PREREGISTRATION.md` B2 declined it as primary.
 
 ## 4. What is MEASURED but carries no significance claim
 
-- **The detector operates at chance.** AUC **0.5151** pooled and **0.5220**
-  at full verification, where nothing is rationed at all.
+- **The detector operates at chance — as published.** AUC **0.5151**
+  pooled and **0.5220** at full verification, where nothing is rationed at
+  all. *(2026-12-29: with the reference-set repair of §4.4, the same arm
+  gives **0.5960** on the 3 seeds run so far — higher on all three, but
+  p = 0.2500 against a floor of 0.2500, so untestable at 3 seeds. The
+  "at chance" reading is about this configuration, not about the setup.)*
 - **It is not blind to the attack in principle.** Same detector, same honest
   pool, dose curve **0.5555 → 0.8486 → 0.9881** at z = 1 → 5 → 10. At the
   dose we run, the attack sits below honest heterogeneity.
