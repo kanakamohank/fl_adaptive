@@ -14,7 +14,10 @@ WHAT THE RUN IS FOR
 `docs/FINAL_POSITION.md` argues the ceiling on a verification schedule is
 the detector it schedules, resting on ONE detector measurement: BVD's
 pooled AUC 0.5151, whose attacker-vs-honest flag gap is not significant
-(z = 1.475, p = 0.1401). This run logs a SECOND, orthogonal signal -- KeTS's
+(z = 1.475, p = 0.1401). (2026-12-29: that is BVD AS PUBLISHED; the
+reference-set repair reads 0.5960 at this dose on 3 of 10 seeds, which is
+untestable at 3 seeds. See TODO item 6.) This run logs a SECOND,
+orthogonal signal -- KeTS's
 temporal self-consistency -- on the SAME cells, so the two can be scored
 head to head on identical clients, attacks and rounds.
 
