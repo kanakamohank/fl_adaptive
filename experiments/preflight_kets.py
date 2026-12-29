@@ -82,7 +82,7 @@ def stored_config(docs):
 
 
 def build_command(seeds, results_dir="results/long500", dose=None,
-                  source=None, refall=False):
+                  source=None, refall=False, kets=True):
     """The exact command, derived from the stored config of real cells.
 
     Built from the DATA so it cannot drift from what actually produced
@@ -131,7 +131,7 @@ def build_command(seeds, results_dir="results/long500", dose=None,
         f"  --verification-policy {t.get('verification_policy')} "
         f"--backoff-s {t.get('backoff_s')} --backoff-p-min {t.get('backoff_p_min')} \\\n"
         f"  --theta-low {t.get('theta_low')} \\\n"
-        "  --log-kets-temporal \\\n"
+        + ("  --log-kets-temporal \\\n" if kets else "")
         + ("  --bvd-reference-all-sampled \\\n" if refall else "") +
         # COMMA-separated. --seeds takes ONE argument; a space-separated
         # list is swallowed as stray positionals and argparse refuses the
@@ -222,6 +222,53 @@ def main(dose=None, seeds_override=None, refall=False) -> int:
         source = KETS_SOURCE
     print()
 
+    # The arm this run WRITES TO, resolved before anything builds a
+    # command: block [3] asks the runner for the output directory, and
+    # that directory depends on whether the instrument is on.
+    _target = source if dose is None else dict(source, z=float(dose))
+    if refall:
+        # The run writes to the refall arm, which is a DIFFERENT arm from
+        # the partner queried in [2]. Omitting this would read the
+        # partner's finished seeds as this run's and report "every
+        # requested seed is already complete" for a job that has not
+        # started -- the dose-run bug, one arm over.
+        _target = dict(_target, refall=True)
+
+    # WHICH ARM'S INSTRUMENT SETTING APPLIES depends on what the run is
+    # FOR, and getting this backwards breaks one of the two runs:
+    #
+    #   * A non-refall run EXISTS to add the instrument. Its identity is
+    #     kets=True by definition, whatever any other arm carries. An
+    #     earlier version of this matched the published arm here, dropped
+    #     --log-kets-temporal, and emitted a command that would have
+    #     re-run the published arm instead of instrumenting it.
+    #   * A refall run is about the REFERENCE SET; the instrument is
+    #     incidental. So it matches the arm it is extending -- the z = 1
+    #     repair arm was run WITHOUT the instrument, and adding it to 7
+    #     new cells would have split one arm into two (a different
+    #     directory tag and a different `kets` filter key), silently
+    #     excluding the 3 existing cells from their own arm.
+    _kets_on = True
+    if refall:
+        _probe = VC.load(**dict(_target, kets=False)) or VC.load(
+            **dict(_target, kets=True))
+        if _probe:
+            _flags = {bool((d.get("config", {}).get("tavs_config") or {})
+                           .get("log_kets_temporal")) for d in _probe}
+            if len(_flags) == 1:
+                _kets_on = _flags.pop()
+                print(f"    instrument: matching the {len(_probe)} existing "
+                      f"cell(s) in this arm -- log_kets_temporal "
+                      f"= {_kets_on}")
+            else:
+                print(f"    FAIL  the target arm is MIXED on "
+                      f"log_kets_temporal ({_flags}); it is already not one "
+                      f"experiment. Resolve that before extending it.")
+                bad += 1
+    _target = dict(_target, kets=_kets_on)
+    _target_docs = VC.load(**_target)
+    _already = {d.get("config", {}).get("seed") for d in _target_docs}
+
     # --- 1. the instrument is reachable -------------------------------
     print("[1] the instrument is reachable from the CLI and the config")
     try:
@@ -306,7 +353,7 @@ def main(dose=None, seeds_override=None, refall=False) -> int:
         # runs that were fine. Caught by the two end-to-end tests.
         _mine = _output_tag(build_command(seeds or list(range(1, 11)),
                                           dose=dose, source=source,
-                                          refall=refall))
+                                          refall=refall, kets=_kets_on))
         print("    (the results index stores no path; asked the runner "
               "itself)")
         print(f"    this run would land in:   {_mine}")
@@ -399,15 +446,6 @@ def main(dose=None, seeds_override=None, refall=False) -> int:
     # z = dose arm. An earlier version used `docs` here and therefore
     # reported all ten seeds "already complete" for a z = 10 run that had
     # only three.
-    _target = source if dose is None else dict(source, z=float(dose))
-    if refall:
-        # The run writes to the refall arm, which is a DIFFERENT arm from
-        # the partner queried in [2]. Omitting this would read the
-        # partner's ten finished seeds as this run's and report "every
-        # requested seed is already complete" for a job that has not
-        # started -- the dose-run bug, one arm over.
-        _target = dict(_target, refall=True)
-    _already = {d.get("config", {}).get("seed") for d in VC.load(**_target)}
     _todo = [sd for sd in seeds if sd not in _already]
     print(f"    asked for {len(seeds)} seeds: {seeds}")
     print(f"    already complete: {sorted(_already & set(seeds))}")
@@ -430,7 +468,8 @@ def main(dose=None, seeds_override=None, refall=False) -> int:
     print()
     print("[6] the emitted command parses and validates (runs the real runner)")
     cmd_text = build_command(seeds or list(range(1, 11)), dose=dose,
-                             source=source, refall=refall)
+                             source=source, refall=refall,
+                             kets=_kets_on)
     proc = _validate(cmd_text)
     if proc.returncode != 0:
         print("    FAIL  the command this preflight prints does NOT parse:")
@@ -452,7 +491,8 @@ def main(dose=None, seeds_override=None, refall=False) -> int:
     print("=" * 72)
     print()
     print(build_command(seeds or list(range(1, 11)), dose=dose,
-                        source=source, refall=refall))
+                        source=source, refall=refall,
+                        kets=_kets_on))
     print()
     print("Then score it:")
     if refall:

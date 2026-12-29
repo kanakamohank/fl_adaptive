@@ -551,3 +551,78 @@ def test_the_tag_reader_returns_none_on_a_command_that_does_not_parse():
     assert M._output_tag("PYTHONPATH=. python3 "
                          "experiments/pilot_skip_comparison.py "
                          "--not-a-real-flag 1") is None
+
+
+# ------------------------------------------------------------------
+# Extending an arm must MATCH it, not assume the default.
+#
+# This script always emitted --log-kets-temporal. The z = 1 repair arm
+# was run WITHOUT it, so extending that arm with the flag would have
+# produced 7 cells carrying the instrument and 3 without -- a different
+# directory tag and a different `kets` filter key, i.e. not one
+# experiment, with the existing 3 silently excluded from the arm they
+# were run for.
+# ------------------------------------------------------------------
+
+def test_extending_an_uninstrumented_arm_omits_the_instrument():
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = M.main(seeds_override=[1], refall=True)
+    out = buf.getvalue()
+    assert rc == 0, out[-1200:]
+    assert "log_kets_temporal = False" in out, out[:2000]
+    cmd = out[out.index("PREFLIGHT PASSED"):]
+    assert "--bvd-reference-all-sampled" in cmd
+    assert "--log-kets-temporal" not in cmd, (
+        "the emitted command would add the instrument to an arm that does "
+        "not have it, splitting one arm into two")
+
+
+def test_the_z1_repair_run_targets_the_existing_three_cells():
+    seg = _resume_lines(refall=True, seeds_override=list(range(1, 11)))
+    assert "already complete: [1, 2, 3]" in seg, seg
+    assert "will run: [4, 5, 6, 7, 8, 9, 10]" in seg, seg
+    assert "7 cells" in seg and "7.9 h" in seg, seg
+    # And the point of running it at all.
+    assert "floor at 10 seeds: 0.0020" in seg
+    assert "below 0.05" in seg
+
+
+def test_a_mixed_arm_is_refused_rather_than_extended(monkeypatch):
+    # Failure path: if the target arm already disagrees with itself about
+    # the instrument, it is not one experiment and must not be extended.
+    import contextlib
+    import io
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    real = VC.load
+
+    def mixed(**kw):
+        docs = real(**kw)
+        if kw.get("refall") and docs:
+            import copy
+            d = copy.deepcopy(docs[0])
+            d["config"]["tavs_config"]["log_kets_temporal"] = True
+            d["config"]["seed"] = 99
+            return docs + [d]
+        return docs
+
+    monkeypatch.setattr(M.VC, "load", mixed)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = M.main(seeds_override=[1], refall=True)
+    out = buf.getvalue()
+    assert "MIXED on log_kets_temporal" in out, out[:1500]
+    assert rc == 1, "a mixed arm must fail the preflight"
+
+
+def test_build_command_can_omit_the_instrument():
+    on = M.build_command([1], refall=True, kets=True)
+    off = M.build_command([1], refall=True, kets=False)
+    assert "--log-kets-temporal" in on
+    assert "--log-kets-temporal" not in off
+    # Nothing else may differ.
+    assert on.replace("  --log-kets-temporal \\\n", "", 1) == off
