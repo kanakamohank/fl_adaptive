@@ -595,6 +595,10 @@ def run_one(arm: str, seed: int, args, skip_rate: float):
                             str(getattr(args, "attack_intensities", "1.0")
                                 or "1.0").split(",") if x.strip()],
         adaptive_evasion=not bool(getattr(args, "no_adaptive_evasion", False)),
+        # Refuse non-deterministic kernels rather than warning. Off by
+        # default: a missing deterministic kernel then raises mid-run.
+        deterministic_strict=bool(
+            getattr(args, "deterministic_strict", False)),
         tavs_config=tavs_config,
         strategy_class=strategy_class,
         model_type=str(getattr(args, "model_type", "cifar_cnn") or "cifar_cnn"),
@@ -1247,6 +1251,18 @@ def main():
                              "EXPERIMENTAL CONTROLS that read ground truth so "
                              "detector strength can be swept; they are not "
                              "deployable and their runs are tagged det-*.")
+    parser.add_argument("--deterministic-strict", action="store_true",
+                        help="Refuse non-deterministic kernels instead of "
+                             "warning about them. The existing setting used "
+                             "torch.use_deterministic_algorithms(warn_only="
+                             "True), which PERMITS a non-deterministic op to "
+                             "run after logging a warning -- so a run could "
+                             "record deterministic: True and still not be "
+                             "reproducible. With this flag the op raises "
+                             "instead and names itself, which is the only "
+                             "way to find out which one is responsible. "
+                             "Expect it to abort the run if such an op is "
+                             "reached; that abort IS the diagnosis.")
     parser.add_argument("--bvd-reference-all-sampled", action="store_true",
                         help="Compute BVD's reference centre from every "
                              "SAMPLED client instead of only the verified "
@@ -1632,5 +1648,42 @@ def main():
     print(f"JSON: {out_dir / 'pilot_results.json'}")
 
 
+def _reexec_with_hash_seed() -> None:
+    """Restart this process with PYTHONHASHSEED set, once.
+
+    WHY A RE-EXEC AND NOT AN ASSIGNMENT. CPython reads PYTHONHASHSEED once,
+    at interpreter start-up, to pick its string-hash salt. Setting
+    os.environ["PYTHONHASHSEED"] from inside a running process changes only
+    what CHILD processes inherit; this interpreter keeps the randomised
+    salt it started with. end_to_end_pipeline did exactly that for months,
+    so every run recorded `deterministic: True` while string-keyed set and
+    dict iteration order still varied run to run. A re-run of one cell
+    moved its detector AUC by 0.0718, which is larger than any effect this
+    project is trying to measure.
+
+    The only fix available to a Python program is to start a new
+    interpreter with the variable already in the environment. The guard is
+    the variable itself, so this happens at most once; `os.execve` replaces
+    the process, so there is no parent left to wait on and no extra memory.
+
+    Set PYTHONHASHSEED yourself to override, including to "random" if you
+    deliberately want the old behaviour.
+    """
+    if os.environ.get("PYTHONHASHSEED") is not None:
+        return
+    env = dict(os.environ)
+    env["PYTHONHASHSEED"] = "0"
+    print("[determinism] PYTHONHASHSEED was unset; re-executing with "
+          "PYTHONHASHSEED=0 so string hashing is stable. "
+          "Set it yourself to skip this.", flush=True)
+    try:
+        os.execve(sys.executable, [sys.executable] + sys.argv, env)
+    except Exception as exc:  # noqa: BLE001 - never lose a run to this
+        print(f"[determinism] re-exec failed ({type(exc).__name__}); "
+              f"continuing WITHOUT a stable hash seed. This run is not "
+              f"reproducible.", flush=True)
+
+
 if __name__ == "__main__":
+    _reexec_with_hash_seed()
     main()

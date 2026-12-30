@@ -46,6 +46,10 @@ def _provenance() -> Dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - never fail a run over this
             out[name] = f"unavailable: {type(exc).__name__}"
     out.update(_code_version())
+    # Whether this process could actually be reproducible. Recorded because
+    # `deterministic: True` in the config says only that the flag was asked
+    # for, not that it took effect.
+    out["pythonhashseed"] = os.environ.get("PYTHONHASHSEED", "unset")
     return out
 
 
@@ -211,6 +215,12 @@ class PipelineConfig:
     # kernels, hash seed, in-process data loading and seeded client sampling.
     # Costs some speed, and is what makes "same seed" actually mean "same run".
     deterministic: bool = True
+    # Refuse non-deterministic kernels instead of warning about them.
+    # Default False because a missing deterministic kernel then RAISES
+    # mid-run, which would kill a 67-minute cell; set it when the point of
+    # the run is reproducibility and you want to be told, loudly, which op
+    # is responsible.
+    deterministic_strict: bool = False
 
     # Refuse to run when TAVS cannot promote within num_rounds. Disable only for
     # tests that build deliberately tiny pipelines to exercise plumbing; a real
@@ -397,11 +407,41 @@ class TAVSESPPipeline:
         # relies on, so those sources are pinned too when requested.
         if self.config.deterministic:
             os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-            os.environ["PYTHONHASHSEED"] = str(self.config.seed)
+
+            # PYTHONHASHSEED CANNOT BE SET FROM INSIDE THE PROCESS.
+            #
+            # This line used to be `os.environ["PYTHONHASHSEED"] = ...`,
+            # which is a no-op: CPython reads the variable once, at
+            # interpreter start-up, to decide its string-hash salt.
+            # Assigning it afterwards changes the environment that CHILD
+            # processes inherit and nothing about this one, so string hash
+            # ordering stayed randomised for the whole run while the config
+            # recorded `deterministic: True`.
+            #
+            # The launcher re-executes with it set (see
+            # experiments/pilot_skip_comparison.py). Here we only VERIFY,
+            # and record the answer, because a run that believes it is
+            # reproducible and is not is the failure that cost this project
+            # a week of forensics.
+            self._hashseed = os.environ.get("PYTHONHASHSEED")
+            if self._hashseed is None:
+                logger.warning(
+                    "PYTHONHASHSEED is not set in the environment, so string "
+                    "hash ordering is randomised and this run is NOT "
+                    "reproducible. Launch via experiments/pilot_skip_"
+                    "comparison.py, or set PYTHONHASHSEED before python "
+                    "starts.")
+
+            # warn_only=True PERMITS non-deterministic kernels: it downgrades
+            # the error and lets the op run. Strict mode raises instead, which
+            # names the culprit op rather than leaving it to a re-run.
+            _strict = bool(getattr(self.config, "deterministic_strict", False))
+            self._det_mode = "strict" if _strict else "warn_only"
             try:
-                torch.use_deterministic_algorithms(True, warn_only=True)
+                torch.use_deterministic_algorithms(True, warn_only=not _strict)
             except Exception as exc:  # older torch, or an op with no det. kernel
                 logger.warning(f"Could not enable deterministic algorithms: {exc}")
+                self._det_mode = f"unavailable: {type(exc).__name__}"
             torch.backends.cudnn.deterministic = True
             torch.backends.cudnn.benchmark = False
 
