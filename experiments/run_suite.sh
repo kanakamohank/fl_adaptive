@@ -45,9 +45,28 @@ if [ "$FORCE" = "0" ]; then
 fi
 
 echo
+# Parallel workers when pytest-xdist is installed, serial when it is not.
+# NOT hard-required: the Mac venv that runs the experiments does not have
+# it, and a missing dev dependency must not stop the suite from running.
+#
+# Safe to parallelise only because the cell index now writes a PER-PROCESS
+# temp file (verify_claims.py _save_index). With the old fixed ".tmp" path
+# four workers published each other's partial files -- see
+# src/tests/test_cell_index_concurrency.py.
+XDIST=""
+if [ "${NO_XDIST:-0}" != "1" ] && \
+   $PY -c "import xdist" >/dev/null 2>&1; then
+  WORKERS=${WORKERS:-auto}
+  XDIST="-n $WORKERS --dist loadfile"
+  echo "running in parallel (-n $WORKERS); set NO_XDIST=1 for a serial run"
+else
+  echo "running serially (pytest-xdist not installed)"
+fi
+
 LOG=$(mktemp)
-$PY -m pytest src/tests -q --ignore=src/tests/test_phase5_scalability.py "$@" \
-  2>&1 | tee "$LOG"
+# shellcheck disable=SC2086
+$PY -m pytest src/tests -q --ignore=src/tests/test_phase5_scalability.py \
+  $XDIST "$@" 2>&1 | tee "$LOG"
 SUMMARY=$(grep -E "[0-9]+ (passed|failed)" "$LOG" | tail -1)
 # THE OPTIONAL LEADING GROUP MATTERS. This read
 #   s/.*[^0-9]\([0-9]\+\) failed.*/\1/p

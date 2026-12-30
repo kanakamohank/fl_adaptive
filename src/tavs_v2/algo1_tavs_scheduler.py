@@ -1,6 +1,7 @@
 import math
 import hashlib
-from typing import List, Dict, Tuple, Set
+import warnings
+from typing import Callable, Dict, List, Optional, Set, Tuple
 import numpy as np
 
 class TavsScheduler:
@@ -309,10 +310,100 @@ class TavsScheduler:
         self.clean_streaks: Dict[str, int] = {}        # Track k_trust
         self.appearances_since_verified: Dict[str, int] = {}
         self.last_verified_round: Dict[str, int] = {}
-        
+
+        # Stable-identity plumbing for the verification roll. The strategy
+        # sets `identity_resolver` to the cid -> partition-id lookup once
+        # its partition map is ready, and `require_stable_identity` to True
+        # under deterministic sampling. Left unset here so the scheduler
+        # stays usable standalone (unit tests, mock managers), where the
+        # roll falls back to the cid with a one-time warning. See
+        # _csprng_roll for why the fallback is not silent.
+        self.identity_resolver: Optional[Callable[[str], object]] = None
+        self.require_stable_identity: bool = False
+        self._warned_unstable_identity: bool = False
+
+    def _stable(self, client_id):
+        """The run-invariant identity of a client, or None if unknown.
+
+        One resolution point for every cid-keyed decision in this class.
+        There are two: the verification roll and the Phase-2 tie-break.
+        Having two call sites resolve separately is how the roll got fixed
+        while the tie-break stayed broken.
+        """
+        resolver = getattr(self, "identity_resolver", None)
+        return None if resolver is None else resolver(client_id)
+
     def _csprng_roll(self, client_id: str, round_num: int) -> float:
-        """Cryptographically secure pseudorandomness under TSA (Assumption 1)."""
-        seed_data = f"{self.master_key.decode()}_{client_id}_{round_num}".encode()
+        """Cryptographically secure pseudorandomness under TSA (Assumption 1).
+
+        Keyed on a STABLE identity, not on `client_id`.
+
+        MEASURED DEFECT (2026-12-30). This hashed the Flower cid, which
+        Flower draws from os.urandom for every simulation call
+        (in_memory_linkstate.py:185 -> supercore/corestate/utils.py:47).
+        Two runs of the same seed, same commit and the same
+        PYTHONHASHSEED therefore handed every client a different roll:
+        between results/det_probe_c and results/det_probe_d, 25,000 of
+        25,000 client-rounds differed, the verified set agreed on 71 of
+        500 rounds, and the scored-row populations were ~85% disjoint
+        (Jaccard 0.1478).
+
+        The cohort SAMPLER was already immune because it draws
+        partition-ids (tavs_esp_strategy.py:928). The scheduler was not.
+        `identity_resolver` closes that asymmetry: the strategy sets it to
+        the cid -> partition-id map once _ensure_partition_map latches
+        "ready".
+
+        Under `require_stable_identity` an unresolvable cid RAISES rather
+        than quietly falling back, mirroring _sample_cohort's "failed"
+        latch. A silent per-client fallback is worse than a total failure:
+        one non-reproducible client in fifty is far harder to notice.
+
+        SECURITY NOTE, corrected 2026-12-30. An earlier version of this
+        docstring claimed the client "knows its own partition-id either
+        way, just as it knew its own cid". That is WRONG and the
+        difference matters. A client is handed its partition-id directly
+        (`end_to_end_pipeline.py:705`, `node_config["partition-id"]`), but
+        nothing ever sends it the cid -- `configure_fit`'s config dict
+        carries no cid field. So this change moves the roll's second input
+        from something the client cannot see to something it can.
+
+        What the roll's unpredictability now rests on, entirely:
+        `master_key`. That is a fixed literal, `b'default_key'`
+        (`tavs_esp_strategy.py:77`), never overridden anywhere in
+        `experiments/` or the configs. So under TSA Assumption 1 the roll
+        is, as of this change, computable by a client that knows the
+        source. No attacker in this repo does that -- the attack code is
+        ours -- so no measured result is affected. But the paper cannot
+        claim the roll is unpredictable to the client until `master_key`
+        is a real per-run secret. See TODO.md.
+
+        Reproducibility was the blocking problem and this fixes it; the
+        secrecy gap is recorded rather than traded away silently.
+        """
+        ident = self._stable(client_id)
+        if ident is None:
+            if getattr(self, "require_stable_identity", False):
+                raise RuntimeError(
+                    f"_csprng_roll: no stable identity for client "
+                    f"{client_id!r}. Refusing to fall back to the cid, "
+                    f"which Flower regenerates every run and which made "
+                    f"the verification schedule non-reproducible. Either "
+                    f"the partition map is incomplete or this proxy "
+                    f"joined after it was built."
+                )
+            if not getattr(self, "_warned_unstable_identity", False):
+                self._warned_unstable_identity = True
+                warnings.warn(
+                    "_csprng_roll has no identity_resolver, so the "
+                    "verification roll is keyed on the Flower cid. The "
+                    "cid is regenerated every run, so this schedule is "
+                    "not reproducible across runs. Expected only for mock "
+                    "client managers and unit tests.",
+                    RuntimeWarning, stacklevel=2,
+                )
+            ident = client_id
+        seed_data = f"{self.master_key.decode()}_{ident}_{round_num}".encode()
         return int(hashlib.sha256(seed_data).hexdigest()[:8], 16) / 0xFFFFFFFF
 
     def bayesian_posterior_weight(self, t_i: float) -> float:
@@ -444,8 +535,18 @@ class TavsScheduler:
         # replay harness across PYTHONHASHSEED 0/1/2, selectivity moved
         # +11.5 / +12.1 / +11.1 points and the skip rate 31.9 / 31.5 / 32.2%.
         # Small, but it means results were not reproducible.
+        # The tie-break key goes through _stable, not str(c). It was
+        # str(c) -- the cid -- which Flower regenerates every run, so ties
+        # were broken on a per-run-random string and a different client
+        # was demoted on each re-run. Same defect as the verification
+        # roll; this is the site that was missed when the roll was fixed
+        # (docs/SESSION_RULES.md rule 4). Reachable only under
+        # verification_policy="tiered"; `backoff` and `uniform` return
+        # before Phase 2, which is why no campaign arm was affected.
         sorted_promoted = sorted(
-            P, key=lambda c: (self.get_effective_trust(c, round_num), str(c)))
+            P, key=lambda c: (self.get_effective_trust(c, round_num),
+                              str(self._stable(c) if self._stable(c)
+                                  is not None else c)))
         
         # Iteratively demote until the budget condition holds
         while True:

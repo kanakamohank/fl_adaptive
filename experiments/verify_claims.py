@@ -180,7 +180,15 @@ def _index():
 def _save_index():
     try:
         os.makedirs(os.path.dirname(_INDEX_PATH), exist_ok=True)
-        tmp = _INDEX_PATH + ".tmp"
+        # PER-PROCESS temp name. This was a fixed ".tmp", which is atomic
+        # for ONE writer and corrupting for several: under `pytest -n 4`
+        # four workers open the same path, interleave their writes, and
+        # each then os.replace()s whatever the file happens to hold onto
+        # the real index. The next read gets a truncated or spliced JSON
+        # and either throws or -- worse -- parses as a short index, which
+        # silently drops cells from every claim. Found when enabling
+        # xdist on 2026-12-30, before it ran, not after.
+        tmp = f"{_INDEX_PATH}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
             json.dump({"fingerprint": _fingerprint(), "cells": _INDEX}, f)
         os.replace(tmp, _INDEX_PATH)          # atomic: never a half file

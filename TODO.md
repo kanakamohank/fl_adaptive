@@ -589,3 +589,28 @@ Backoff decision branches, 4000 client-rounds: bootstrap 12.5%, `theta_low`
 ESP at `k_m=16` injects cosine error sd 0.0774 (`cifar_cnn`). The cosine
 signal's own per-round gap is +0.00017 against a within-round sd of 0.00019,
 so a post-ESP cosine detector is impossible at any affordable `k`.
+
+## 8. `master_key` must become a real per-run secret (opened 2026-12-30)
+
+The verification roll is `sha256(master_key + partition_id + round)`. Until
+2026-12-30 the second input was the Flower cid, which the client is never
+sent, so the roll was unpredictable to it regardless of `master_key`. The
+cid was also regenerated every run, which made the whole schedule
+non-reproducible — the defect that forced the change.
+
+Now the client is handed its partition-id directly
+(`end_to_end_pipeline.py:705`), so the roll is computable by anyone who
+knows `master_key`. It is the fixed literal `b'default_key'`
+(`tavs_esp_strategy.py:77`), never overridden in `experiments/` or the
+configs (checked: `grep -rn master_key experiments/ run_experiments.py`
+finds only a docstring).
+
+**Measured impact: none.** All attack code in this repo is ours and none of
+it reads `master_key`. No result changes.
+
+**What it blocks:** the write-up cannot claim the decoy roll is
+unpredictable to the client under TSA Assumption 1. Either make
+`master_key` a per-run secret not derivable from the client's own state, or
+state the assumption as "the server holds a secret the client does not",
+and say that the shipped default does not meet it.
+
