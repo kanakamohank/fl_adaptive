@@ -121,9 +121,19 @@ push_results() {   # push_results <message>
 if [ "$ALLOW_DIRTY" != "1" ] && [ -n "$(git status --porcelain -- ':!results')" ]; then
   echo "REFUSING TO START: the working tree is dirty outside results/."
   echo "All four earlier probes recorded git_dirty=true, so their sha"
-  echo "pinned nothing (docs/SESSION_RULES.md rule 7). Commit or stash,"
-  echo "or set ALLOW_DIRTY=1 if you accept an unpinned run."
+  echo "pinned nothing (docs/SESSION_RULES.md rule 7)."
+  echo
   git status --porcelain -- ':!results'
+  echo
+  echo "Pick one:"
+  echo "  git stash -u                 # set it aside; 'git stash pop' later"
+  echo "  mv <file> ~/                  # a scratch file that is not repo work"
+  echo "  git add -A && git commit      # it IS repo work"
+  echo "  ALLOW_DIRTY=1 $0 ${1:-}       # run anyway, sha pins nothing"
+  echo
+  echo "A '??' line is an UNTRACKED file. It usually cannot change the run --"
+  echo "but a .py at the repo root can shadow a module of the same name, so"
+  echo "this does not auto-pass it. Check nothing imports it, then stash."
   exit 1
 fi
 SHA=$(git rev-parse HEAD)
