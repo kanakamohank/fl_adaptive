@@ -45,6 +45,58 @@ def _provenance() -> Dict[str, Any]:
             out[name] = __import__(name).__version__
         except Exception as exc:  # noqa: BLE001 - never fail a run over this
             out[name] = f"unavailable: {type(exc).__name__}"
+    out.update(_code_version())
+    return out
+
+
+def _code_version() -> Dict[str, Any]:
+    """Which code produced this run: commit, dirtiness, and the branch.
+
+    WHY THIS EXISTS. Until 2026-12-30 a run recorded its host and library
+    versions and nothing about the CODE. When the z = 1 repair arm split
+    into two groups of seeds that disagreed, "which commit produced these
+    cells?" could not be answered from the artefacts at all: the only way
+    to date a cell was to look at which keys its scheduling_history rows
+    happened to carry, and by that fingerprint the published arm turned
+    out to be mixed across three code generations without anyone knowing.
+    A forensic investigation that should have been one field lookup took
+    a full review.
+
+    `git_dirty` matters as much as the sha. A run launched from a working
+    tree with uncommitted edits is NOT the commit it names, and that is
+    the common case while developing -- so record it rather than implying
+    a clean checkout.
+
+    Best-effort like the rest of _provenance: every failure is recorded as
+    a value, never raised. git may be absent, the run may be from a
+    tarball with no repository, or the subprocess may hang on a network
+    filesystem -- hence the timeout. Losing a 67-minute run to a
+    provenance probe would be absurd.
+    """
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+
+    def _git(*args, timeout=5):
+        return subprocess.run(("git",) + args, cwd=here, capture_output=True,
+                              text=True, timeout=timeout)
+
+    out: Dict[str, Any] = {}
+    try:
+        p = _git("rev-parse", "HEAD")
+        out["git_sha"] = (p.stdout.strip() if p.returncode == 0
+                          else f"unavailable: rc={p.returncode}")
+        # --porcelain is empty exactly when the tree is clean. Untracked
+        # files count: a new module that the run imported is a code
+        # difference the sha does not capture.
+        p = _git("status", "--porcelain", "-uall")
+        out["git_dirty"] = (bool(p.stdout.strip()) if p.returncode == 0
+                            else "unknown")
+        p = _git("rev-parse", "--abbrev-ref", "HEAD")
+        if p.returncode == 0:
+            out["git_branch"] = p.stdout.strip()
+    except Exception as exc:  # noqa: BLE001 - never fail a run over this
+        out.setdefault("git_sha", f"unavailable: {type(exc).__name__}")
+        out.setdefault("git_dirty", "unknown")
     return out
 
 

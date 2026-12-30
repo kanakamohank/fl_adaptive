@@ -463,52 +463,92 @@ is a design decision, not an experiment.
 
 ---
 
-## 6. Extend the z = 1 reference-set repair to 10 seeds — **this one gates the headline**
+## 6. Resolve the z = 1 repair arm — **this one still gates the headline**
 
-> **Added 2026-12-29. Highest priority of anything open here**, because it
-> decides whether `FINAL_POSITION.md`'s central claim is *established* or
-> merely *supported*.
+> **Ran to 10 seeds 2026-12-30. The answer is ambiguous, so this item
+> stays open and changes shape.** It was "extend to 10 seeds"; it is now
+> "resolve a batch effect".
 >
-> **Why it matters.** The headline reads: *"a schedule can only concentrate
-> checks where a detector points, and ours operates at chance (AUC
-> 0.5151)."* §4.4 then shows that detector was **starved of peers** — it
-> compared each client only against others verified that round, and under
-> rationing there are often none. So the sentence now rests on a
-> configuration we have shown to be defective.
+> **What the 10 seeds gave.** Pooled AUC **0.5311** repaired against
+> **0.5151** published. Seed-paired: **+0.0142, 6/10, p = 0.4336** against
+> a floor of 0.0020.
 >
-> **What exists already.** A z = 1 repair arm is on disk with **3 of 10
-> seeds**: pooled AUC **0.5960** against the published **0.5151**, higher
-> on all three seeds (per seed: published [0.5584, 0.5240, 0.4967],
-> repaired [0.6813, 0.5370, 0.5618]). At 3 seeds the exact test's floor is
-> **0.2500**, so p = 0.2500 is **untestable by construction**. It is a
-> measurement, not a result.
+> **Why that is not the clean null it looks like.** Three things, all
+> measured:
+> 1. **Power.** The test could only have detected **≥ +0.055 AUC** at 80%
+>    power; 95% CI **[−0.025, +0.053]**. It is "no effect detected", not
+>    "no effect", and the CI still admits an effect of the size that would
+>    matter.
+> 2. **A matched contrast disagrees.** On the **2,492** client-rounds both
+>    arms actually scored (keyed by round + `client_config_id`), the gain
+>    is **+0.0333, 7/10 seeds, p = 0.0293**. That subset is
+>    post-treatment, so it is not unbiased — but it is the closest
+>    like-for-like comparison available and it points the other way.
+> 3. ~~**The effect tracks the run batch.**~~ **WITHDRAWN 2026-12-30 — it
+>    tracks the SEED, not the batch.** Seeds 1-3 score a higher BVD AUC in
+>    **every 10-seed arm in `results/long500`**, including arms with no
+>    connection to the repair:
 >
-> **Why it is not already settled by the z = 10 arm.** That arm is at
-> **ten times** the attack dose. It establishes the repair's *mechanism*
-> (0.6458 → 0.9108, 10/10, p = 0.0020) but says nothing about its size at
-> the dose this campaign actually runs.
+>    | arm | mean(1-3) | mean(4-10) | diff | perm p |
+>    |---|---|---|---|---|
+>    | RUNG1B_B published | 0.5263 | 0.5087 | +0.0176 | 0.3167 |
+>    | RUNG1B_B repaired | 0.5934 | 0.5003 | +0.0931 | 0.0333 |
+>    | RUNG1B_U uniform | 0.5256 | 0.5008 | +0.0248 | 0.2500 |
+>    | SIGNFLIP_B | 0.5308 | 0.5040 | +0.0268 | 0.1167 |
+>    | SIGNFLIP_U | 0.7439 | 0.7098 | +0.0341 | **0.0167** |
 >
-> **The two outcomes, written down before the run:**
-> - AUC stays near chance (~0.5–0.6, not significant at 10 seeds) → the
->   corollary is **established**: even a correctly configured detector is
->   at chance here, so the ceiling argument holds on its own terms.
-> - AUC rises clear of chance and the lift is significant → the headline's
->   second sentence **fails**: the detector was not at chance, it was
->   mis-configured, and the ceiling argument must be rewritten around the
->   repaired detector.
+>    Five arms, same sign, different policies and a different attack.
+>    SIGNFLIP_U has nothing to do with `refall` and splits at p = 0.0167.
+>    The honest reading is that low seeds draw Dirichlet partitions where
+>    attackers are more separable. **Pairing by seed already removes it**,
+>    which is why the paired test is the one that counts. The split is
+>    also fragile: dropping seed 1 takes it from +0.0755 (p = 0.0250) to
+>    +0.0475 (p = 0.1111).
+>
+> 4. **What the forensics DID find is a process defect, not a data one.**
+>    Runs record `hostname, platform, python, torch, flwr, ray, numpy` and
+>    **no git sha** (`end_to_end_pipeline.py:30-47`), so "which code
+>    produced this cell" is unanswerable from the artefacts. The published
+>    arm is itself mixed across three code generations, detectable only by
+>    which keys its `scheduling_history` rows carry. `long500_gate.py:269`
+>    runs three checks on the newest cell only; nothing checks that an
+>    arm's cells ran on the same code or carry the same config fields.
+
+> **WHAT ACTUALLY SETTLES IT, now that the batch theory is withdrawn:
+> power.** The open question is no longer contamination, it is that the
+> paired test could only have detected **≥ +0.055 AUC** at 80% power while
+> the 95% CI is **[−0.025, +0.053]**. Repaired seeds 11–20 at z = 1 take
+> the minimum detectable effect to about **0.037**. Cost 10 cells ≈
+> **11.2 h**. Cheaper first check: **re-run repaired seed 1 alone on
+> today's HEAD (~1 h)** — it is the largest outlier (0.6813 against 0.5811
+> next) and carries 37% of the split. If it returns ≈0.68 the seed
+> explanation is confirmed; if ≈0.50, the 12-21 cells came from something
+> that no longer exists.
+> Prep: `python3 experiments/preflight_kets.py --refall --seeds 11,...,20`
+> (it matches the arm's instrument setting automatically).
+>
+> **Outcomes, written down first:**
+> - Pooled gain stays small and non-significant at n = 20, and the batch
+>   covariate is flat → the corollary is **established**; the 1–3 result
+>   was noise.
+> - The gain holds at n = 20 → the headline's second sentence **fails**:
+>   the detector was mis-configured, not at chance, and the ceiling
+>   argument must be rebuilt on the repaired detector.
+> - The batch covariate is significant → something about the environment
+>   changed between runs, and **every paired comparison in this project
+>   that spans batches needs re-checking**. That would be the most
+>   important finding of the three.
 >
 > Either way the first sentence — scheduling does not beat a cost-matched
-> fixed rate — is untouched; that is measured directly.
+> fixed rate — is untouched; it is measured directly.
 >
-> **Cost:** 7 cells × 67.5 min ≈ **7.9 h**. Prep with
-> `python3 experiments/preflight_kets.py --refall` (no `--dose`), which
-> emits the command and checks it parses. Score with
-> `verify_detector_cohort.py` and the refall filter.
->
-> **Note on the existing 3 cells:** they were run WITHOUT
-> `--log-kets-temporal`, unlike the z = 10 repair arm. The instrument
-> changes no decision, but the 7 new cells must match the 3 existing ones
-> or the arm is not one experiment — the preflight checks this.
+> **Controls that did hold, and are not in doubt:** the repair acted
+> (rows scoring exactly 0 go 1,419 → 0; all 2,492 shared client-rounds
+> have a different `max_z`), the structural zeros are worth only +0.0021
+> on their own, and accuracy did not move (0.5699 vs 0.5697, p = 0.9180).
+> Recall fell 0.1518 → 0.0706 (10/10, p = 0.0020) purely because `tau_z`
+> is a fixed threshold and median `max_z` fell 31% — at a matched flag
+> rate the repaired arm is better on both recall and precision.
 
 ---
 

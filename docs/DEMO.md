@@ -379,9 +379,17 @@ moved** (0.7849 → 0.7893), so the reversal is entirely BVD's.
 
 **Beat 3 — the placebo, and this is your strongest point.** The two arms
 are *separate 500-round simulations*; plenty differs. So we found a case
-where the change **cannot possibly** matter: rounds where **all 10 clients
-were verified**. There, "verified clients" and "everyone who reported" are
-the same ten people — the flag changes nothing by construction.
+where the **scoring rule** is identical: rounds where **all 10 clients were
+verified**. There, "verified clients" and "everyone who reported" are the
+same ten people, so the flag changes nothing about how a score is computed.
+
+> **State the limit precisely, because an examiner will.** The *rows* are
+> not identical — the two runs diverged, so the updates being scored
+> differ (measured: 0 of 140 shared cohort-10 client-rounds have the same
+> score). What the control isolates is the **rule**: when the rule is the
+> same and the runs still differ, the AUC difference is ~0. That is the
+> right test for "is this just run-to-run divergence?", and it is not a
+> claim that the two arms are identical there.
 
 **Right panel** — the gain by exact cohort size:
 
@@ -409,14 +417,17 @@ Saying these yourself is worth more than any extra experiment.
    catch, the gain is **+0.1244** (10/10 seeds, $p = 0.0020$).
 
 2. **The repair is established at $z = 10$, not at our campaign dose.** At
-   $z = 1$ we have **3 of 10 seeds**: 0.5151 → **0.5960**, higher on all
-   three, but $p = 0.2500$ against a floor of 0.2500 — **untestable**. The
-   remaining 7 seeds (~7.9 h) are `TODO.md` item 6.
+   $z = 1$ the arm now has all 10 seeds and the answer is **ambiguous**:
+   pooled AUC **0.5311** vs 0.5151, seed-paired **+0.0142, 6/10,
+   $p = 0.4336$** — but on the **2,492** client-rounds both arms actually
+   scored, **+0.0333, 7/10, $p = 0.0293$**. The two contrasts disagree.
 
-3. **This weakens our own headline.** *"Our detector operates at chance"*
-   is now a statement about **one configuration**. 0.5960 is still near
-   chance, so the conclusion probably survives — but it is **supported,
-   not established**.
+3. **And the effect tracks the run batch.** Seeds 1–3 (run 21 Dec):
+   **+0.0670**. Seeds 4–10 (run 29 Dec): **−0.0085**. Permutation
+   $p = 0.025$, post-hoc. Nothing in the configs or the commits between
+   them explains it. Until that is resolved, *"our detector operates at
+   chance"* is **supported, not established** — `TODO.md` item 6 asks for
+   seeds 11–20 in one batch.
 
 4. **The flag changes three things, not one:** the width of the comparison
    group, *and* it enables leave-one-out (disabled below cohort 3), *and*
@@ -463,7 +474,7 @@ fail."*
 |---|---|
 | *"Isn't +0.2650 just two different runs?"* | The cohort-10 placebo: **+0.0026** where the change cannot act. And holding the cohort mix fixed, the gain is still **+0.2386**, 10/10 seeds. |
 | *"How much does it help in practice?"* | **+0.1244**, not +0.2650 — most checks land on attackers already caught. |
-| *"Is your headline still true?"* | First half yes, measured directly. Second half: **supported, not established**, pending 7 seeds. |
+| *"Is your headline still true?"* | First half yes, measured directly. Second half: **supported, not established** — the z = 1 repair arm disagrees with itself (pooled p = 0.4336, matched rows p = 0.0293) and the effect tracks the run batch. |
 | *"Why not a log-rank test?"* | The curves cross (figure 2), so proportional hazards fails. |
 | *"Why AUC, not accuracy?"* | AUC needs no threshold; the cut-off is a separate design choice. |
 | *"Can attackers exploit the wider centre?"* | In principle yes — they are in it. Sound at 20%, untested above. |

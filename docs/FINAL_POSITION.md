@@ -26,35 +26,70 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > schedule can only concentrate checks where a detector points, and ours
 > operates at chance (AUC 0.5151).**
 
-> ### ⚠ The second sentence is weaker than it was (2026-12-29)
+> ### ⚠ The second sentence is weaker than it was (2026-12-29, updated 2026-12-30)
 >
 > **The first sentence stands.** "Scheduling does not beat a fixed rate at
 > matched cost" is a separate, directly measured result and nothing below
 > touches it.
 >
-> **The second sentence now rests on a detector we have shown was
+> **The second sentence rests on a detector we have shown was
 > mis-configured.** AUC 0.5151 is still exactly what the published
 > configuration gives — `verify_claims.py` reproduces it. But §4.4 shows
 > that configuration was starving BVD: it compared each client only
 > against others *verified* that round, and under rationing there are
 > often none. Repairing that at z = 10 took BVD from 0.6458 to **0.9108**.
 >
-> **At the campaign dose the repair has been run on only 3 of 10 seeds.**
-> Those three give pooled AUC **0.5960** against 0.5151, higher in all
-> three — but the exact test's floor at 3 seeds is **0.2500**, so
-> **p = 0.2500 is untestable by construction**. It is a measurement, not a
-> result.
+> **The z = 1 repair arm now has all 10 seeds, and the answer is
+> AMBIGUOUS — not the clean null the 3-seed result suggested.** Two
+> contrasts on the same data disagree:
 >
-> **So the honest reading today:** 0.5960 is still close to chance, so the
-> conclusion probably survives — but "our detector operates at chance" is
-> now a statement about *one configuration of one detector*, not about
-> what this setup can achieve. Until the remaining 7 seeds are run
-> (~7.9 h, `preflight_kets.py --refall` without `--dose`), treat the
-> corollary as **supported but no longer established**.
+> | contrast | mean change | seeds | exact p |
+> |---|---|---|---|
+> | pooled, all scored rows | **+0.0142** | 6/10 | **0.4336** |
+> | matched client-rounds only (2,492 shared) | **+0.0333** | 7/10 | **0.0293** |
 >
-> Source: `verify_claims.load(**RUNG1B_B)` with and without `refall=True`,
-> scored by `verify_detector_cohort.auc` over all BVD-scored client-rounds
-> (10,895 published rows; 2,392 repaired rows).
+> Pooled AUC is **0.5311** repaired against **0.5151** published.
+>
+> **Why neither is decisive.** (a) The pooled test could only have
+> detected an effect of **≥ +0.055 AUC** at 80% power; its 95% CI is
+> **[−0.025, +0.053]**, which still admits an effect of the size that
+> would matter. So it is "no effect detected", not "no effect". (b) The
+> matched-row contrast conditions on being scored in both arms, which is
+> post-treatment, so it is a selected subset rather than an unbiased
+> estimate. (c) ~~The effect tracks the run batch.~~ **Withdrawn
+> 2026-12-30: it tracks the SEED, not the batch.** Seeds 1–3 score a
+> higher BVD AUC in **all five** 10-seed arms in `results/long500`,
+> including `SIGNFLIP_U`, which uses a different attack and no repair
+> (+0.0341, permutation p = 0.0167); the five are +0.0176, +0.0931,
+> +0.0248, +0.0268, +0.0341, same sign throughout. Low seeds appear to
+> draw data partitions where attackers are more separable. **Pairing by
+> seed already removes this**, which is why the paired test is the one
+> that counts, and the split is fragile anyway — dropping seed 1 takes it
+> from p = 0.0250 to p = 0.1111.
+>
+> **So the corollary stays SUPPORTED, not established — but now for one
+> reason, not three: statistical power.** The repaired
+> detector is near chance at this dose on every reading (0.5311 pooled,
+> and 0.5061 on the newly scoreable cohort-1 rows), so the ceiling
+> argument is very unlikely to be overturned — but the arm disagrees with
+> itself and that must be resolved before the word "established" is used.
+> `TODO.md` item 6 now asks for seeds 11–20 in one batch.
+>
+> **Controls that did hold.** The repair unambiguously acted: rows scoring
+> exactly 0 go **1,419 (13.02%) → 0**, and **all 2,492** shared
+> client-rounds have a different `max_z`. (The structural zeros themselves
+> are worth only **+0.0021** AUC, so their removal is not the mechanism.)
+> The operating point got worse while the ranking did not: recall
+> **0.1518 → 0.0706** (10/10 seeds, p = 0.0020) because `tau_z` is a fixed
+> threshold and median `max_z` fell 31%; at a **matched flag rate** the
+> repaired arm is better on both axes (recall 0.1643 vs 0.1518, precision
+> 0.2357 vs 0.2092). Accuracy did not move (0.5699 vs 0.5697, p = 0.9180).
+>
+> **Correction.** An earlier version of this box reported the 3-seed
+> figure (pooled 0.5960, 3/3 seeds up) and said the conclusion "probably
+> survives". At 10 seeds the pooled figure is **0.5311**. The 3-seed
+> number was not merely noisy — those three cells are the batch that
+> carries the entire effect, which is now the open question.
 
 The corollary is the part worth defending, because it generalises beyond
 this implementation: **the ceiling on any verification schedule is the
