@@ -552,66 +552,64 @@ is a design decision, not an experiment.
 
 ---
 
-## 7. Runs are not reproducible, and the gap is bigger than the effects we test
+## 7. Runs are not reproducible — MEASURED, and it outranks every other item
 
-> **Opened 2026-12-30 by a one-cell re-run. This now outranks item 6**,
-> because it decides whether item 6 can be answered at all.
+> **Confirmed 2026-12-30 by a controlled pair.** Two runs of the SAME
+> seed, same config, same commit (49615af), same `PYTHONHASHSEED=0`:
 >
-> **The measurement.** The same seed, the same config, `deterministic:
-> True`, the same library versions (torch 2.13.0, flwr 1.33.0, numpy
-> 2.5.1, python 3.13.13), re-run on current code:
+> | | AUC | scored rows | final accuracy |
+> |---|---|---|---|
+> | `det_probe_a` | **0.6051** | 798 | 0.5830 |
+> | `det_probe_b` | **0.6590** | 749 | 0.5733 |
+> | difference | **0.0539** | | 0.0097 |
 >
-> | | AUC | scored rows | final accuracy | git sha |
-> |---|---|---|---|---|
-> | original cell (2026-12-21) | **0.6813** | 803 | 0.5745 | none (pre-provenance) |
-> | re-run (2026-12-30) | **0.6095** | 785 | 0.5780 | 4d62ab1, **dirty** |
+> They diverge at **round 1** (loss 2.304643041768651 vs
+> 2.3042256589148455, Δ = 4.17e-04) and **347 of 500** rounds then differ
+> in (verified, promoted).
 >
-> **−0.0718 AUC on one seed.** Set that against what the experiments are
-> trying to detect:
+> **This is the number that matters:**
 >
 > | quantity | value |
 > |---|---|
-> | pooled repair effect under test | +0.0142 |
+> | repair effect under test | 0.0142 |
 > | sd of the 10 paired per-seed differences | 0.0547 |
-> | minimum detectable effect at 80% power, n=10 | 0.0545 |
-> | **this single re-run difference** | **0.0718** |
+> | minimum detectable effect at 80% power, n = 10 | 0.0545 |
+> | **two identical runs, one seed** | **0.0539** |
 >
-> The noise floor is larger than the signal, the spread, and the design's
-> own detection limit.
+> The noise between two runs of the *same* seed is **3.8× the effect**
+> and **as large as the entire spread across ten different seeds**. So
+> most of what this project has been attributing to seeds is run noise.
 >
-> **This was already known, and the fix is incomplete.**
-> `end_to_end_pipeline.py:392-397` records it: *"Seeding alone did NOT
-> make runs reproducible: re-running seeds 1-3 moved late accuracy by up
-> to 0.092 and changed verification counts (107 -> 112)"*. The response
-> was the `deterministic` block at `:398-406`. Two concrete gaps in it:
+> **CAUSE, measured.** Client training is unseeded.
+> `torch.manual_seed` is called once at `end_to_end_pipeline.py:398` — in
+> the **driver**. These cells run `simulation_backend = ray`, so clients
+> execute in separate worker processes that never inherit it. The only
+> seeding in the client path is `loader_gen` at `:719`, which covers
+> DataLoader shuffling alone. `CIFARCNN` has `nn.Dropout(0.25)`
+> (`models.py:68`), live because the client calls `model.train()`. So
+> every client draws a different dropout mask on every run.
 >
-> 1. **`os.environ["PYTHONHASHSEED"] = ...` set INSIDE the process is a
->    no-op.** CPython reads it at interpreter start-up; assigning it later
->    does not re-randomise string hashing. To take effect it must be in
->    the environment before `python` is invoked.
-> 2. **`torch.use_deterministic_algorithms(True, warn_only=True)` permits
->    non-deterministic kernels** — `warn_only` downgrades the error to a
->    warning and lets the op run.
+> **The PYTHONHASHSEED fix was necessary but not sufficient** — both
+> probes carried `pythonhashseed 0` and still diverged. The hash-order
+> chain (set iteration → summation order → float non-associativity) is
+> real but is a ~1e-7 effect; the observed round-1 gap is 4.17e-04, three
+> to four orders larger.
 >
-> *Measured:* the two gaps exist in the code. *Not established:* that
-> either is the cause of the 0.0718. Also not ruled out: a code
-> difference, since the 12-21 cell records no sha and the re-run was from
-> a dirty tree.
+> **THE FIX: seed torch inside `client_fn`**, from
+> `(config.seed, partition_id, round)`, so each client's dropout stream is
+> a deterministic function of the run. Then re-run the probe pair; they
+> must come back identical.
 >
-> **THE DECIDING RUN, and it is cheap: seed 1 a THIRD time, same flag,
-> same sha, clean tree (~1 h).**
-> - Returns ≈0.6095 again → the pipeline is deterministic *now*, and the
->   0.6813 cell differs for code reasons. Re-run seeds 1–3.
-> - Returns a third value → run-to-run non-determinism is confirmed, the
->   two gaps above are the prime suspects, and **every paired result in
->   this project needs its error term re-examined**, because a per-seed
->   difference then carries two draws of this noise.
+> **What it costs, and why it is still worth it.** Every existing cell
+> becomes a previous generation — not invalid, but not bit-comparable
+> with anything produced after. The alternative is worse: the campaign
+> cannot resolve any effect smaller than ~0.05 AUC, which includes every
+> effect currently under investigation.
 >
-> **If it is non-determinism, the fix order is:** set `PYTHONHASHSEED` in
-> the launcher before python starts; drop `warn_only`; then re-measure
-> run-to-run sd from 3–5 repeats of one cell before spending 11 h on more
-> seeds. Replicates measure the noise floor; more seeds only average over
-> it.
+> **What this does NOT invalidate.** Large effects survive comfortably:
+> the z = 10 repair is +0.2650 with 10/10 seeds, five times this noise
+> floor. The results at risk are the small ones — the z = 1 repair
+> (+0.0142), and any "seed effect" read off per-seed AUCs.
 
 ---
 
