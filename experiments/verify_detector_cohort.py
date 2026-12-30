@@ -128,6 +128,64 @@ def scores_by_cohort(docs):
     return atk, hon, total, total_at_one, zero_at_one
 
 
+def zs_by_cohort(docs):
+    """{cohort size: [bvd_max_z, ...]} for attackers and for honest rows.
+
+    Lifted out of main() on 2026-12-30 so the determinism probes score
+    through the SAME code as the published anchors instead of a copy. A
+    metric computed twice in two places is this repo's most-repeated bug
+    shape, so the extraction is the fix, not a convenience.
+    """
+    atk_z = defaultdict(list)
+    hon_z = defaultdict(list)
+    for doc in docs:
+        nv = {i + 1: int(r.get("num_verified") or 0)
+              for i, r in enumerate(doc["scheduling_history"])}
+        byz_cfg = set(doc["byzantine_client_config_ids"])
+        byz = {c for c, v in doc["cid_to_client_config_id"].items()
+               if v in byz_cfg}
+        osh = (doc.get("final_trust_state") or {}).get(
+            "oracle_signal_history") or {}
+        for rnd, clients in osh.items():
+            n = nv.get(int(rnd), 0)
+            for cid, rec in clients.items():
+                if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
+                    continue
+                (atk_z if cid in byz else hon_z)[n].append(
+                    float(rec["bvd_max_z"]))
+    return atk_z, hon_z
+
+
+def pooled_auc(atk_z, hon_z, pred=lambda k: True):
+    """AUC over the cohort sizes `pred` selects. Uses the shared `auc`."""
+    return auc([x for k in atk_z if pred(k) for x in atk_z[k]],
+               [x for k in hon_z if pred(k) for x in hon_z[k]])
+
+
+def score_path(glob_pattern):
+    """Score an arbitrary results tree (a probe run) through this code.
+
+    Returns (n_docs, n_rows, auc_all). `glob_pattern` is relative to the
+    repo root, e.g. 'results/det_probe_c/**/pipeline_results.json'. The
+    cell-identity filters are NOT applied: a probe directory holds one
+    arm by construction, and filtering it by RUNG1B_B would silently
+    return zero docs for a directory that is not in the campaign.
+    """
+    import glob as _g
+    import json as _j
+    docs = []
+    for p in sorted(_g.glob(os.path.join(_ROOT, glob_pattern),
+                            recursive=True)):
+        with open(p) as fh:
+            docs.append(_j.load(fh))
+    if not docs:
+        raise SystemExit(f"no pipeline_results.json under {glob_pattern}")
+    atk_z, hon_z = zs_by_cohort(docs)
+    rows = sum(len(v) for v in atk_z.values()) + sum(
+        len(v) for v in hon_z.values())
+    return len(docs), rows, pooled_auc(atk_z, hon_z)
+
+
 def main() -> int:
     ok = True
     docs = VC.load(**VC.RUNG1B_B)
@@ -196,35 +254,17 @@ def main() -> int:
     print("   like a stronger detector. AUC asks whether the SEPARATION")
     print("   improves or only the threshold moves.")
 
-    atk_z = defaultdict(list)
-    hon_z = defaultdict(list)
-    for doc in docs:
-        nv = {i + 1: int(r.get("num_verified") or 0)
-              for i, r in enumerate(doc["scheduling_history"])}
-        byz_cfg = set(doc["byzantine_client_config_ids"])
-        byz = {c for c, v in doc["cid_to_client_config_id"].items()
-               if v in byz_cfg}
-        # NOT `hist`: that name holds the cohort-size histogram built above,
-        # and shadowing it broke the anchor block below.
-        osh = (doc.get("final_trust_state") or {}).get(
-            "oracle_signal_history") or {}
-        for rnd, clients in osh.items():
-            n = nv.get(int(rnd), 0)
-            for cid, rec in clients.items():
-                if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
-                    continue
-                (atk_z if cid in byz else hon_z)[n].append(
-                    float(rec["bvd_max_z"]))
+    # Extracted to zs_by_cohort() so the probe scorer uses the same code.
+    # `hist` above holds the cohort-size histogram; the extraction also
+    # removes the shadowing hazard that once broke the anchor block.
+    atk_z, hon_z = zs_by_cohort(docs)
 
     _auc = auc            # module-level, shared with the KeTS scorer
 
-    def _pool(d, pred):
-        return [x for k in d if pred(k) for x in d[k]]
-
-    small = _auc(_pool(atk_z, lambda k: k < 3), _pool(hon_z, lambda k: k < 3))
-    big = _auc(_pool(atk_z, lambda k: k >= 5), _pool(hon_z, lambda k: k >= 5))
+    small = pooled_auc(atk_z, hon_z, lambda k: k < 3)
+    big = pooled_auc(atk_z, hon_z, lambda k: k >= 5)
     full = _auc(atk_z.get(10, []), hon_z.get(10, []))
-    allz = _auc(_pool(atk_z, lambda k: True), _pool(hon_z, lambda k: True))
+    allz = pooled_auc(atk_z, hon_z)
     print("   AUC, cohort < 3 : %.4f" % small)
     print("   AUC, cohort >= 5: %.4f" % big)
     print("   AUC, cohort = 10: %.4f  (full verification -- no rationing at all)" % full)
@@ -292,4 +332,32 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import argparse
+    _ap = argparse.ArgumentParser(description=__doc__)
+    _ap.add_argument(
+        "--score-path", action="append", default=None, metavar="GLOB",
+        help="Score an arbitrary results tree instead of running the "
+             "anchor checks, e.g. 'results/det_probe_c/**/"
+             "pipeline_results.json'. Repeat to compare trees; with two "
+             "or more, the gap between the first two is printed. Exits 1 "
+             "if two trees that should be identical are not.")
+    _a = _ap.parse_args()
+    if not _a.score_path:
+        sys.exit(main())
+    _res = []
+    for _g_pat in _a.score_path:
+        _n, _rows, _auc_all = score_path(_g_pat)
+        print("%-34s cells=%d rows=%d  AUC all=%.4f"
+              % (_g_pat.split("/")[1], _n, _rows, _auc_all))
+        _res.append((_g_pat, _n, _rows, _auc_all))
+    if len(_res) >= 2:
+        _d = abs(_res[0][3] - _res[1][3])
+        print("\n|AUC difference| between the first two: %.4f" % _d)
+        print("rows: %d vs %d (a row-count difference is itself a "
+              "divergence)" % (_res[0][2], _res[1][2]))
+        if _d == 0.0 and _res[0][2] == _res[1][2]:
+            print("IDENTICAL -- the run is reproducible on this metric")
+            sys.exit(0)
+        print("NOT IDENTICAL -- the run is still non-deterministic")
+        sys.exit(1)
+    sys.exit(0)
