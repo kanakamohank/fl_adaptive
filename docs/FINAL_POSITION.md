@@ -73,7 +73,22 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > and 0.5061 on the newly scoreable cohort-1 rows), so the ceiling
 > argument is very unlikely to be overturned — but the arm disagrees with
 > itself and that must be resolved before the word "established" is used.
-> `TODO.md` item 6 now asks for seeds 11–20 in one batch.
+> `TODO.md` item 6 asked for seeds 11–20 in one batch.
+>
+> **2026-12-30: adding seeds will not fix it, and we now know why.** Two
+> runs of the SAME seed, same config, same commit and same hash seed give
+> AUC **0.6051** and **0.6590** — a gap of **0.0539**, which is **3.8×**
+> the effect under test and as large as the entire spread across ten
+> different seeds (sd 0.0547). Client training is unseeded:
+> `torch.manual_seed` runs only in the driver
+> (`end_to_end_pipeline.py:398`) while clients execute in separate Ray
+> worker processes, and `CIFARCNN` applies `nn.Dropout(0.25)` in train
+> mode, so every client draws a different dropout mask on every run. The
+> per-run noise has to be removed before this question can be answered at
+> any number of seeds. See `TODO.md` item 7.
+>
+> **This does not touch §4.4.** The z = 10 repair is +0.2650 on 10 of 10
+> seeds — five times this noise floor.
 >
 > **Controls that did hold.** The repair unambiguously acted: rows scoring
 > exactly 0 go **1,419 (13.02%) → 0**, and **all 2,492** shared

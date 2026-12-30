@@ -18,6 +18,8 @@ and existing FL client implementations without breaking compatibility.
 
 import logging
 from typing import Dict, List, Tuple, Optional, Union, Any
+import random
+
 import numpy as np
 import torch
 from dataclasses import dataclass
@@ -100,6 +102,7 @@ class TAVSFlowerClient(NumPyClient):
                  train_loader = None,
                  test_loader = None,
                  partition_id: int = None,
+                 run_seed: int = None,
                  val_loader = None):
         """
         Initialize TAVS Flower client.
@@ -128,6 +131,9 @@ class TAVSFlowerClient(NumPyClient):
         self.test_loader = test_loader
         self.val_loader = val_loader
         self.partition_id = partition_id
+        # The run's seed, needed to make local training reproducible. See
+        # _seed_local_training below for why this is not optional.
+        self.run_seed = run_seed
 
         # Initialize underlying client based on type
         self.underlying_client = self._create_underlying_client()
@@ -220,6 +226,66 @@ class TAVSFlowerClient(NumPyClient):
         except Exception as e:
             logger.error(f"Client {self.config.client_id}: Error setting parameters: {e}")
 
+    def _seed_local_training(self, server_round: int) -> None:
+        """Make this client's local training reproducible.
+
+        WHY THIS EXISTS. `torch.manual_seed` is called once, in the DRIVER
+        (end_to_end_pipeline.setup_data_and_model). Under the Ray
+        simulation backend clients run in SEPARATE WORKER PROCESSES, which
+        never inherit it, and CIFARCNN applies nn.Dropout(0.25) in train
+        mode. So every client drew a fresh dropout mask on every run, and
+        two runs of the same seed diverged at round 1.
+
+        Measured before this fix, same seed, same config, same commit,
+        same PYTHONHASHSEED: detector AUC 0.6051 against 0.6590, a gap of
+        0.0539 -- 3.8x the effect the campaign was trying to measure, and
+        as large as the entire spread across ten different seeds.
+
+        The stream is keyed by (run seed, partition, round) so it is a
+        deterministic function of the experiment, and DIFFERENT for each
+        client and each round: seeding every client identically would make
+        their dropout masks and any other draws identical, which is a
+        different experiment, not a reproducible one.
+
+        The three components are BIT-PACKED into the 31 bits torch allows,
+        not mixed with primes. An earlier version used
+        `seed*1000003 + partition*10007 + round`, which collides as soon as
+        a component overruns its implied field: 100 partitions reach
+        100*10007 = 1000700 > 1000003, so (seed=2, partition=0, round=697)
+        and (seed=1, partition=100, round=0) share a stream. Packing makes
+        the injective range explicit instead of accidental.
+
+        Fields: seed 11 bits, partition 10, round 10. So distinct within
+        2048 run seeds, 1024 partitions and 1024 rounds. The campaign uses
+        10 seeds, 50 clients and 500 rounds, all inside that. Outside it
+        the values wrap, which is why the caps are asserted below.
+        """
+        if self.run_seed is None:
+            # Unseeded clients are NOT reproducible: each worker process
+            # starts from its own entropy, which is the defect this method
+            # exists to fix. Say so, the way the driver says it for
+            # PYTHONHASHSEED, instead of failing silently.
+            logger.warning(
+                "Client %s: run_seed is None, so local training draws "
+                "(dropout masks, any sampling) are NOT reproducible. Pass "
+                "run_seed to create_tavs_flower_client to pin them.",
+                getattr(getattr(self, "config", None), "client_id", "?"))
+            return
+        pid = self.partition_id if self.partition_id is not None else 0
+        if not (0 <= int(pid) < 1024 and 0 <= int(server_round) < 1024
+                and 0 <= int(self.run_seed) < 2048):
+            raise ValueError(
+                f"seeding key out of its injective range: run_seed="
+                f"{self.run_seed} (<2048), partition={pid} (<1024), "
+                f"round={server_round} (<1024). Widen the fields rather "
+                f"than letting two situations share a stream.")
+        s = ((int(self.run_seed) << 20)
+             | (int(pid) << 10)
+             | int(server_round)) & 0x7FFFFFFF
+        torch.manual_seed(s)
+        np.random.seed(s % (2 ** 32))
+        random.seed(s)
+
     def fit(self, parameters: NDArrays, config: Dict[str, Scalar]) -> Tuple[NDArrays, int, Dict[str, Scalar]]:
         """
         Train the model and return updated parameters.
@@ -228,6 +294,9 @@ class TAVSFlowerClient(NumPyClient):
         underlying client implementation.
         """
         try:
+            # Reproducibility: seed BEFORE any training draw. See
+            # _seed_local_training.
+            self._seed_local_training(int(config.get("server_round", 0) or 0))
             # DEBUG: Log incoming parameters from Flower
             logger.debug(f"Client {self.config.client_id}: FLOWER INPUT - "
                         f"parameters type: {type(parameters)}, length: {len(parameters) if hasattr(parameters, '__len__') else 'N/A'}")
@@ -465,6 +534,14 @@ class TAVSFlowerClient(NumPyClient):
                 device=self.config.device,
                 local_epochs=self.config.epochs,
                 lr=self.config.learning_rate,
+                # Without this the attacker's private generator is keyed
+                # on seed=0 for every run, so (for the attacks that draw
+                # noise -- `gaussian` is the only one, via
+                # projection_independent.py:253) all ten run seeds share
+                # one noise realisation and the seed-to-seed spread is
+                # understated. `alie` and `sign_flip` draw nothing, so the
+                # campaign arm is unaffected either way.
+                seed=int(self.run_seed or 0),
             )
 
         elif self.config.client_type == "distributed":
@@ -981,7 +1058,8 @@ def create_tavs_flower_client(config: TAVSClientConfig,
                              train_loader = None,
                              test_loader = None,
                              partition_id: int = None,
-                             val_loader = None) -> TAVSFlowerClient:
+                             val_loader = None,
+                             run_seed: int = None) -> TAVSFlowerClient:
     """
     Factory function to create TAVS Flower clients.
 
@@ -1003,4 +1081,5 @@ def create_tavs_flower_client(config: TAVSClientConfig,
         test_loader=test_loader,
         partition_id=partition_id,
         val_loader=val_loader,
+        run_seed=run_seed,
     )

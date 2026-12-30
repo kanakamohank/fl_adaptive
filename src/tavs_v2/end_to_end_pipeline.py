@@ -751,6 +751,11 @@ class TAVSESPPipeline:
                     test_loader=None,
                     partition_id=partition_id,
                     val_loader=val_loader,
+                    # Reproducibility: the client seeds its own torch/numpy/
+                    # random streams from (run seed, partition, round),
+                    # because under Ray it runs in a worker process that
+                    # never inherits the driver's torch.manual_seed.
+                    run_seed=self.config.seed,
                 ).to_client()
 
             except Exception as e:
