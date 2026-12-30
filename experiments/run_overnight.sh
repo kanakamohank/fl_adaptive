@@ -9,6 +9,9 @@
 # WHAT IT DOES, in order:
 #   0. refuse to start from a dirty tree (docs/SESSION_RULES.md rule 7)
 #   1. probe pair E/F: two IDENTICAL single-seed runs, same config, same sha
+#      (~68 min each -- MEASURED from total_time_seconds, not estimated;
+#      do NOT read sum(round_times), which is ~19x larger because it adds
+#      up the parallel clients' time rather than wall clock)
 #   2. compare them. If they differ, STOP -- there is no point spending 15
 #      hours on arms whose noise floor is larger than the effect
 #   3. the z=1 repair arm, 10 seeds, into a FRESH directory
@@ -141,12 +144,13 @@ say "starting at $SHA (branch $(git rev-parse --abbrev-ref HEAD)), pushing resul
 
 if [ "$MODE" = dry ]; then
   echo "PLAN:"
-  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~45 min)"
-  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~45 min)"
+  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~68 min)"
+  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~68 min)"
   echo "  3. compare E vs F; stop unless identical"
-  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~7.5 h)"
-  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~7.5 h)"
-  echo "  total ~16.5 h"
+  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~11.3 h)"
+  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~11.3 h)"
+  echo "  total ~25 h  (68.2 min/cell measured: total_time_seconds over"
+  echo "               152 long500 cells, median 67.5, min 64.3, max 77.2)"
   echo
   echo "common args:"; common_args | tr ' ' '\n' | sed 's/^/    /' | grep -v '^    $'
   exit 0

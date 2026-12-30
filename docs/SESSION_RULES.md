@@ -151,3 +151,27 @@ Every analysis answer, in this order:
 - Absolute words ("all", "every", "none", "identical") verified over the
   full population, not a sample.
 - Measured vs likely labelled; what is not ruled out, named.
+
+---
+
+## 9. A duration is measured, not estimated — and from the right field
+
+**Measured: once, 2026-12-30.** `run_overnight.sh` quoted "~45 min" per
+cell and "~16.5 h" total, both invented. The truth is in
+`total_time_seconds`: **68.2 min** for probe_c, 68.1 for probe_d, and a
+median of **67.5 min** over the 152 `long500` cells on disk (min 64.3, max
+77.2) — which reproduces `preflight_kets.MEDIAN_CELL_MINUTES = 67.5`
+exactly. The real total is ~25 h, not 16.5.
+
+**And a near-miss worth recording.** Reaching for a number, the first field
+that looked right was `round_times`. Summing it gives 1,298 min per cell —
+**19× the truth**, because it adds up the parallel clients' time, not wall
+clock. Two in-repo sources then disagreed by 19×, and the rule below is the
+only reason a 20-day estimate was not reported to the user as fact.
+
+**Rule.** Quote a duration only from `total_time_seconds`, and say so. When
+two sources for the same quantity disagree, stop and resolve before
+reporting either — the disagreement is the finding.
+
+**Check.** `MEDIAN_CELL_MINUTES` carries its provenance in a comment and is
+reproducible by reading `total_time_seconds` across `results/long500/**`.
