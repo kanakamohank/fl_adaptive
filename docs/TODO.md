@@ -484,18 +484,46 @@ is a design decision, not an experiment.
 >    is **+0.0333, 7/10 seeds, p = 0.0293**. That subset is
 >    post-treatment, so it is not unbiased — but it is the closest
 >    like-for-like comparison available and it points the other way.
-> 3. **The effect tracks the run batch, and nothing explains it.** Seeds
->    1–3 (files dated 2026-12-21): **+0.0670**. Seeds 4–10 (2026-12-29):
->    **−0.0085**. Permutation of a group of 3 against the rest: p = 0.025,
->    post-hoc. The only config field that differs is `attack_schedule`
->    None → "always", which short-circuits to identical behaviour at
->    `tavs_flower_client.py:495`; no commit between the batches touches the
->    BVD reference block.
+> 3. ~~**The effect tracks the run batch.**~~ **WITHDRAWN 2026-12-30 — it
+>    tracks the SEED, not the batch.** Seeds 1-3 score a higher BVD AUC in
+>    **every 10-seed arm in `results/long500`**, including arms with no
+>    connection to the repair:
 >
-> **THE RUN THAT SETTLES IT: repaired seeds 11–20 at z = 1, in ONE batch,
-> on one machine, in one sitting.** n = 20 drops the minimum detectable
-> effect to about **0.037** and lets "batch" be tested as a pre-declared
-> covariate instead of a post-hoc split. Cost 10 cells ≈ **11.2 h**.
+>    | arm | mean(1-3) | mean(4-10) | diff | perm p |
+>    |---|---|---|---|---|
+>    | RUNG1B_B published | 0.5263 | 0.5087 | +0.0176 | 0.3167 |
+>    | RUNG1B_B repaired | 0.5934 | 0.5003 | +0.0931 | 0.0333 |
+>    | RUNG1B_U uniform | 0.5256 | 0.5008 | +0.0248 | 0.2500 |
+>    | SIGNFLIP_B | 0.5308 | 0.5040 | +0.0268 | 0.1167 |
+>    | SIGNFLIP_U | 0.7439 | 0.7098 | +0.0341 | **0.0167** |
+>
+>    Five arms, same sign, different policies and a different attack.
+>    SIGNFLIP_U has nothing to do with `refall` and splits at p = 0.0167.
+>    The honest reading is that low seeds draw Dirichlet partitions where
+>    attackers are more separable. **Pairing by seed already removes it**,
+>    which is why the paired test is the one that counts. The split is
+>    also fragile: dropping seed 1 takes it from +0.0755 (p = 0.0250) to
+>    +0.0475 (p = 0.1111).
+>
+> 4. **What the forensics DID find is a process defect, not a data one.**
+>    Runs record `hostname, platform, python, torch, flwr, ray, numpy` and
+>    **no git sha** (`end_to_end_pipeline.py:30-47`), so "which code
+>    produced this cell" is unanswerable from the artefacts. The published
+>    arm is itself mixed across three code generations, detectable only by
+>    which keys its `scheduling_history` rows carry. `long500_gate.py:269`
+>    runs three checks on the newest cell only; nothing checks that an
+>    arm's cells ran on the same code or carry the same config fields.
+
+> **WHAT ACTUALLY SETTLES IT, now that the batch theory is withdrawn:
+> power.** The open question is no longer contamination, it is that the
+> paired test could only have detected **≥ +0.055 AUC** at 80% power while
+> the 95% CI is **[−0.025, +0.053]**. Repaired seeds 11–20 at z = 1 take
+> the minimum detectable effect to about **0.037**. Cost 10 cells ≈
+> **11.2 h**. Cheaper first check: **re-run repaired seed 1 alone on
+> today's HEAD (~1 h)** — it is the largest outlier (0.6813 against 0.5811
+> next) and carries 37% of the split. If it returns ≈0.68 the seed
+> explanation is confirmed; if ≈0.50, the 12-21 cells came from something
+> that no longer exists.
 > Prep: `python3 experiments/preflight_kets.py --refall --seeds 11,...,20`
 > (it matches the arm's instrument setting automatically).
 >

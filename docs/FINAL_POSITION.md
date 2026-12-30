@@ -56,14 +56,19 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > would matter. So it is "no effect detected", not "no effect". (b) The
 > matched-row contrast conditions on being scored in both arms, which is
 > post-treatment, so it is a selected subset rather than an unbiased
-> estimate. (c) Worst of all, **the effect tracks the run batch**: seeds
-> 1–3 (run 2026-12-21) give **+0.0670**, seeds 4–10 (run 2026-12-29) give
-> **−0.0085**, and a permutation of a group of 3 against the rest gives
-> p = 0.025. No config field or commit between the batches explains it —
-> the only varying field is `attack_schedule` None → "always", which
-> short-circuits to the same behaviour at `tavs_flower_client.py:495`.
+> estimate. (c) ~~The effect tracks the run batch.~~ **Withdrawn
+> 2026-12-30: it tracks the SEED, not the batch.** Seeds 1–3 score a
+> higher BVD AUC in **all five** 10-seed arms in `results/long500`,
+> including `SIGNFLIP_U`, which uses a different attack and no repair
+> (+0.0341, permutation p = 0.0167); the five are +0.0176, +0.0931,
+> +0.0248, +0.0268, +0.0341, same sign throughout. Low seeds appear to
+> draw data partitions where attackers are more separable. **Pairing by
+> seed already removes this**, which is why the paired test is the one
+> that counts, and the split is fragile anyway — dropping seed 1 takes it
+> from p = 0.0250 to p = 0.1111.
 >
-> **So the corollary stays SUPPORTED, not established.** The repaired
+> **So the corollary stays SUPPORTED, not established — but now for one
+> reason, not three: statistical power.** The repaired
 > detector is near chance at this dose on every reading (0.5311 pooled,
 > and 0.5061 on the newly scoreable cohort-1 rows), so the ceiling
 > argument is very unlikely to be overturned — but the arm disagrees with
