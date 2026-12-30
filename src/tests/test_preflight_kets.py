@@ -580,14 +580,37 @@ def test_extending_an_uninstrumented_arm_omits_the_instrument():
         "not have it, splitting one arm into two")
 
 
-def test_the_z1_repair_run_targets_the_existing_three_cells():
-    seg = _resume_lines(refall=True, seeds_override=list(range(1, 11)))
-    assert "already complete: [1, 2, 3]" in seg, seg
-    assert "will run: [4, 5, 6, 7, 8, 9, 10]" in seg, seg
-    assert "7 cells" in seg and "7.9 h" in seg, seg
-    # And the point of running it at all.
-    assert "floor at 10 seeds: 0.0020" in seg
-    assert "below 0.05" in seg
+def test_the_z1_repair_run_targets_only_the_missing_cells():
+    # This asserted "already complete: [1, 2, 3]" and a 7.9 h quote, true
+    # on the day it was written and false once the z = 1 repair arm was
+    # extended to ten seeds (results pulled from main, 2026-12-30). That
+    # is the FOURTH test in this repo to fail because the experiment
+    # PROGRESSED. The split is now derived from the tree and the request
+    # runs past the end of the arm so the assertion stays non-vacuous.
+    import sys
+    sys.path.insert(0, str(_REPO / "experiments"))
+    import verify_claims as VC
+    asked = list(range(1, 13))
+    # The arm the run WRITES TO: refall, with the instrument setting the
+    # script detects from the arm itself (the z = 1 repair arm was run
+    # without it, so a fixed kets=True here reads an empty arm).
+    _arm = dict(M.KETS_SOURCE, refall=True)
+    docs = (VC.load(**dict(_arm, kets=False))
+            or VC.load(**dict(_arm, kets=True)))
+    done = sorted({d["config"].get("seed") for d in docs} & set(asked))
+    todo = [s for s in asked if s not in done]
+    seg = _resume_lines(refall=True, seeds_override=asked)
+    assert f"already complete: {done}" in seg, seg
+    assert f"will run: {todo}" in seg, seg
+    assert f"{len(todo)} cells" in seg, seg
+    assert f"{len(todo) * M.MEDIAN_CELL_MINUTES / 60:.1f} h" in seg, seg
+    assert todo, ("the z = 1 refall arm is complete past seed 12; widen "
+                  "`asked` so this test still checks a non-empty remainder")
+    # And the point of running it at all: ten seeds buy a floor that can
+    # clear 0.05. This is arithmetic on the ASKED count, not the tree.
+    seg10 = _resume_lines(refall=True, seeds_override=list(range(1, 11)))
+    assert "floor at 10 seeds: 0.0020" in seg10, seg10
+    assert "below 0.05" in seg10
 
 
 def test_a_mixed_arm_is_refused_rather_than_extended(monkeypatch):
