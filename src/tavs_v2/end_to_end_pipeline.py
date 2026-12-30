@@ -95,12 +95,26 @@ def _code_version() -> Dict[str, Any]:
         p = _git("status", "--porcelain", "-uall")
         out["git_dirty"] = (bool(p.stdout.strip()) if p.returncode == 0
                             else "unknown")
+        # `git_dirty` above covers the WHOLE tree, results/ included, and
+        # a run writes into results/ while it runs. So it is True by
+        # construction for every run that reaches this point -- measured
+        # on probe E (2026-12-30), whose only uncommitted content was its
+        # own output. A field that is always True answers nothing, which
+        # defeats the reason it was added this morning.
+        #
+        # `git_dirty_code` excludes results/ and is the one to read when
+        # asking "is this run the commit it names?". docs/SESSION_RULES.md
+        # rule 7 means THIS field.
+        p = _git("status", "--porcelain", "-uall", "--", ":!results")
+        out["git_dirty_code"] = (bool(p.stdout.strip()) if p.returncode == 0
+                                 else "unknown")
         p = _git("rev-parse", "--abbrev-ref", "HEAD")
         if p.returncode == 0:
             out["git_branch"] = p.stdout.strip()
     except Exception as exc:  # noqa: BLE001 - never fail a run over this
         out.setdefault("git_sha", f"unavailable: {type(exc).__name__}")
         out.setdefault("git_dirty", "unknown")
+        out.setdefault("git_dirty_code", "unknown")
     return out
 
 

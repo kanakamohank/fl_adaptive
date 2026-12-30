@@ -74,7 +74,12 @@ def _rows(doc):
 
 def _provenance(doc):
     pv = doc.get("provenance") or {}
-    return (str(pv.get("git_sha", "?"))[:9], bool(pv.get("git_dirty")),
+    # git_dirty_code, NOT git_dirty. The whole-tree flag is True for every
+    # run, because a run writes into results/ while it runs (measured on
+    # probe E, 2026-12-30). Older cells predate the field, so fall back to
+    # the whole-tree flag and the caller marks it unknown-not-clean.
+    dirty = pv.get("git_dirty_code", pv.get("git_dirty"))
+    return (str(pv.get("git_sha", "?"))[:9], bool(dirty),
             pv.get("pythonhashseed"))
 
 
@@ -153,8 +158,9 @@ def compare(x, y):
 
     for run in (x, y):
         if run["dirty"]:
-            print(f"   PROVENANCE  {run['tag']} ran from a DIRTY tree; its sha "
-                  f"pins nothing (docs/SESSION_RULES.md rule 7)")
+            print(f"   PROVENANCE  {run['tag']} ran from a DIRTY tree "
+                  f"(git_dirty_code); its sha pins nothing "
+                  f"(docs/SESSION_RULES.md rule 7)")
 
     identical = (abs(x["auc"] - y["auc"]) == 0.0
                  and len(rx) == len(ry)

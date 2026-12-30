@@ -113,7 +113,11 @@ field under test.
 **Measured: 4 of 4 probes** carried `provenance.git_dirty = true`. The
 recorded sha pinned nothing.
 
-**Rule.** A run that claims determinism runs from a clean tree.
+**Rule.** A run that claims determinism runs from a clean tree, judged by
+`provenance.git_dirty_code` -- NOT `git_dirty`. The whole-tree flag is True
+for every run, because a run writes into `results/` while it runs; probe E
+recorded `git_dirty=true` on 2026-12-30 when its only uncommitted content
+was its own output. A field that is always True answers nothing.
 
 **Check.** `experiments/run_overnight.sh` aborts on a dirty tree unless
 `ALLOW_DIRTY=1` is set, and prints the sha it ran.

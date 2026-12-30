@@ -11,6 +11,7 @@ These tests exist so that can never recur, and so the probe can never
 take a run down with it.
 """
 
+import inspect
 import importlib
 import subprocess
 import sys
@@ -114,3 +115,48 @@ def test_the_record_survives_json():
     import json
     assert json.loads(json.dumps(_provenance()))["git_sha"] == \
         _code_version()["git_sha"]
+
+
+# ------------------------------------------------------------------
+# git_dirty is True by construction; git_dirty_code is the useful one.
+# ------------------------------------------------------------------
+
+def test_git_dirty_code_excludes_the_results_tree():
+    """MEASURED 2026-12-30: probe E recorded git_dirty=True when its only
+    uncommitted content was its own output under results/.
+
+    A run writes into results/ while it runs, so the whole-tree flag is
+    True for every run that reaches the provenance probe. A field that is
+    always True answers nothing -- and `git_dirty` was added that same
+    morning precisely to answer "is this run the commit it names?".
+    """
+    import importlib
+    mod = importlib.import_module("src.tavs_v2.end_to_end_pipeline")
+    src = inspect.getsource(mod._code_version)
+    assert '":!results"' in src, (
+        "git_dirty_code must exclude results/, or it repeats the defect")
+    assert '"git_dirty_code"' in src
+
+
+def test_both_dirtiness_fields_are_recorded():
+    import importlib
+    mod = importlib.import_module("src.tavs_v2.end_to_end_pipeline")
+    out = mod._code_version()
+    assert "git_dirty" in out and "git_dirty_code" in out, sorted(out)
+    # In this repo, with results/ present, the two can legitimately
+    # disagree -- that disagreement is the whole point of the pair.
+    for k in ("git_dirty", "git_dirty_code"):
+        assert out[k] in (True, False, "unknown"), (k, out[k])
+
+
+def test_a_failure_still_records_both_fields():
+    """Failure path: no git, or a timeout. Neither field may go missing,
+    because a missing field reads as 'clean' to anything using .get()."""
+    import importlib
+    mod = importlib.import_module("src.tavs_v2.end_to_end_pipeline")
+    src = inspect.getsource(mod._code_version)
+    tail = src[src.index("except Exception"):]
+    assert 'setdefault("git_dirty"' in tail
+    assert 'setdefault("git_dirty_code"' in tail, (
+        "the except branch must default git_dirty_code too, or a git "
+        "failure silently reads as a clean tree")
