@@ -92,3 +92,14 @@ Correct mistakes openly, straight away. Write "Correction: earlier I said X; it'
 
 
 
+
+## Hard-won rules (see docs/SESSION_RULES.md for the measured instances)
+Each of these cost a day at least once. Each is paired with a check that runs.
+- Tests never freeze a state of the results tree. Derive expectations from disk. (4 instances)
+- A metric is implemented once. A test calls the production function, never a copy of the formula. (16 instances)
+- Nothing is seeded from a Flower cid. Use `_stable_id()`. (3 instances, same bug)
+- Fixing one site means sweeping the class: grep every call site of the same shape and list each as fixed, safe-with-reason, or open-with-scope. "I did not check" is not an answer. (2 instances)
+- Before comparing two runs' numbers, report the overlap of the populations they were computed over. Low overlap means the metric is the wrong instrument. (1 instance, inverted a conclusion)
+- One change per probe pair. Print all pairwise gaps before claiming an effect. (1 instance)
+- A determinism claim requires a clean tree. (4 of 4 probes were dirty)
+- New randomness in `src/` must be added to docs/REPRODUCIBILITY_REGISTER.md or the suite fails.

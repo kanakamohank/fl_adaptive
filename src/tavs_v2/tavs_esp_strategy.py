@@ -886,6 +886,60 @@ class TavsEspStrategy(Strategy):
         self._cid_to_partition = cid_to_pid
         self._partition_map_status = "ready"
 
+        # Hand the SCHEDULER the same stable namespace the sampler uses.
+        #
+        # Measured 2026-12-30: _sample_cohort draws partition-ids and so
+        # picked an identical cohort in 500/500 rounds across two runs,
+        # while the scheduler's verification roll hashed the cid -- which
+        # Flower regenerates from os.urandom every run -- and so differed
+        # for 25,000 of 25,000 client-rounds, leaving the verified set
+        # agreeing on only 71 of 500 rounds. Fixing the sampler without
+        # the scheduler left the run non-reproducible; this closes it.
+        if getattr(self, "scheduler", None) is not None:
+            self.scheduler.identity_resolver = self._cid_to_partition.get
+            # Strict when the run asked to be deterministic, by EITHER
+            # flag. Reading only `deterministic_sampling` was fragile:
+            # end_to_end_pipeline.py:792 sets it from `config.deterministic`,
+            # which ALSO gates torch.use_deterministic_algorithms and
+            # cuDNN. Someone turning that off for faster kernels would
+            # have silently reverted the verification roll to cid-keying
+            # and got one RuntimeWarning in a 45-minute log.
+            self.scheduler.require_stable_identity = bool(
+                getattr(self.config, "deterministic_sampling", True)
+                or getattr(self.config, "deterministic_strict", False))
+            logger.info(
+                "Scheduler verification roll keyed on partition-id for %d "
+                "clients (strict=%s)", len(self._cid_to_partition),
+                self.scheduler.require_stable_identity)
+
+    def _stable_id(self, cid):
+        """The run-invariant identity of a client, for seeding anything.
+
+        Flower's cid is drawn from os.urandom per simulation call, so ANY
+        randomness keyed on it is a fresh draw every run. The partition-id
+        is assigned by node_config and is the same in every run of the same
+        config. Every seed, hash and roll that mentions a client must go
+        through here.
+
+        Falls back to the cid when the partition map is not ready (mock
+        client managers in unit tests). Under deterministic sampling the
+        scheduler refuses that fallback outright -- see
+        algo1_tavs_scheduler._csprng_roll -- but this helper is also used
+        by paths that must keep working without a map, so it warns rather
+        than raising and lets the caller decide.
+        """
+        pid = (self._cid_to_partition or {}).get(cid)
+        if pid is None:
+            if not getattr(self, "_warned_stable_id_fallback", False):
+                self._warned_stable_id_fallback = True
+                logger.warning(
+                    "_stable_id: no partition-id for cid %r (map status=%s); "
+                    "falling back to the cid, which Flower regenerates every "
+                    "run. Anything seeded from this is NOT reproducible "
+                    "across runs.", cid, self._partition_map_status)
+            return cid
+        return pid
+
     def _sample_cohort(self, client_manager) -> Dict[str, ClientProxy]:
         """
         Select this round's participating clients, keyed by client id.
@@ -2129,10 +2183,24 @@ class TavsEspStrategy(Strategy):
         if isinstance(key, str):
             key = key.encode()
         outliers = set()
-        for cid in sorted(v_ids):          # sorted: order-independent draws
+        # THE SAME DEFECT AS THE VERIFICATION ROLL, third site.
+        #
+        # This hashed str(cid). Flower regenerates the cid from os.urandom
+        # every simulation call, so the synthetic detector's verdicts were
+        # a fresh random draw on each run even with the seed, the commit
+        # and PYTHONHASHSEED fixed. Measured on the verification roll:
+        # 25,000 of 25,000 client-rounds differed between two identical
+        # runs (results/det_probe_c vs det_probe_d). 159 of the 1,095
+        # result files in this tree carry a synthetic-detector recall, so
+        # this site is not hypothetical.
+        #
+        # `_stable_id` resolves the cid to its partition-id, the namespace
+        # _sample_cohort has always drawn from. Sorting is kept: it makes
+        # the draws order-independent, which is a separate property.
+        for cid in sorted(v_ids, key=lambda c: str(self._stable_id(c))):
             seed = hashlib.sha256(
                 b"syndet|" + key + b"|" + str(server_round).encode()
-                + b"|" + str(cid).encode()).digest()
+                + b"|" + str(self._stable_id(cid)).encode()).digest()
             # 8 bytes -> uniform in [0,1)
             u = int.from_bytes(seed[:8], "big") / float(1 << 64)
             p = recall if cid in attacked_now else fpr
@@ -2363,7 +2431,23 @@ class RandomSkipStrategy(TavsEspStrategy):
         self._current_round = server_round
         self._previous_global = self._parameters_to_blocks(parameters)
         available_clients = self._sample_cohort(client_manager)
-        client_ids = sorted(available_clients.keys())  # deterministic ordering
+        # Sort by the STABLE identity, not the cid.
+        #
+        # This was `sorted(available_clients.keys())`, commented
+        # "deterministic ordering". It is deterministic WITHIN a run and
+        # not across runs: the draws come from a seeded sequence, but
+        # which client receives the k-th draw is decided by lexicographic
+        # order of the cids, and Flower regenerates those from os.urandom
+        # on every run. So this baseline skipped a different set of
+        # clients on each re-run of the same seed -- the same defect as
+        # the TAVS verification roll, in the arm the thesis uses to
+        # isolate the trust signal.
+        #
+        # FOURTH site of this bug, found by sweeping the class rather than
+        # by reading (docs/SESSION_RULES.md rule 4). The register's first
+        # draft wrongly recorded this one as safe "by-order".
+        client_ids = sorted(available_clients.keys(),
+                            key=lambda c: str(self._stable_id(c)))
         if not client_ids:
             return []
 

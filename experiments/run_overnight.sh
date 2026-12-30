@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# One script to run unattended. Gated, resumable, pushes as it goes.
+#
+#   ./experiments/run_overnight.sh              # probes, then the arms
+#   ./experiments/run_overnight.sh --probe-only # just the determinism pair
+#   ./experiments/run_overnight.sh --arms-only  # skip the probe gate
+#   ./experiments/run_overnight.sh --dry-run    # print the plan, run nothing
+#
+# WHAT IT DOES, in order:
+#   0. refuse to start from a dirty tree (docs/SESSION_RULES.md rule 7)
+#   1. probe pair E/F: two IDENTICAL single-seed runs, same config, same sha
+#   2. compare them. If they differ, STOP -- there is no point spending 15
+#      hours on arms whose noise floor is larger than the effect
+#   3. the z=1 repair arm, 10 seeds, into a FRESH directory
+#   4. the published partner arm, 10 seeds, into a FRESH directory
+#   5. push after every seed, so partial results are analysable
+#
+# WHY FRESH DIRECTORIES. The verification roll now keys on the partition-id
+# instead of the cid (algo1_tavs_scheduler.py:383). That CHANGES the
+# verification schedule. Seeds already on disk were produced under the old
+# cid-keyed schedule, so resuming into those directories would mix two
+# different experiments in one arm. Everything schedule-dependent has to be
+# re-run; it cannot be topped up.
+#
+# Progress is written to results/overnight_status.json after every step, so
+# a pull mid-run says exactly where it is.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+PY=${PY:-.venv/bin/python3}
+PUSH_BRANCH=${PUSH_BRANCH:-main}     # where results are pushed; override if needed
+SEEDS=${SEEDS:-1,2,3,4,5,6,7,8,9,10}
+ALLOW_DIRTY=${ALLOW_DIRTY:-0}
+STATUS=results/overnight_status.json
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+
+MODE=all
+case "${1:-}" in
+  --probe-only) MODE=probe ;;
+  --arms-only)  MODE=arms ;;
+  --dry-run)    MODE=dry ;;
+  "")           ;;
+  *) echo "unknown flag: $1"; exit 2 ;;
+esac
+
+# ---- the shared arm definition, written ONCE ------------------------
+# Every run below differs from this in exactly the fields named at its
+# call site. Keeping one copy is what stops two "identical" probes from
+# quietly differing (docs/SESSION_RULES.md rule 6).
+common_args() {
+  echo "--arms tavs_skip \
+--num-clients 50 --clients-per-round 10 --rounds 500 \
+--data-split dirichlet --data-alpha 1.0 \
+--label-noise-type cifar10n --cifar10n-label-set worst \
+--cifar10n-path data/cifar10n/CIFAR-10_human.pt \
+--noisy-client-fraction 0.0 --label-noise-rate 0.0 \
+--local-epochs 5 --model-type cifar_cnn \
+--trust-signal pretrain_loss_var --pretrain-loss-var-rescale 0.5,20 \
+--alpha-trust 0.7 --trust-weighted-aggregation \
+--byzantine-fraction 0.2 --attack-types alie --attack-intensities 1.0 \
+--no-adaptive-evasion --log-oracle-signals \
+--verification-policy backoff --backoff-s 1.0 --backoff-p-min 0.05 \
+--theta-low 0.0 --deterministic-strict"
+}
+
+say() { printf '\n=== %s ===\n' "$*"; }
+
+write_status() {   # write_status <step> <state> <note>
+  $PY - "$1" "$2" "$3" "$STATUS" "$STAMP" "$SHA" <<'PYEOF'
+import json, sys, os, datetime
+step, state, note, path, stamp, sha = sys.argv[1:7]
+os.makedirs(os.path.dirname(path), exist_ok=True)
+try:
+    with open(path) as fh: doc = json.load(fh)
+except Exception:
+    doc = {"run": stamp, "git_sha": sha, "steps": []}
+doc["git_sha"] = sha
+doc["updated"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+doc["steps"] = [s for s in doc.get("steps", []) if s["step"] != step]
+doc["steps"].append({"step": step, "state": state, "note": note,
+                     "at": doc["updated"]})
+doc["steps"].sort(key=lambda s: s["at"])
+with open(path, "w") as fh: json.dump(doc, fh, indent=2)
+print(f"[status] {step}: {state} -- {note}")
+PYEOF
+}
+
+push_results() {   # push_results <message>
+  git add -A results/ 2>/dev/null
+  if git diff --cached --quiet; then
+    echo "[push] nothing new to push"
+    return 0
+  fi
+  git commit -q -m "$1" || return 1
+  for attempt in 1 2 3 4; do
+    if git push origin "HEAD:$PUSH_BRANCH"; then
+      echo "[push] ok"
+      return 0
+    fi
+    echo "[push] attempt $attempt failed; retrying in $((attempt * 30))s"
+    sleep $((attempt * 30))
+  done
+  echo "[push] FAILED after 4 attempts -- results are committed locally"
+  return 1
+}
+
+# ---- 0. clean tree, pinned sha --------------------------------------
+if [ "$ALLOW_DIRTY" != "1" ] && [ -n "$(git status --porcelain -- ':!results')" ]; then
+  echo "REFUSING TO START: the working tree is dirty outside results/."
+  echo "All four earlier probes recorded git_dirty=true, so their sha"
+  echo "pinned nothing (docs/SESSION_RULES.md rule 7). Commit or stash,"
+  echo "or set ALLOW_DIRTY=1 if you accept an unpinned run."
+  git status --porcelain -- ':!results'
+  exit 1
+fi
+SHA=$(git rev-parse HEAD)
+say "starting at $SHA (branch $(git rev-parse --abbrev-ref HEAD)), pushing results to $PUSH_BRANCH"
+
+if [ "$MODE" = dry ]; then
+  echo "PLAN:"
+  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~45 min)"
+  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~45 min)"
+  echo "  3. compare E vs F; stop unless identical"
+  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~7.5 h)"
+  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~7.5 h)"
+  echo "  total ~16.5 h"
+  echo
+  echo "common args:"; common_args | tr ' ' '\n' | sed 's/^/    /' | grep -v '^    $'
+  exit 0
+fi
+
+# ---- 1-2. the probe pair --------------------------------------------
+run_one() {        # run_one <results-dir> <extra args...>
+  local dir="$1"; shift
+  say "running -> $dir"
+  # shellcheck disable=SC2046
+  PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \
+    $(common_args) --bvd-reference-all-sampled \
+    --seeds 1 --results-dir "$dir" "$@"
+}
+
+if [ "$MODE" = probe ] || [ "$MODE" = all ]; then
+  write_status probe_e running "single seed, refall, strict"
+  run_one results/det_probe_e && write_status probe_e done "" \
+    || { write_status probe_e failed "runner exited nonzero"; exit 1; }
+  push_results "Determinism probe E at $SHA"
+
+  write_status probe_f running "identical to probe E"
+  run_one results/det_probe_f && write_status probe_f done "" \
+    || { write_status probe_f failed "runner exited nonzero"; exit 1; }
+  push_results "Determinism probe F at $SHA"
+
+  say "comparing probe E against probe F"
+  if $PY experiments/verify_detector_cohort.py \
+        --score-path 'results/det_probe_e/**/pipeline_results.json' \
+        --score-path 'results/det_probe_f/**/pipeline_results.json'; then
+    write_status probe_compare identical "E and F agree; arms may proceed"
+  else
+    write_status probe_compare DIVERGED \
+      "E and F differ -- arms NOT started; the noise floor still exceeds the effect"
+    push_results "Probe E/F comparison: diverged, at $SHA"
+    say "STOPPING. Two identical runs still disagree."
+    say "Running the 15-hour arms now would measure noise. See"
+    say "docs/REPRODUCIBILITY_REGISTER.md for the sites still open."
+    exit 1
+  fi
+  push_results "Probe E/F comparison: identical, at $SHA"
+  [ "$MODE" = probe ] && { say "probe-only: done"; exit 0; }
+fi
+
+# ---- 3-4. the arms, seed by seed ------------------------------------
+run_arm() {        # run_arm <label> <dir> <extra args...>
+  local label="$1" dir="$2"; shift 2
+  IFS=',' read -ra _seeds <<< "$SEEDS"
+  for sd in "${_seeds[@]}"; do
+    write_status "${label}_seed${sd}" running ""
+    # shellcheck disable=SC2046
+    if PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \
+         $(common_args) "$@" --seeds "$sd" --results-dir "$dir"; then
+      write_status "${label}_seed${sd}" done ""
+      push_results "$label seed $sd at $SHA"
+    else
+      write_status "${label}_seed${sd}" failed "runner exited nonzero"
+      push_results "$label seed $sd FAILED at $SHA"
+      say "$label seed $sd failed; continuing with the next seed"
+    fi
+  done
+}
+
+run_arm z1_repair    "results/z1_repair_$STAMP"    --bvd-reference-all-sampled
+run_arm z1_published "results/z1_published_$STAMP"
+
+write_status all done "every seed attempted; see per-seed states above"
+push_results "Overnight run complete at $SHA"
+say "DONE. results/overnight_status.json has the per-step record."
