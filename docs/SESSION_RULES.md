@@ -179,3 +179,32 @@ reporting either — the disagreement is the finding.
 
 **Check.** `MEDIAN_CELL_MINUTES` carries its provenance in a comment and is
 reproducible by reading `total_time_seconds` across `results/long500/**`.
+
+---
+
+## 10. An unattended process must never be able to ask a question
+
+**Measured 2026-12-30, and it cost most of a day.** The first real launch
+finished probe E at 12:51 UTC, then called `git push`, which printed
+`Username for 'https://github.com':` and waited. A background job that
+reads the terminal is suspended by the shell (SIGTTIN), so the run froze
+there. Probe F never started. For **five hours** it was indistinguishable,
+from git and from the pushed status file, from a slow run — three
+scheduled checks reported "no change" and could not tell the difference.
+
+**Rule.** Anything launched with `&`, `nohup` or a scheduler runs with
+prompts disabled, so a missing credential FAILS instead of ASKING. And any
+credential a long job will need is tested at minute 0, with a `--dry-run`
+or equivalent, not discovered at minute 68.
+
+**Rule, second half.** Separate *producing* a result from *delivering* it.
+The commit is what makes work recoverable; the push is only delivery. A
+delivery failure must never end a run that has already produced results.
+
+**Check.** `src/tests/test_overnight_runner.py` — six tests: git cannot
+prompt, the credential check precedes the compute, `push_results` is never
+chained to control flow, and `NO_PUSH` skips the push but still commits.
+
+**Diagnostic lesson.** "No change" from the outside is not evidence of
+progress. When a long job reports nothing for more than ~1.5× its expected
+step time, the next question is "is it blocked on input?", not "is it slow?"

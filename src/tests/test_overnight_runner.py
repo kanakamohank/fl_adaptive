@@ -1,0 +1,80 @@
+"""The unattended runner must never be able to hang on a question.
+
+MEASURED 2026-12-30, and it cost most of a day. The first real launch
+finished probe E at 12:51 UTC, then called `git push`, which printed
+
+    Username for 'https://github.com':
+
+and waited. A background job that reads the terminal is suspended by the
+shell (SIGTTIN), so the run froze there. Probe F never started. From the
+outside -- git, the status file, the pushed artefacts -- it looked exactly
+like a slow run for five hours.
+
+Two guards, both pinned here: git cannot prompt, and push credentials are
+checked at minute 0 rather than at minute 68.
+"""
+
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[2]
+_SH = _REPO / "experiments" / "run_overnight.sh"
+
+
+def _src():
+    return _SH.read_text()
+
+
+def test_the_script_exists_and_is_executable():
+    import os
+    assert _SH.exists()
+    assert os.access(_SH, os.X_OK), "run_overnight.sh is not executable"
+
+
+def test_git_can_never_prompt():
+    s = _src()
+    assert "export GIT_TERMINAL_PROMPT=0" in s, (
+        "without this, a missing credential ASKS instead of failing, and a "
+        "background run is suspended by the shell the moment it asks")
+    assert "GIT_ASKPASS" in s
+
+
+def test_push_credentials_are_checked_before_the_compute():
+    s = _src()
+    assert "push --dry-run" in s, (
+        "the runner must authenticate against the remote at startup; "
+        "finding out at the first real push is 68 minutes of wasted compute")
+    # The check must come BEFORE the probes, or it is pointless.
+    assert s.index("push --dry-run") < s.index("run_one results/det_probe_e")
+
+
+def test_a_push_failure_does_not_abort_the_experiment():
+    s = _src()
+    body = s[s.index("push_results results/det_probe_e".split()[0]):] if False else s
+    # push_results is called bare, never with `|| exit`, so a failed
+    # delivery never destroys hours of finished compute.
+    for line in body.splitlines():
+        st = line.strip()
+        if st.startswith("push_results "):
+            assert "||" not in st and "&&" not in st, (
+                f"push_results is chained to control flow: {st!r}. A failed "
+                f"PUSH must not end the run; the results are already on disk")
+
+
+def test_no_push_still_commits():
+    s = _src()
+    seg = s[s.index("push_results() {"):]
+    seg = seg[:seg.index("\n}")]
+    assert "git commit" in seg
+    assert 'NO_PUSH' in seg, "NO_PUSH must skip only the push, not the commit"
+    # The commit must come BEFORE the NO_PUSH early return.
+    assert seg.index("git commit") < seg.index('"${NO_PUSH:-0}" = "1"'), (
+        "NO_PUSH returns before committing, so results would be left "
+        "uncommitted and a container reset would lose them")
+
+
+def test_the_failure_message_names_a_remedy():
+    s = _src()
+    assert "gh auth login" in s or "setup-git" in s
+    assert "NO_PUSH=1" in s, (
+        "a user who cannot fix credentials now must be told how to run "
+        "without pushing rather than being blocked")
