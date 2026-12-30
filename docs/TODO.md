@@ -552,6 +552,69 @@ is a design decision, not an experiment.
 
 ---
 
+## 7. Runs are not reproducible, and the gap is bigger than the effects we test
+
+> **Opened 2026-12-30 by a one-cell re-run. This now outranks item 6**,
+> because it decides whether item 6 can be answered at all.
+>
+> **The measurement.** The same seed, the same config, `deterministic:
+> True`, the same library versions (torch 2.13.0, flwr 1.33.0, numpy
+> 2.5.1, python 3.13.13), re-run on current code:
+>
+> | | AUC | scored rows | final accuracy | git sha |
+> |---|---|---|---|---|
+> | original cell (2026-12-21) | **0.6813** | 803 | 0.5745 | none (pre-provenance) |
+> | re-run (2026-12-30) | **0.6095** | 785 | 0.5780 | 4d62ab1, **dirty** |
+>
+> **−0.0718 AUC on one seed.** Set that against what the experiments are
+> trying to detect:
+>
+> | quantity | value |
+> |---|---|
+> | pooled repair effect under test | +0.0142 |
+> | sd of the 10 paired per-seed differences | 0.0547 |
+> | minimum detectable effect at 80% power, n=10 | 0.0545 |
+> | **this single re-run difference** | **0.0718** |
+>
+> The noise floor is larger than the signal, the spread, and the design's
+> own detection limit.
+>
+> **This was already known, and the fix is incomplete.**
+> `end_to_end_pipeline.py:392-397` records it: *"Seeding alone did NOT
+> make runs reproducible: re-running seeds 1-3 moved late accuracy by up
+> to 0.092 and changed verification counts (107 -> 112)"*. The response
+> was the `deterministic` block at `:398-406`. Two concrete gaps in it:
+>
+> 1. **`os.environ["PYTHONHASHSEED"] = ...` set INSIDE the process is a
+>    no-op.** CPython reads it at interpreter start-up; assigning it later
+>    does not re-randomise string hashing. To take effect it must be in
+>    the environment before `python` is invoked.
+> 2. **`torch.use_deterministic_algorithms(True, warn_only=True)` permits
+>    non-deterministic kernels** — `warn_only` downgrades the error to a
+>    warning and lets the op run.
+>
+> *Measured:* the two gaps exist in the code. *Not established:* that
+> either is the cause of the 0.0718. Also not ruled out: a code
+> difference, since the 12-21 cell records no sha and the re-run was from
+> a dirty tree.
+>
+> **THE DECIDING RUN, and it is cheap: seed 1 a THIRD time, same flag,
+> same sha, clean tree (~1 h).**
+> - Returns ≈0.6095 again → the pipeline is deterministic *now*, and the
+>   0.6813 cell differs for code reasons. Re-run seeds 1–3.
+> - Returns a third value → run-to-run non-determinism is confirmed, the
+>   two gaps above are the prime suspects, and **every paired result in
+>   this project needs its error term re-examined**, because a per-seed
+>   difference then carries two draws of this noise.
+>
+> **If it is non-determinism, the fix order is:** set `PYTHONHASHSEED` in
+> the launcher before python starts; drop `warn_only`; then re-measure
+> run-to-run sd from 3–5 repeats of one cell before spending 11 h on more
+> seeds. Replicates measure the noise floor; more seeds only average over
+> it.
+
+---
+
 ## Deliberately not doing
 
 - **Extending recall 0.5 and 0.9 to n = 10.** 28 cells, ~32 h, and the
