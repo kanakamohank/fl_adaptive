@@ -97,10 +97,23 @@ push_results() {   # push_results <message>
       echo "[push] ok"
       return 0
     fi
-    echo "[push] attempt $attempt failed; retrying in $((attempt * 30))s"
-    sleep $((attempt * 30))
+    # A rejected push usually means $PUSH_BRANCH moved while this run was
+    # going (another session pushed). Retrying the same push forever would
+    # never clear that, so merge the remote in and try again. NEVER a
+    # force-push: the commits already there may be this run's own earlier
+    # seeds, or someone else's work.
+    echo "[push] attempt $attempt failed; fetching $PUSH_BRANCH and merging"
+    if git fetch origin "$PUSH_BRANCH" && git merge --no-edit FETCH_HEAD; then
+      echo "[push] merged remote $PUSH_BRANCH; retrying"
+    else
+      echo "[push] merge failed -- resolve by hand; results are committed"
+      git merge --abort 2>/dev/null
+      return 1
+    fi
+    sleep $((attempt * 15))
   done
-  echo "[push] FAILED after 4 attempts -- results are committed locally"
+  echo "[push] FAILED after 4 attempts -- results are committed locally,"
+  echo "[push] nothing is lost; push by hand when convenient"
   return 1
 }
 
