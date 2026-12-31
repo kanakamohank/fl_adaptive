@@ -117,3 +117,27 @@ def test_the_refusal_names_a_way_forward():
     seg = seg[:seg.index("\n}")]
     assert "PROBE_A=" in seg, "tell the user how to pick a fresh name"
     assert "OVERWRITE=1" in seg, "and how to override deliberately"
+
+
+# ------------------------------------------------------------------
+# The verdict must mean what it says.
+# ------------------------------------------------------------------
+
+def test_the_identical_verdict_compares_values_not_just_auc():
+    """MEASURED 2026-12-31 by a reviewer. Applying z -> 1000*z + 7 to all
+    791 scored rows of a real probe left AUC at 0.6101497504159734, rows
+    at 791 and verified at 500/500 -- and `compare()` printed
+    "IDENTICAL -- reproducible". `auc` is Mann-Whitney, a RANK statistic,
+    invariant to any strictly monotone transform. A verdict of
+    bit-identity that cannot see the values is decoration."""
+    src = (_REPO / "experiments" / "analyse_overnight.py").read_text()
+    seg = src[src.index("    identical = ("):]
+    seg = seg[:seg.index("\n    print(")]
+    assert "values_equal" in seg, (
+        "the IDENTICAL verdict rests on AUC and counts alone; a monotone "
+        "transform of every score would pass it")
+    body = src[src.index("def compare("):]
+    assert "rx[k] == ry[k]" in body, "no value-level comparison"
+    assert "set(rx) == set(ry)" in body, (
+        "populations are compared by SIZE only; two different row sets of "
+        "equal size would pass")
