@@ -9,6 +9,9 @@
 # WHAT IT DOES, in order:
 #   0. refuse to start from a dirty tree (docs/SESSION_RULES.md rule 7)
 #   1. probe pair E/F: two IDENTICAL single-seed runs, same config, same sha
+#      (~68 min each -- MEASURED from total_time_seconds, not estimated;
+#      do NOT read sum(round_times), which is ~19x larger because it adds
+#      up the parallel clients' time rather than wall clock)
 #   2. compare them. If they differ, STOP -- there is no point spending 15
 #      hours on arms whose noise floor is larger than the effect
 #   3. the z=1 repair arm, 10 seeds, into a FRESH directory
@@ -26,6 +29,22 @@
 # a pull mid-run says exactly where it is.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+# GIT MUST NEVER ASK A QUESTION. MEASURED 2026-12-30, and it cost a day.
+#
+# The first real launch finished probe E at 12:51, then called git push,
+# which printed "Username for 'https://github.com':" and waited. A
+# background job that reads the terminal is suspended by the shell
+# (SIGTTIN), so the run froze there: probe F never started, and the
+# status file froze at probe_e/done for 5+ hours while looking, from the
+# outside, exactly like a slow run.
+#
+# With these set, a missing credential makes push FAIL instead of ASK.
+# push_results already tolerates a failed push and carries on, so the
+# experiment keeps running and the results stay safe on disk.
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS=true
+export GIT_CONFIG_PARAMETERS="'core.askPass='"
 
 PY=${PY:-.venv/bin/python3}
 PUSH_BRANCH=${PUSH_BRANCH:-main}     # where results are pushed; override if needed
@@ -86,12 +105,19 @@ PYEOF
 }
 
 push_results() {   # push_results <message>
+  # NO_PUSH still COMMITS. The commit is what makes the results
+  # recoverable; the push is only delivery. Separating them means a
+  # credential problem costs a manual `git push` later, not a re-run.
   git add -A results/ 2>/dev/null
   if git diff --cached --quiet; then
     echo "[push] nothing new to push"
     return 0
   fi
   git commit -q -m "$1" || return 1
+  if [ "${NO_PUSH:-0}" = "1" ]; then
+    echo "[push] NO_PUSH=1: committed locally, not pushed"
+    return 0
+  fi
   for attempt in 1 2 3 4; do
     if git push origin "HEAD:$PUSH_BRANCH"; then
       echo "[push] ok"
@@ -139,14 +165,44 @@ fi
 SHA=$(git rev-parse HEAD)
 say "starting at $SHA (branch $(git rev-parse --abbrev-ref HEAD)), pushing results to $PUSH_BRANCH"
 
+# ---- 0b. can we actually push? ASK NOW, not in 68 minutes -----------
+# A --dry-run push authenticates against the remote and changes nothing.
+# Without this the first real push is 68 minutes in, which is where the
+# 2026-12-30 run died. Finding out at minute 0 costs two seconds.
+NO_PUSH=${NO_PUSH:-0}
+if [ "$NO_PUSH" != "1" ]; then
+  if git push --dry-run origin "HEAD:$PUSH_BRANCH" >/dev/null 2>&1; then
+    say "push credentials OK (dry-run against origin/$PUSH_BRANCH)"
+  else
+    echo
+    echo "CANNOT PUSH to origin/$PUSH_BRANCH. git would normally ASK for a"
+    echo "username here, and a background job that is asked anything gets"
+    echo "suspended by the shell -- which is exactly how the 2026-12-30 run"
+    echo "froze after probe E. Prompts are disabled, so it fails instead."
+    echo
+    echo "Fix the credential, then relaunch:"
+    echo "  gh auth login && gh auth setup-git     # if you use the gh CLI"
+    echo "  git remote set-url origin git@github.com:<owner>/<repo>.git"
+    echo "                                         # if you have an SSH key"
+    echo
+    echo "Or run WITHOUT pushing -- results stay on this machine and you"
+    echo "push them yourself afterwards:"
+    echo "  NO_PUSH=1 $0 ${1:-}"
+    exit 1
+  fi
+else
+  say "NO_PUSH=1: results stay local, nothing will be pushed"
+fi
+
 if [ "$MODE" = dry ]; then
   echo "PLAN:"
-  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~45 min)"
-  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~45 min)"
+  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~68 min)"
+  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~68 min)"
   echo "  3. compare E vs F; stop unless identical"
-  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~7.5 h)"
-  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~7.5 h)"
-  echo "  total ~16.5 h"
+  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~11.3 h)"
+  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~11.3 h)"
+  echo "  total ~25 h  (68.2 min/cell measured: total_time_seconds over"
+  echo "               152 long500 cells, median 67.5, min 64.3, max 77.2)"
   echo
   echo "common args:"; common_args | tr ' ' '\n' | sed 's/^/    /' | grep -v '^    $'
   exit 0

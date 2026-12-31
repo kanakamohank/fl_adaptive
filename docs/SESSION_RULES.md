@@ -113,7 +113,11 @@ field under test.
 **Measured: 4 of 4 probes** carried `provenance.git_dirty = true`. The
 recorded sha pinned nothing.
 
-**Rule.** A run that claims determinism runs from a clean tree.
+**Rule.** A run that claims determinism runs from a clean tree, judged by
+`provenance.git_dirty_code` -- NOT `git_dirty`. The whole-tree flag is True
+for every run, because a run writes into `results/` while it runs; probe E
+recorded `git_dirty=true` on 2026-12-30 when its only uncommitted content
+was its own output. A field that is always True answers nothing.
 
 **Check.** `experiments/run_overnight.sh` aborts on a dirty tree unless
 `ALLOW_DIRTY=1` is set, and prints the sha it ran.
@@ -151,3 +155,56 @@ Every analysis answer, in this order:
 - Absolute words ("all", "every", "none", "identical") verified over the
   full population, not a sample.
 - Measured vs likely labelled; what is not ruled out, named.
+
+---
+
+## 9. A duration is measured, not estimated — and from the right field
+
+**Measured: once, 2026-12-30.** `run_overnight.sh` quoted "~45 min" per
+cell and "~16.5 h" total, both invented. The truth is in
+`total_time_seconds`: **68.2 min** for probe_c, 68.1 for probe_d, and a
+median of **67.5 min** over the 152 `long500` cells on disk (min 64.3, max
+77.2) — which reproduces `preflight_kets.MEDIAN_CELL_MINUTES = 67.5`
+exactly. The real total is ~25 h, not 16.5.
+
+**And a near-miss worth recording.** Reaching for a number, the first field
+that looked right was `round_times`. Summing it gives 1,298 min per cell —
+**19× the truth**, because it adds up the parallel clients' time, not wall
+clock. Two in-repo sources then disagreed by 19×, and the rule below is the
+only reason a 20-day estimate was not reported to the user as fact.
+
+**Rule.** Quote a duration only from `total_time_seconds`, and say so. When
+two sources for the same quantity disagree, stop and resolve before
+reporting either — the disagreement is the finding.
+
+**Check.** `MEDIAN_CELL_MINUTES` carries its provenance in a comment and is
+reproducible by reading `total_time_seconds` across `results/long500/**`.
+
+---
+
+## 10. An unattended process must never be able to ask a question
+
+**Measured 2026-12-30, and it cost most of a day.** The first real launch
+finished probe E at 12:51 UTC, then called `git push`, which printed
+`Username for 'https://github.com':` and waited. A background job that
+reads the terminal is suspended by the shell (SIGTTIN), so the run froze
+there. Probe F never started. For **five hours** it was indistinguishable,
+from git and from the pushed status file, from a slow run — three
+scheduled checks reported "no change" and could not tell the difference.
+
+**Rule.** Anything launched with `&`, `nohup` or a scheduler runs with
+prompts disabled, so a missing credential FAILS instead of ASKING. And any
+credential a long job will need is tested at minute 0, with a `--dry-run`
+or equivalent, not discovered at minute 68.
+
+**Rule, second half.** Separate *producing* a result from *delivering* it.
+The commit is what makes work recoverable; the push is only delivery. A
+delivery failure must never end a run that has already produced results.
+
+**Check.** `src/tests/test_overnight_runner.py` — six tests: git cannot
+prompt, the credential check precedes the compute, `push_results` is never
+chained to control flow, and `NO_PUSH` skips the push but still commits.
+
+**Diagnostic lesson.** "No change" from the outside is not evidence of
+progress. When a long job reports nothing for more than ~1.5× its expected
+step time, the next question is "is it blocked on input?", not "is it slow?"

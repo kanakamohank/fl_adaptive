@@ -26,3 +26,11 @@ src/__pycache__/*
 results/_smoke_*/
 .suite_state.json
 .cache/
+
+# The overnight runner's own log. `run_overnight.sh > overnight.log` writes
+# this INSIDE the repo, so without this line the script's dirty-tree gate
+# sees its own log as a dirty tree and refuses to start -- a deadlock it
+# can never escape. Measured 2026-12-30: exit 1, instantly, every time.
+# NOT *.log: 27 .log files are tracked in this repo.
+overnight.log
+nohup.out

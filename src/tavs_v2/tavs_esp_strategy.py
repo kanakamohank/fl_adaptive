@@ -912,6 +912,40 @@ class TavsEspStrategy(Strategy):
                 "clients (strict=%s)", len(self._cid_to_partition),
                 self.scheduler.require_stable_identity)
 
+    def _partition_of(self, cid):
+        """This client's partition-id, or None if the map cannot resolve it.
+
+        THE one resolution point. `_stable_id` and `_stable_order` both go
+        through here; an earlier version of `_order_results` did its own
+        `(self._cid_to_partition or {}).get(...)` and so would have
+        drifted from `_stable_id` the moment either gained normalisation.
+        """
+        return (getattr(self, "_cid_to_partition", None) or {}).get(cid)
+
+    def _stable_order(self, cids):
+        """`cids` in an order that is the SAME in every run of this config.
+
+        Sorted by partition-id. Clients the map cannot resolve are KEPT
+        and sorted last, by cid -- dropping a client would silently change
+        the experiment, which is worse than the bug this fixes. That tail
+        is cid-ordered and therefore run-random, so it warns: with a real
+        partition map it is empty.
+        """
+        mapped, unmapped = [], []
+        for c in cids:
+            pid = self._partition_of(c)
+            (unmapped if pid is None else mapped).append(c)
+        if unmapped and not getattr(self, "_warned_unstable_order", False):
+            self._warned_unstable_order = True
+            logger.warning(
+                "_stable_order: %d of %d clients have no partition-id (map "
+                "status=%s); they are ordered by cid, which Flower "
+                "regenerates every run, so aggregation over them is NOT "
+                "run-invariant.", len(unmapped), len(mapped) + len(unmapped),
+                getattr(self, "_partition_map_status", "?"))
+        return (sorted(mapped, key=lambda c: self._partition_of(c))
+                + sorted(unmapped, key=str))
+
     def _stable_id(self, cid):
         """The run-invariant identity of a client, for seeding anything.
 
@@ -928,7 +962,7 @@ class TavsEspStrategy(Strategy):
         by paths that must keep working without a map, so it warns rather
         than raising and lets the caller decide.
         """
-        pid = (self._cid_to_partition or {}).get(cid)
+        pid = self._partition_of(cid)
         if pid is None:
             if not getattr(self, "_warned_stable_id_fallback", False):
                 self._warned_stable_id_fallback = True
@@ -1210,9 +1244,53 @@ class TavsEspStrategy(Strategy):
                 if not (res.metrics or {}).get("error")]
         return kept, failed
 
+    def _order_results(self, results):
+        """Client results in a RUN-INVARIANT order.
+
+        MEASURED 2026-12-30/31. With the verification roll already keyed
+        on the partition-id, two runs of identical code still differed:
+        round 1's per-client detector values were IDENTICAL, but
+        server_losses[1] came out 2.304313577664126 vs 2.304313565515409
+        -- 1.2e-08 apart. From round 2 every client then trained from a
+        slightly different global model, drift accumulated, and at round
+        12 it crossed a threshold and flipped a client's verification.
+        21 of 500 rounds ended with a different verified set.
+
+        The cause is not a random draw. `aggregate_fit` consumed
+        `results` in whatever order Ray delivered them, and floating-point
+        addition is not associative: changing the summation order moves
+        the sum in the last bits.
+
+        Ordered by `_stable_id`, i.e. the partition-id -- NOT by cid.
+        Sorting by cid is what `RandomSkipStrategy` did and it is exactly
+        as run-random, because Flower regenerates the cid every run.
+
+        A client with no partition-id is KEPT and sorted last by cid:
+        dropping a client would silently change the experiment, which is a
+        worse failure than the one being fixed.
+        """
+        if not results:
+            return results
+        # Through _stable_order, so there is ONE ordering rule in this
+        # class rather than two that can drift apart.
+        by_cid = {}
+        for proxy, res in results:
+            by_cid.setdefault(getattr(proxy, "cid", None), []).append(
+                (proxy, res))
+        out = []
+        for cid in self._stable_order(by_cid.keys()):
+            out.extend(by_cid[cid])
+        return out
+
     def aggregate_fit(self, server_round: int, results: List[Tuple[ClientProxy, FitRes]], failures: List[Union[Tuple[ClientProxy, FitRes], BaseException]]):
         if not results:
             return None, {}
+
+        # BEFORE anything reads them. Everything downstream -- the parse
+        # below, the nine iteration sites after it, and the rebinding by
+        # _drop_failed_clients (which filters without reordering) --
+        # inherits this order. See _order_results for the measurement.
+        results = self._order_results(results)
 
         start_time = time.time()
         all_updates = self._parse_client_updates(results)
@@ -1661,8 +1739,33 @@ class TavsEspStrategy(Strategy):
             self.scheduler.update_trust(cid, behavior_score=0.0, was_verified=False,
                                         round_num=server_round)
 
-        verified_updates = {cid: all_updates[cid] for cid in inliers_for_agg if cid in all_updates}
-        promoted_updates = {cid: all_updates[cid] for cid in P_ids if cid in all_updates}
+        # THE SUMMATION ORDER LIVES HERE, not in aggregate_fit's argument.
+        #
+        # `inliers_for_agg` is a SET of cids (line ~1595) and `P_ids` a set
+        # too. The dicts below inherit that set's iteration order, and
+        # algo3_bvd_aggregation.py:689 then folds them with
+        #   aggregated_update[m] += (v_i * g_i_m)
+        # in exactly that order. CPython orders a set by its elements'
+        # hashes, and the elements are cids, which Flower redraws from
+        # os.urandom every run. Float addition is not associative, so the
+        # aggregate moved in the last bits between runs.
+        #
+        # MEASURED: two cid namespaces with identical partition-ids and
+        # identical payloads produced aggregates differing by up to
+        # 2.98e-08 across 107,359 of 150,000 coordinates -- the same order
+        # as the 1.2e-08 observed in round-1 server loss between two real
+        # runs of identical code.
+        #
+        # Ordering aggregate_fit's `results` list does NOT fix this: the
+        # set is downstream of it. That was the first attempt and it
+        # changed nothing here (byte-identical aggregates), which is why
+        # the ordering is applied at the dict construction as well.
+        verified_updates = {cid: all_updates[cid]
+                            for cid in self._stable_order(inliers_for_agg)
+                            if cid in all_updates}
+        promoted_updates = {cid: all_updates[cid]
+                            for cid in self._stable_order(P_ids)
+                            if cid in all_updates}
         
         # Aggregation weight = trust factor x dataset size.
         #
