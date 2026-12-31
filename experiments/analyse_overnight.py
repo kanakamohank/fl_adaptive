@@ -162,9 +162,25 @@ def compare(x, y):
                   f"(git_dirty_code); its sha pins nothing "
                   f"(docs/SESSION_RULES.md rule 7)")
 
-    identical = (abs(x["auc"] - y["auc"]) == 0.0
+    # VALUES, not just the AUC. A reviewer broke this on 2026-12-31:
+    # applying z -> 1000*z + 7 to all 791 scored rows left the AUC at
+    # 0.6101497504159734, the row count at 791 and verified at 500/500,
+    # and this function printed "IDENTICAL -- reproducible". `auc` is a
+    # RANK statistic (Mann-Whitney), so it is invariant to any strictly
+    # monotone transform of the scores. Comparing AUC alone cannot
+    # establish bit-identity, which is exactly what this verdict claims.
+    #
+    # So compare the scores themselves, over the shared keys, and require
+    # the populations to coincide rather than merely be the same size.
+    values_equal = (set(rx) == set(ry)
+                    and all(rx[k] == ry[k] for k in rx))
+    identical = (values_equal
+                 and abs(x["auc"] - y["auc"]) == 0.0
                  and len(rx) == len(ry)
                  and rounds > 0 and same_verified == rounds)
+    if not values_equal and abs(x["auc"] - y["auc"]) == 0.0:
+        print("   NOTE  the AUCs match but the SCORES do not. AUC is a "
+              "rank statistic, so equal AUC does not mean equal values.")
     print("   VERDICT        " + ("IDENTICAL -- reproducible"
                                   if identical else
                                   "NOT identical -- still non-deterministic"))

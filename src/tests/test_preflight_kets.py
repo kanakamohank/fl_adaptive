@@ -10,6 +10,13 @@ from pathlib import Path
 
 import pytest
 
+# Every test here spawns the REAL preflight, which parses the results
+# tree: 333 CPU-s for 17 tests (pytest --durations, 2026-12-31). Marked
+# slow so the default suite run skips them; run_suite.sh still runs them
+# whenever the results tree or preflight_kets.py changes, and --all forces
+# them. See pytest.ini.
+pytestmark = pytest.mark.slow
+
 _REPO = Path(__file__).resolve().parents[2]
 
 

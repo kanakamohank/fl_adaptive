@@ -57,6 +57,9 @@ def _filters():
 # THE test: indexed and unindexed must agree, over the whole tree.
 # ------------------------------------------------------------------
 
+@pytest.mark.slow   # 282 CPU-s: a FULL parse of every result file,
+                    # which is the point -- it proves the index agrees
+                    # with the thing it replaces. See pytest.ini.
 def test_the_index_selects_exactly_the_same_cells_as_a_full_parse():
     fl = _filters()
     assert len(fl) >= 5, "no filters discovered; this test would prove nothing"
