@@ -44,7 +44,7 @@ def test_push_credentials_are_checked_before_the_compute():
         "the runner must authenticate against the remote at startup; "
         "finding out at the first real push is 68 minutes of wasted compute")
     # The check must come BEFORE the probes, or it is pointless.
-    assert s.index("push --dry-run") < s.index("run_one results/det_probe_e")
+    assert s.index("push --dry-run") < s.index('run_one "results/$PROBE_A"')
 
 
 def test_a_push_failure_does_not_abort_the_experiment():
@@ -78,3 +78,42 @@ def test_the_failure_message_names_a_remedy():
     assert "NO_PUSH=1" in s, (
         "a user who cannot fix credentials now must be told how to run "
         "without pushing rather than being blocked")
+
+
+# ------------------------------------------------------------------
+# Not destroying a finished result.
+# ------------------------------------------------------------------
+
+def test_probe_directories_are_parametrised():
+    """MEASURED 2026-12-30: the pair was hardcoded to det_probe_e/f, a
+    relaunch re-ran probe E into the SAME directory and replaced it --
+    598,114 lines. It survived only because git held the old copy, and it
+    then turned out to be the more valuable of the two (the first real
+    determinism pair came from comparing old-E against new-E)."""
+    s = _src()
+    assert "PROBE_A=${PROBE_A:-" in s and "PROBE_B=${PROBE_B:-" in s
+    body = s[s.index("if [ \"$MODE\" = probe ]"):]
+    assert "results/det_probe_e" not in body, (
+        "det_probe_e is still hardcoded in the run path")
+    assert "results/det_probe_f" not in body, (
+        "det_probe_f is still hardcoded in the run path")
+
+
+def test_the_runner_refuses_to_overwrite_a_finished_cell():
+    s = _src()
+    seg = s[s.index("run_one() {"):]
+    seg = seg[:seg.index("\n}")]
+    assert "OVERWRITE" in seg, (
+        "run_one does not guard an existing cell; the runner overwrites "
+        "rather than skipping, so a relaunch destroys finished results")
+    assert "pipeline_results.json" in seg
+    # The guard must come before the runner is invoked.
+    assert seg.index("OVERWRITE") < seg.index("pilot_skip_comparison")
+
+
+def test_the_refusal_names_a_way_forward():
+    s = _src()
+    seg = s[s.index("run_one() {"):]
+    seg = seg[:seg.index("\n}")]
+    assert "PROBE_A=" in seg, "tell the user how to pick a fresh name"
+    assert "OVERWRITE=1" in seg, "and how to override deliberately"
