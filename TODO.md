@@ -614,3 +614,32 @@ unpredictable to the client under TSA Assumption 1. Either make
 state the assumption as "the server holds a secret the client does not",
 and say that the shipped default does not meet it.
 
+
+## 9. FedAvgStrategy aggregates in Ray's arrival order (opened 2026-12-31)
+
+`src/server/fedavg_strategy.py:154` folds `results` in whatever order Ray
+delivers them. Same defect as site 6 in
+docs/REPRODUCIBILITY_REGISTER.md, which was measured to grow a 1.2e-08
+round-1 difference into 21 of 500 rounds with a different verified set.
+
+Unlike the TAVS strategy it has NO partition map (grep for
+`_cid_to_partition` in that file: 0 hits), so `_stable_id` has nothing to
+resolve against. Fixing it means plumbing the partition map in first, or
+having the client echo its partition-id in `fit_res.metrics`.
+
+**Scope, measured (two claims corrected 2026-12-31).** It is INSTANTIATED
+only in `experiments/baseline_fedavg.py:129` and
+`experiments/empirical_timing_validation.py:241`. It is also IMPORTED by
+`src/evaluation/comprehensive_evaluator.py:17` but never constructed there
+(`grep -c 'FedAvgStrategy(' ` -> 0), so "reachable only from" was wrong as
+written; "instantiated only in" is the accurate claim.
+
+`ls results/*fedavg* results/*baseline*` does NOT find nothing -- it
+returns `results/centralized_baseline`. That directory is written by
+`experiments/centralized_baseline.py`, which does not use
+`FedAvgStrategy`, so the conclusion stands: no stored result is affected
+today. But the step I cited as evidence does not support it, and a cited
+step that fails is the same defect as a wrong number.
+
+**What it blocks:** any FedAvg baseline number. Fix it before running that
+baseline, not after.

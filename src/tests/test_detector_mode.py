@@ -36,15 +36,22 @@ def _strategy(partitions=None, **kw):
     warning, which is the documented behaviour for a client manager that
     cannot report partitions. Tests about the DRAWS pass a map, so they
     exercise the path production uses.
+
+    BOUND BY __new__, NOT BY HAND. This used a types.SimpleNamespace with
+    two methods bound onto it. That broke twice in two days: first when
+    `synthetic_detect` began calling `_stable_id`, then again when
+    `_stable_id` began calling `_partition_of` -- nine tests red each
+    time, with an AttributeError that says nothing about the real
+    behaviour. Hand-binding a subset of methods encodes today's call
+    graph as a test fixture. `__new__` gives the real class with no
+    __init__, so a method that gains a dependency keeps working.
     """
-    st = types.SimpleNamespace()
+    st = TavsEspStrategy.__new__(TavsEspStrategy)
     st.config = TavsEspConfig(**kw)
     st._cid_to_partition = dict(partitions or {})
     st._partition_map_status = "ready" if partitions else "not_applicable"
     st._warned_stable_id_fallback = True      # keep the log quiet in tests
-    st._stable_id = types.MethodType(TavsEspStrategy._stable_id, st)
-    st.synthetic_detect = types.MethodType(
-        TavsEspStrategy.synthetic_detect, st)
+    st._warned_unstable_order = True
     return st
 
 

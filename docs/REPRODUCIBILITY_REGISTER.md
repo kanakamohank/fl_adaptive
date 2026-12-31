@@ -20,6 +20,8 @@ the code did not catch any of them — a run-pair comparison did.
 | 3 | synthetic detector verdicts | 2026-12-30 | cid → **fixed** to partition-id | 159 of 1,095 result files affected |
 | 4 | `RandomSkipStrategy` draw order | 2026-12-30 | `sorted(cid)` → **fixed** to `_stable_id` | the baseline arm skipped different clients each re-run |
 | 5 | Phase-2 tie-break | 2026-12-30 | `str(cid)` → **fixed** to `_stable` | `tiered` policy only; no campaign arm reaches it |
+| 6 | aggregation summation order | 2026-12-31 | set-of-cids order → **fixed** to `_stable_order` at the dict construction (`tavs_esp_strategy.py` ~1757) | float addition is not associative; 1.2e-08 in round-1 loss grew into 21/500 rounds with a different verified set. **Ordering `aggregate_fit`'s `results` list was NOT enough** -- the set is downstream of it and the aggregate came out byte-identical; measured 2.98e-08 across 107,359/150,000 coordinates between two cid namespaces |
+| 7 | `FedAvgStrategy.aggregate_fit` | 2026-12-31 | Ray arrival order | **OPEN.** `src/server/fedavg_strategy.py:154` folds `results` unordered. It has NO partition map (0 references), so the fix needs that plumbing first. Scope: `experiments/baseline_fedavg.py` and `empirical_timing_validation.py` only — no campaign arm, and **no results on disk** from either. Must be fixed before any FedAvg baseline number is reported. |
 
 Sites 4 and 5 were found by *enumerating the class* after site 2 was fixed,
 not by reading the diff. Site 4 was in this register's own first draft as
@@ -54,15 +56,19 @@ deterministic order, so each consumer still gets the same value.
 ### Decision paths — these change what the experiment measures
 
 Line numbers are checked by the register test (within ±12 lines), so an
-edit that moves a call without updating this table fails the suite.
+edit that moves a call without updating this table fails the suite. They
+churn: this table was corrected twice on 2026-12-31 alone, because adding
+`_stable_order` shifted every site below it. Refresh them with
+`grep -n "random\.Random(\|hashlib\.sha256(" src/tavs_v2/tavs_esp_strategy.py`
+rather than guessing the offset.
 
 | Site | Keyed on | Run-invariant |
 |---|---|---|
-| `tavs_esp_strategy.py:983` `random.Random(f"{sampling_seed}_{round}")` | run seed + round; draws over `sorted(partition_ids)` | yes |
-| `tavs_esp_strategy.py:1034` same, legacy fallback | run seed + round; draws over `sorted(cids)` | **no** — mock managers only; `_sample_cohort` raises rather than reaching it under deterministic sampling |
+| `tavs_esp_strategy.py:1023` `random.Random(f"{sampling_seed}_{round}")` | run seed + round; draws over `sorted(partition_ids)` | yes |
+| `tavs_esp_strategy.py:1074` same, legacy fallback | run seed + round; draws over `sorted(cids)` | **no** — mock managers only; `_sample_cohort` raises rather than reaching it under deterministic sampling |
 | `algo1_tavs_scheduler.py:383` `_csprng_roll` | `master_key` + `_stable_id` + round | yes (raises if the identity is unresolvable under strict mode) |
-| `tavs_esp_strategy.py:2195` synthetic detector | `master_key` + round + `_stable_id` | yes |
-| `tavs_esp_strategy.py:2421` `_skip_rng = random.Random(skip_seed)` | `skip_seed`; consumed in `_stable_id` order | by-order — **corrected**: the first draft of this row said "by-order" on the belief that `client_ids` was in partition order. It was `sorted(cids)`, i.e. per-run-random. Fixed to sort by `_stable_id`; see the comment at the call site |
+| `tavs_esp_strategy.py:2304` synthetic detector | `master_key` + round + `_stable_id` | yes |
+| `tavs_esp_strategy.py:2530` `_skip_rng = random.Random(skip_seed)` | `skip_seed`; consumed in `_stable_id` order | by-order — **corrected**: the first draft of this row said "by-order" on the belief that `client_ids` was in partition order. It was `sorted(cids)`, i.e. per-run-random. Fixed to sort by `_stable_id`; see the comment at the call site |
 | `algo1_tavs_scheduler.py:546` Phase-2 tie-break `sorted(P, key=(trust, id))` | trust, then `_stable` | yes — was `str(cid)`. Reachable only under `verification_policy="tiered"`; `backoff` and `uniform` return before Phase 2, so no campaign arm was affected |
 | `end_to_end_pipeline.py:398-400` driver seeding | run seed | yes — but driver-only; it does NOT reach Ray worker processes, which is why `tavs_flower_client.py` seeds again |
 | `end_to_end_pipeline.py:473,493` byzantine/noisy pool picks | run seed | yes |
