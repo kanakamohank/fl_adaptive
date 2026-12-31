@@ -141,3 +141,30 @@ def test_the_identical_verdict_compares_values_not_just_auc():
     assert "set(rx) == set(ry)" in body, (
         "populations are compared by SIZE only; two different row sets of "
         "equal size would pass")
+
+
+def test_the_arms_are_interleaved_so_a_pair_lands_early():
+    """The comparison is PAIRED. Running arm 1 to completion and then arm
+    2 means the first complete pair does not exist until half the budget
+    is spent -- 11.3 h of the 22.6 h, with nothing comparable to look at.
+    Interleaving by seed lands a usable pair every ~2.3 h."""
+    s = _src()
+    assert "run_cell " in s, "no per-cell runner; arms are still run whole"
+    tail = s[s.index("REPAIR_DIR="):]
+    # Inside one loop over seeds, BOTH arms must be invoked.
+    assert tail.count("run_cell z1_repair") == 1
+    assert tail.count("run_cell z1_published") == 1
+    loop = tail[tail.index("for sd in"):tail.index("\ndone")]
+    assert "run_cell z1_repair" in loop and "run_cell z1_published" in loop, (
+        "the two arms are not inside the same per-seed loop, so a complete "
+        "pair does not land until the first arm finishes entirely")
+
+
+def test_a_failed_cell_does_not_abort_the_remaining_seeds():
+    s = _src()
+    seg = s[s.index("run_cell() {"):]
+    seg = seg[:seg.index("\n}")]
+    assert "return 1" in seg, "a failed cell must report, not exit"
+    assert "exit " not in seg, (
+        "a single failed cell must not end the run; the other seeds are "
+        "still worth having")

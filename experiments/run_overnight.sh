@@ -229,8 +229,12 @@ if [ "$MODE" = dry ]; then
   echo "  1. probe A  -> results/$PROBE_A   (1 seed,  ~68 min)"
   echo "  2. probe B  -> results/$PROBE_B   (1 seed,  ~68 min)"
   echo "  3. compare them; stop unless identical"
-  echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~11.3 h)"
-  echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~11.3 h)"
+  echo "  4. BOTH arms, seed by seed, interleaved:"
+  echo "       results/z1_repair_$STAMP      (--bvd-reference-all-sampled)"
+  echo "       results/z1_published_$STAMP   (same, without that flag)"
+  echo "     A complete PAIR lands every ~2.3 h, so after 2 seeds (~4.5 h)"
+  echo "     there are 2 paired differences to look at. Stop early if they"
+  echo "     are large -- see experiments/power_analysis.py."
   echo "  total ~25 h  (68.2 min/cell measured: total_time_seconds over"
   echo "               152 long500 cells, median 67.5, min 64.3, max 77.2)"
   echo
@@ -293,27 +297,52 @@ if [ "$MODE" = probe ] || [ "$MODE" = all ]; then
   [ "$MODE" = probe ] && { say "probe-only: done"; exit 0; }
 fi
 
-# ---- 3-4. the arms, seed by seed ------------------------------------
-run_arm() {        # run_arm <label> <dir> <extra args...>
-  local label="$1" dir="$2"; shift 2
-  IFS=',' read -ra _seeds <<< "$SEEDS"
-  for sd in "${_seeds[@]}"; do
-    write_status "${label}_seed${sd}" running ""
-    # shellcheck disable=SC2046
-    if PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \
-         $(common_args) "$@" --seeds "$sd" --results-dir "$dir"; then
-      write_status "${label}_seed${sd}" done ""
-      push_results "$label seed $sd at $SHA"
-    else
-      write_status "${label}_seed${sd}" failed "runner exited nonzero"
-      push_results "$label seed $sd FAILED at $SHA"
-      say "$label seed $sd failed; continuing with the next seed"
-    fi
-  done
+# ---- 3-4. the arms, PAIRED, one seed at a time ----------------------
+#
+# INTERLEAVED, not arm-by-arm. The first version ran all 10 seeds of the
+# repair arm and then all 10 of the published arm, so the first COMPLETE
+# PAIR did not exist until 11.3 h in -- by which point you have spent half
+# the budget with nothing comparable to look at.
+#
+# The comparison is paired: for each seed, repaired minus published. So
+# run both arms of seed 1, then both arms of seed 2, and a usable pair
+# lands every ~2.3 h. After two seeds (4.5 h) there are two paired
+# differences, which is enough to KILL the run if they are large -- see
+# experiments/power_analysis.py for why two is a screen and not a verdict:
+# at n=2 the 95% interval for the true sd runs 0.45x to 31.91x the
+# measured one, so a small reading proves nothing while a large one still
+# rules the effect out.
+#
+# Nothing is wasted either way: these seeds ARE the first seeds of the
+# full run, not a throwaway pilot.
+run_cell() {       # run_cell <label> <dir> <seed> <extra args...>
+  local label="$1" dir="$2" sd="$3"; shift 3
+  write_status "${label}_seed${sd}" running ""
+  # shellcheck disable=SC2046
+  if PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \
+       $(common_args) "$@" --seeds "$sd" --results-dir "$dir"; then
+    write_status "${label}_seed${sd}" done ""
+    push_results "$label seed $sd at $SHA"
+    return 0
+  fi
+  write_status "${label}_seed${sd}" failed "runner exited nonzero"
+  push_results "$label seed $sd FAILED at $SHA"
+  say "$label seed $sd failed; continuing"
+  return 1
 }
 
-run_arm z1_repair    "results/z1_repair_$STAMP"    --bvd-reference-all-sampled
-run_arm z1_published "results/z1_published_$STAMP"
+REPAIR_DIR="results/z1_repair_$STAMP"
+PUBLISHED_DIR="results/z1_published_$STAMP"
+IFS=',' read -ra _seeds <<< "$SEEDS"
+_done_pairs=0
+for sd in "${_seeds[@]}"; do
+  say "seed $sd: both arms"
+  run_cell z1_repair    "$REPAIR_DIR"    "$sd" --bvd-reference-all-sampled
+  run_cell z1_published "$PUBLISHED_DIR" "$sd"
+  _done_pairs=$((_done_pairs + 1))
+  write_status "pair_seed${sd}" done "$_done_pairs complete pair(s) so far"
+  push_results "Seed $sd pair complete at $SHA"
+done
 
 write_status all done "every seed attempted; see per-seed states above"
 push_results "Overnight run complete at $SHA"
