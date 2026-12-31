@@ -122,20 +122,73 @@ def test_the_record_survives_json():
 # ------------------------------------------------------------------
 
 def test_git_dirty_code_excludes_the_results_tree():
-    """MEASURED 2026-12-30: probe E recorded git_dirty=True when its only
-    uncommitted content was its own output under results/.
+    """CALLS THE FUNCTION. The first version of this test only asserted
+    that the string ":!results" appeared in the source -- and it passed
+    while production was WRONG.
 
-    A run writes into results/ while it runs, so the whole-tree flag is
-    True for every run that reaches the provenance probe. A field that is
-    always True answers nothing -- and `git_dirty` was added that same
-    morning precisely to answer "is this run the commit it names?".
+    MEASURED 2026-12-31: `_git` runs with cwd=src/tavs_v2, and a pathspec
+    is relative to cwd, so ":!results" excluded `src/tavs_v2/results`,
+    which does not exist. The top-level results/ was still counted, making
+    git_dirty_code True for every run -- exactly the defect the field was
+    added to fix. With one stray file under results/, the same command
+    returns 0 matches from the repo root and 1 from src/tavs_v2.
+
+    A test that greps for the rule instead of exercising it is a copy of
+    the rule, which is the failure this repo has recorded 16 times.
     """
     import importlib
+    import subprocess
     mod = importlib.import_module("src.tavs_v2.end_to_end_pipeline")
-    src = inspect.getsource(mod._code_version)
-    assert '":!results"' in src, (
-        "git_dirty_code must exclude results/, or it repeats the defect")
-    assert '"git_dirty_code"' in src
+    here = Path(mod.__file__).resolve().parent
+    repo = here.parents[1]
+
+    def dirty_outside_results(cwd):
+        """What the production pathspec reports, from a given cwd."""
+        src = inspect.getsource(mod._code_version)
+        # Pull the pathspec production actually uses, rather than assuming.
+        import re
+        m = re.search(r'_git\("status"[^)]*?"--",\s*"([^"]+)"\)', src)
+        assert m, "could not find the git_dirty_code pathspec in the source"
+        spec = m.group(1)
+        p = subprocess.run(
+            ["git", "status", "--porcelain", "-uall", "--", spec],
+            cwd=cwd, capture_output=True, text=True, timeout=10)
+        assert p.returncode == 0, p.stderr
+        return p.stdout
+
+    probe = repo / "results" / "_test_dirty_probe_tmp"
+    probe.parent.mkdir(parents=True, exist_ok=True)
+    probe.write_text("x")
+    try:
+        from_root = dirty_outside_results(repo)
+        from_pkg = dirty_outside_results(here)
+        assert "_test_dirty_probe_tmp" not in from_root, (
+            "the pathspec counts results/ from the repo root")
+        assert "_test_dirty_probe_tmp" not in from_pkg, (
+            "THE BUG: the pathspec is relative to cwd, and production runs "
+            "git from src/tavs_v2/, so it excluded src/tavs_v2/results and "
+            "still counted the real results/. Anchor it with :(top).")
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def test_a_file_under_results_does_not_flip_git_dirty_code():
+    """End to end, through _code_version itself."""
+    import importlib
+    mod = importlib.import_module("src.tavs_v2.end_to_end_pipeline")
+    repo = Path(mod.__file__).resolve().parents[2]
+    probe = repo / "results" / "_test_dirty_probe_tmp2"
+    probe.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        probe.write_text("x")
+        with_probe = mod._code_version()["git_dirty_code"]
+        probe.unlink()
+        without = mod._code_version()["git_dirty_code"]
+    finally:
+        probe.unlink(missing_ok=True)
+    assert with_probe == without, (
+        f"a stray file under results/ changed git_dirty_code "
+        f"({without} -> {with_probe}); it must track CODE only")
 
 
 def test_both_dirtiness_fields_are_recorded():

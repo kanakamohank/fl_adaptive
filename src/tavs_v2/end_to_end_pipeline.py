@@ -105,7 +105,20 @@ def _code_version() -> Dict[str, Any]:
         # `git_dirty_code` excludes results/ and is the one to read when
         # asking "is this run the commit it names?". docs/SESSION_RULES.md
         # rule 7 means THIS field.
-        p = _git("status", "--porcelain", "-uall", "--", ":!results")
+        # `:!results` IS RELATIVE TO cwd, and cwd is src/tavs_v2/ (see
+        # `here` above). So this excluded `src/tavs_v2/results`, which does
+        # not exist, and the top-level results/ was still counted --
+        # making git_dirty_code True for every run, the exact defect the
+        # comment above claims to have fixed. Reproduced 2026-12-31: with
+        # one stray file under results/, the same command returns 0 from
+        # the repo root and 1 from src/tavs_v2.
+        #
+        # `:(top)` anchors the pathspec at the repository root regardless
+        # of cwd. Caught by a reviewer; my own test only asserted that the
+        # STRING ":!results" appeared in the source, so it passed while
+        # production was wrong -- a copy of the rule instead of a call to
+        # the code.
+        p = _git("status", "--porcelain", "-uall", "--", ":(top,exclude)results")
         out["git_dirty_code"] = (bool(p.stdout.strip()) if p.returncode == 0
                                  else "unknown")
         p = _git("rev-parse", "--abbrev-ref", "HEAD")
