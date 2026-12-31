@@ -28,6 +28,7 @@
 # Progress is written to results/overnight_status.json after every step, so
 # a pull mid-run says exactly where it is.
 set -uo pipefail
+shopt -s globstar nullglob 2>/dev/null || true
 cd "$(dirname "$0")/.."
 
 # GIT MUST NEVER ASK A QUESTION. MEASURED 2026-12-30, and it cost a day.
@@ -50,6 +51,17 @@ PY=${PY:-.venv/bin/python3}
 PUSH_BRANCH=${PUSH_BRANCH:-main}     # where results are pushed; override if needed
 SEEDS=${SEEDS:-1,2,3,4,5,6,7,8,9,10}
 ALLOW_DIRTY=${ALLOW_DIRTY:-0}
+# WHICH DIRECTORIES THE PROBE PAIR WRITES TO.
+#
+# These were hardcoded to det_probe_e / det_probe_f. On 2026-12-30 the
+# runner was relaunched, re-ran probe E into the SAME directory and
+# overwrote it -- 598,114 lines replaced. The earlier run survived only
+# because git happened to hold it, and it turned out to be the more
+# valuable artefact of the two (it gave the first real determinism pair).
+# Name the pair per experiment so a relaunch cannot destroy a baseline.
+PROBE_A=${PROBE_A:-det_probe_g}
+PROBE_B=${PROBE_B:-det_probe_h}
+OVERWRITE=${OVERWRITE:-0}
 STATUS=results/overnight_status.json
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 
@@ -170,7 +182,13 @@ say "starting at $SHA (branch $(git rev-parse --abbrev-ref HEAD)), pushing resul
 # Without this the first real push is 68 minutes in, which is where the
 # 2026-12-30 run died. Finding out at minute 0 costs two seconds.
 NO_PUSH=${NO_PUSH:-0}
-if [ "$NO_PUSH" != "1" ]; then
+# --dry-run runs nothing and pushes nothing, so it must not need a
+# credential to print the plan. Checking it there made `--dry-run`
+# unusable for anyone who cannot push, which is the one audience most
+# likely to want to read the plan first.
+if [ "$MODE" = dry ]; then
+  say "--dry-run: skipping the push credential check"
+elif [ "$NO_PUSH" != "1" ]; then
   if git push --dry-run origin "HEAD:$PUSH_BRANCH" >/dev/null 2>&1; then
     say "push credentials OK (dry-run against origin/$PUSH_BRANCH)"
   else
@@ -196,9 +214,9 @@ fi
 
 if [ "$MODE" = dry ]; then
   echo "PLAN:"
-  echo "  1. probe E  -> results/det_probe_e   (1 seed,  ~68 min)"
-  echo "  2. probe F  -> results/det_probe_f   (1 seed,  ~68 min)"
-  echo "  3. compare E vs F; stop unless identical"
+  echo "  1. probe A  -> results/$PROBE_A   (1 seed,  ~68 min)"
+  echo "  2. probe B  -> results/$PROBE_B   (1 seed,  ~68 min)"
+  echo "  3. compare them; stop unless identical"
   echo "  4. repair arm  -> results/z1_repair_$STAMP  (10 seeds, ~11.3 h)"
   echo "  5. published arm -> results/z1_published_$STAMP (10 seeds, ~11.3 h)"
   echo "  total ~25 h  (68.2 min/cell measured: total_time_seconds over"
@@ -211,6 +229,22 @@ fi
 # ---- 1-2. the probe pair --------------------------------------------
 run_one() {        # run_one <results-dir> <extra args...>
   local dir="$1"; shift
+  # REFUSE to write into a directory that already holds a finished cell.
+  # The runner does NOT skip completed cells -- it re-runs and overwrites
+  # them. Measured 2026-12-30: a relaunch replaced probe E's
+  # pipeline_results.json, 598,114 lines, and it survived only because git
+  # held the old copy. An overwritten result is worse than no result: it
+  # looks like data.
+  if [ "$OVERWRITE" != "1" ] && \
+     compgen -G "$dir/**/pipeline_results.json" >/dev/null 2>&1; then
+    echo
+    echo "REFUSING: $dir already holds a finished cell."
+    echo "The runner OVERWRITES rather than skipping, so this would"
+    echo "destroy it. Use a different name:"
+    echo "  PROBE_A=det_probe_i PROBE_B=det_probe_j $0 ${1:-}"
+    echo "or OVERWRITE=1 if you really mean to replace it."
+    return 1
+  fi
   say "running -> $dir"
   # shellcheck disable=SC2046
   PYTHONPATH=. $PY experiments/pilot_skip_comparison.py \
@@ -219,31 +253,31 @@ run_one() {        # run_one <results-dir> <extra args...>
 }
 
 if [ "$MODE" = probe ] || [ "$MODE" = all ]; then
-  write_status probe_e running "single seed, refall, strict"
-  run_one results/det_probe_e && write_status probe_e done "" \
-    || { write_status probe_e failed "runner exited nonzero"; exit 1; }
-  push_results "Determinism probe E at $SHA"
+  write_status "$PROBE_A" running "single seed, refall, strict"
+  run_one "results/$PROBE_A" && write_status "$PROBE_A" done "" \
+    || { write_status "$PROBE_A" failed "runner exited nonzero"; exit 1; }
+  push_results "Determinism probe $PROBE_A at $SHA"
 
-  write_status probe_f running "identical to probe E"
-  run_one results/det_probe_f && write_status probe_f done "" \
-    || { write_status probe_f failed "runner exited nonzero"; exit 1; }
-  push_results "Determinism probe F at $SHA"
+  write_status "$PROBE_B" running "identical to $PROBE_A"
+  run_one "results/$PROBE_B" && write_status "$PROBE_B" done "" \
+    || { write_status "$PROBE_B" failed "runner exited nonzero"; exit 1; }
+  push_results "Determinism probe $PROBE_B at $SHA"
 
-  say "comparing probe E against probe F"
+  say "comparing $PROBE_A against $PROBE_B"
   if $PY experiments/verify_detector_cohort.py \
-        --score-path 'results/det_probe_e/**/pipeline_results.json' \
-        --score-path 'results/det_probe_f/**/pipeline_results.json'; then
-    write_status probe_compare identical "E and F agree; arms may proceed"
+        --score-path "results/$PROBE_A/**/pipeline_results.json" \
+        --score-path "results/$PROBE_B/**/pipeline_results.json"; then
+    write_status probe_compare identical "$PROBE_A and $PROBE_B agree; arms may proceed"
   else
     write_status probe_compare DIVERGED \
-      "E and F differ -- arms NOT started; the noise floor still exceeds the effect"
-    push_results "Probe E/F comparison: diverged, at $SHA"
+      "$PROBE_A and $PROBE_B differ -- arms NOT started"
+    push_results "Probe comparison: diverged, at $SHA"
     say "STOPPING. Two identical runs still disagree."
     say "Running the 15-hour arms now would measure noise. See"
     say "docs/REPRODUCIBILITY_REGISTER.md for the sites still open."
     exit 1
   fi
-  push_results "Probe E/F comparison: identical, at $SHA"
+  push_results "Probe comparison: identical, at $SHA"
   [ "$MODE" = probe ] && { say "probe-only: done"; exit 0; }
 fi
 
