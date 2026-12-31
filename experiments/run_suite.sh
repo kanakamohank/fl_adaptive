@@ -33,8 +33,10 @@ EXPECTED_FAILS=${EXPECTED_FAILS:-12}
 case "${1:-}" in
   --explain) exec $GATE --explain ;;
   --force)   shift; FORCE=1 ;;
+  --all)     shift; FORCE=1; FORCE_ALL=1 ;;
   *)         FORCE=0 ;;
 esac
+FORCE_ALL=${FORCE_ALL:-0}
 
 if [ "$FORCE" = "0" ]; then
   if $GATE --check; then
@@ -53,6 +55,53 @@ echo
 # temp file (verify_claims.py _save_index). With the old fixed ".tmp" path
 # four workers published each other's partial files -- see
 # src/tests/test_cell_index_concurrency.py.
+# SLOW TESTS: excluded by default, run when they could actually break.
+#
+# Measured 2026-12-31 (pytest --durations=30, 4 cores): the two integration
+# files hold 643 of the 928 CPU-seconds profiled -- test_preflight_kets.py
+# 333 and test_cell_index.py 310, 282 of the latter in one full-parse test.
+# The suite is CPU-bound in aggregate, so excluding them is the only lever
+# that moves the wall clock much.
+#
+# They are NOT optional: they catch cache-correctness and run-config bugs.
+# So they run whenever something they guard has changed --
+#   * the results tree moved (the cell index is a cache OF that tree), or
+#   * their own sources, or the loader/preflight they exercise, changed
+# -- and `--all` forces them regardless. Never silently skipped: the run
+# prints which branch it took.
+SLOW_SRC="src/tests/test_cell_index.py src/tests/test_preflight_kets.py
+          experiments/verify_claims.py experiments/preflight_kets.py"
+RUN_SLOW=${RUN_SLOW:-auto}
+if [ "$RUN_SLOW" = auto ]; then
+  if [ "$FORCE_ALL" = "1" ]; then
+    RUN_SLOW=1
+  elif ! $GATE --check >/dev/null 2>&1; then
+    # The gate already said the state moved. If what moved touches the
+    # results tree or the slow tests' own sources, run them.
+    # shellcheck disable=SC2086
+    if ! git diff --quiet HEAD -- $SLOW_SRC results/ 2>/dev/null \
+       || ! git diff --quiet --cached -- $SLOW_SRC results/ 2>/dev/null; then
+      RUN_SLOW=1
+    else
+      RUN_SLOW=0
+    fi
+  else
+    RUN_SLOW=0
+  fi
+fi
+MARK_ARGS=()
+if [ "$RUN_SLOW" = "1" ]; then
+  echo "including SLOW integration tests (results tree or their sources changed)"
+else
+  # AN ARRAY, not a string. `MARK='-m not slow'` used unquoted as $MARK
+  # word-splits into -m / not / slow, so pytest reads "slow" as a path.
+  # The first attempt at this also failed to reach the command line at all
+  # and ran the FULL suite while printing "excluding" -- 893 passed, the
+  # same count as a full run, which is how it was caught.
+  MARK_ARGS=(-m "not slow")
+  echo "excluding SLOW integration tests (~643 CPU-s). RUN_SLOW=1 to force."
+fi
+
 XDIST=""
 if [ "${NO_XDIST:-0}" != "1" ] && \
    $PY -c "import xdist" >/dev/null 2>&1; then
@@ -66,7 +115,7 @@ fi
 LOG=$(mktemp)
 # shellcheck disable=SC2086
 $PY -m pytest src/tests -q --ignore=src/tests/test_phase5_scalability.py \
-  $XDIST "$@" 2>&1 | tee "$LOG"
+  "${MARK_ARGS[@]}" $XDIST "$@" 2>&1 | tee "$LOG"
 SUMMARY=$(grep -E "[0-9]+ (passed|failed)" "$LOG" | tail -1)
 # THE OPTIONAL LEADING GROUP MATTERS. This read
 #   s/.*[^0-9]\([0-9]\+\) failed.*/\1/p
@@ -90,6 +139,13 @@ rm -f "$LOG"
 if [ "$#" -gt 0 ]; then
   echo
   echo "Filtered run: NOT recording a green state (only the whole suite can)."
+  exit 0
+fi
+
+if [ "$RUN_SLOW" != "1" ]; then
+  echo
+  echo "NOT recording a green state: this run EXCLUDED the slow integration"
+  echo "tests, so it cannot stand behind one. Use --all."
   exit 0
 fi
 
