@@ -187,7 +187,19 @@ NO_PUSH=${NO_PUSH:-0}
 # unusable for anyone who cannot push, which is the one audience most
 # likely to want to read the plan first.
 if [ "$MODE" = dry ]; then
-  say "--dry-run: skipping the push credential check"
+  # REPORT, do not block. --dry-run runs nothing, so a missing credential
+  # must not stop it printing the plan -- but skipping the check outright
+  # (the first version of this) removed the one cheap way to find out
+  # whether the push will work, which is the single thing most likely to
+  # stop the real run. Two seconds, no side effects, no exit.
+  if git push --dry-run origin "HEAD:$PUSH_BRANCH" >/dev/null 2>&1; then
+    say "push credentials OK -- the real run will push to $PUSH_BRANCH"
+  else
+    say "PUSH CREDENTIALS NOT WORKING -- the real run would commit locally
+     but fail to push. Fix with 'gh auth login && gh auth setup-git', or
+     run with NO_PUSH=1 and push by hand afterwards. Prompts are
+     disabled, so it fails fast rather than hanging."
+  fi
 elif [ "$NO_PUSH" != "1" ]; then
   if git push --dry-run origin "HEAD:$PUSH_BRANCH" >/dev/null 2>&1; then
     say "push credentials OK (dry-run against origin/$PUSH_BRANCH)"
