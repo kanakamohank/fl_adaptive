@@ -463,155 +463,83 @@ is a design decision, not an experiment.
 
 ---
 
-## 6. Resolve the z = 1 repair arm — **this one still gates the headline**
+## 6. Resolve the z = 1 repair arm — **CLOSED 2027-01-01**
 
-> **Ran to 10 seeds 2026-12-30. The answer is ambiguous, so this item
-> stays open and changes shape.** It was "extend to 10 seeds"; it is now
-> "resolve a batch effect".
->
-> **What the 10 seeds gave.** Pooled AUC **0.5311** repaired against
-> **0.5151** published. Seed-paired: **+0.0142, 6/10, p = 0.4336** against
-> a floor of 0.0020.
->
-> **Why that is not the clean null it looks like.** Three things, all
-> measured:
-> 1. **Power.** The test could only have detected **≥ +0.055 AUC** at 80%
->    power; 95% CI **[−0.025, +0.053]**. It is "no effect detected", not
->    "no effect", and the CI still admits an effect of the size that would
->    matter.
-> 2. **A matched contrast disagrees.** On the **2,492** client-rounds both
->    arms actually scored (keyed by round + `client_config_id`), the gain
->    is **+0.0333, 7/10 seeds, p = 0.0293**. That subset is
->    post-treatment, so it is not unbiased — but it is the closest
->    like-for-like comparison available and it points the other way.
-> 3. ~~**The effect tracks the run batch.**~~ **WITHDRAWN 2026-12-30 — it
->    tracks the SEED, not the batch.** Seeds 1-3 score a higher BVD AUC in
->    **every 10-seed arm in `results/long500`**, including arms with no
->    connection to the repair:
->
->    | arm | mean(1-3) | mean(4-10) | diff | perm p |
->    |---|---|---|---|---|
->    | RUNG1B_B published | 0.5263 | 0.5087 | +0.0176 | 0.3167 |
->    | RUNG1B_B repaired | 0.5934 | 0.5003 | +0.0931 | 0.0333 |
->    | RUNG1B_U uniform | 0.5256 | 0.5008 | +0.0248 | 0.2500 |
->    | SIGNFLIP_B | 0.5308 | 0.5040 | +0.0268 | 0.1167 |
->    | SIGNFLIP_U | 0.7439 | 0.7098 | +0.0341 | **0.0167** |
->
->    Five arms, same sign, different policies and a different attack.
->    SIGNFLIP_U has nothing to do with `refall` and splits at p = 0.0167.
->    The honest reading is that low seeds draw Dirichlet partitions where
->    attackers are more separable. **Pairing by seed already removes it**,
->    which is why the paired test is the one that counts. The split is
->    also fragile: dropping seed 1 takes it from +0.0755 (p = 0.0250) to
->    +0.0475 (p = 0.1111).
->
-> 4. **What the forensics DID find is a process defect, not a data one.**
->    Runs record `hostname, platform, python, torch, flwr, ray, numpy` and
->    **no git sha** (`end_to_end_pipeline.py:30-47`), so "which code
->    produced this cell" is unanswerable from the artefacts. The published
->    arm is itself mixed across three code generations, detectable only by
->    which keys its `scheduling_history` rows carry. `long500_gate.py:269`
->    runs three checks on the newest cell only; nothing checks that an
->    arm's cells ran on the same code or carry the same config fields.
+**Answer: the repair changes nothing at the campaign dose.**
 
-> **WHAT ACTUALLY SETTLES IT, now that the batch theory is withdrawn:
-> power.** The open question is no longer contamination, it is that the
-> paired test could only have detected **≥ +0.055 AUC** at 80% power while
-> the 95% CI is **[−0.025, +0.053]**. Repaired seeds 11–20 at z = 1 take
-> the minimum detectable effect to about **0.037**. Cost 10 cells ≈
-> **11.2 h**. Cheaper first check: **re-run repaired seed 1 alone on
-> today's HEAD (~1 h)** — it is the largest outlier (0.6813 against 0.5811
-> next) and carries 37% of the split. If it returns ≈0.68 the seed
-> explanation is confirmed; if ≈0.50, the 12-21 cells came from something
-> that no longer exists.
-> Prep: `python3 experiments/preflight_kets.py --refall --seeds 11,...,20`
-> (it matches the arm's instrument setting automatically).
->
-> **Outcomes, written down first:**
-> - Pooled gain stays small and non-significant at n = 20, and the batch
->   covariate is flat → the corollary is **established**; the 1–3 result
->   was noise.
-> - The gain holds at n = 20 → the headline's second sentence **fails**:
->   the detector was mis-configured, not at chance, and the ceiling
->   argument must be rebuilt on the repaired detector.
-> - The batch covariate is significant → something about the environment
->   changed between runs, and **every paired comparison in this project
->   that spans batches needs re-checking**. That would be the most
->   important finding of the three.
->
-> Either way the first sentence — scheduling does not beat a cost-matched
-> fixed rate — is untouched; it is measured directly.
->
-> **Controls that did hold, and are not in doubt:** the repair acted
-> (rows scoring exactly 0 go 1,419 → 0; all 2,492 shared client-rounds
-> have a different `max_z`), the structural zeros are worth only +0.0021
-> on their own, and accuracy did not move (0.5699 vs 0.5697, p = 0.9180).
-> Recall fell 0.1518 → 0.0706 (10/10, p = 0.0020) purely because `tau_z`
-> is a fixed threshold and median `max_z` fell 31% — at a matched flag
-> rate the repaired arm is better on both recall and precision.
+Both arms re-run from scratch at 10 seeds under determinism-fixed code
+(`results/z1_repair_20261231T090919Z`, `results/z1_published_20261231T090919Z`),
+differing by exactly one flag (verified: 2 config keys differ, that flag and
+`output_dir`).
 
----
+| contrast | mean | seeds | exact p | floor |
+|---|---|---|---|---|
+| **budget-matched** (equal verified cohort — the only confound-free one) | **−0.0013** | 5/10 | **0.9238** | 0.0020 |
+| matched client-rounds | −0.0042 | 3/10 | 0.7051 | 0.0020 |
+| pooled | +0.0092 | 4/10 | 0.5195 | 0.0020 |
+| dead ties dropped | +0.0025 | 6/10 | 0.8105 | 0.0020 |
 
-## 7. Runs are not reproducible — MEASURED, and it outranks every other item
+Repaired arm's own AUC **0.5080**, 95% CI **[0.4766, 0.5395]**; published
+**0.4989**, CI **[0.4828, 0.5150]**. Both on chance.
 
-> **Confirmed 2026-12-30 by a controlled pair.** Two runs of the SAME
-> seed, same config, same commit (49615af), same `PYTHONHASHSEED=0`:
->
-> | | AUC | scored rows | final accuracy |
-> |---|---|---|---|
-> | `det_probe_a` | **0.6051** | 798 | 0.5830 |
-> | `det_probe_b` | **0.6590** | 749 | 0.5733 |
-> | difference | **0.0539** | | 0.0097 |
->
-> They diverge at **round 1** (loss 2.304643041768651 vs
-> 2.3042256589148455, Δ = 4.17e-04) and **347 of 500** rounds then differ
-> in (verified, promoted).
->
-> **This is the number that matters:**
->
-> | quantity | value |
-> |---|---|
-> | repair effect under test | 0.0142 |
-> | sd of the 10 paired per-seed differences | 0.0547 |
-> | minimum detectable effect at 80% power, n = 10 | 0.0545 |
-> | **two identical runs, one seed** | **0.0539** |
->
-> The noise between two runs of the *same* seed is **3.8× the effect**
-> and **as large as the entire spread across ten different seeds**. So
-> most of what this project has been attributing to seeds is run noise.
->
-> **CAUSE, measured.** Client training is unseeded.
-> `torch.manual_seed` is called once at `end_to_end_pipeline.py:398` — in
-> the **driver**. These cells run `simulation_backend = ray`, so clients
-> execute in separate worker processes that never inherit it. The only
-> seeding in the client path is `loader_gen` at `:719`, which covers
-> DataLoader shuffling alone. `CIFARCNN` has `nn.Dropout(0.25)`
-> (`models.py:68`), live because the client calls `model.train()`. So
-> every client draws a different dropout mask on every run.
->
-> **The PYTHONHASHSEED fix was necessary but not sufficient** — both
-> probes carried `pythonhashseed 0` and still diverged. The hash-order
-> chain (set iteration → summation order → float non-associativity) is
-> real but is a ~1e-7 effect; the observed round-1 gap is 4.17e-04, three
-> to four orders larger.
->
-> **THE FIX: seed torch inside `client_fn`**, from
-> `(config.seed, partition_id, round)`, so each client's dropout stream is
-> a deterministic function of the run. Then re-run the probe pair; they
-> must come back identical.
->
-> **What it costs, and why it is still worth it.** Every existing cell
-> becomes a previous generation — not invalid, but not bit-comparable
-> with anything produced after. The alternative is worse: the campaign
-> cannot resolve any effect smaller than ~0.05 AUC, which includes every
-> effect currently under investigation.
->
-> **What this does NOT invalidate.** Large effects survive comfortably:
-> the z = 10 repair is +0.2650 with 10/10 seeds, five times this noise
-> floor. The results at risk are the small ones — the z = 1 repair
-> (+0.0142), and any "seed effect" read off per-seed AUCs.
+Seeds 8, 9, 10 all score below 0.5 repaired (0.4839, 0.4618, 0.4644). The
+mean falls toward zero as seeds are added — the pattern of a true zero with
+seed 1 as an outlier.
 
----
+**Why**, measured: no single recorded per-client signal separates attackers
+within a round above **0.5692** at z=1, against 0.9396 at z=10. The repair
+captured ~33% of a 0.0526 headroom. See `NEXT_DETECTOR.md` §2.1.
+
+**Asking for seeds 11–20 is withdrawn.** At the measured sd the n=10 MDE is
+0.0396 and the observed effect is −0.0013; more seeds of this arm answer
+nothing. `NEXT_DETECTOR.md` §10 is the successor question.
+
+## 7. Runs are not reproducible — **CLOSED for the measured path, 2026-12-31**
+
+**Fixed. Two runs of the same seed are now bit-identical.**
+
+`results/det_probe_g` vs `results/det_probe_h` — same sha, same seed, same
+PYTHONHASHSEED, two genuinely separate simulations (0 of 50 Flower cids
+shared, wall clock 4035.5 vs 4055.3 s, all 500 round times differ):
+
+- AUC all **0.6101497504159734** in both; 791 rows both, shared 791,
+  Jaccard **1.0000**
+- sampled cohort identical **500/500** rounds; verified set identical
+  **500/500**
+- per-client detector values identical **500/500** rounds
+- `server_losses` max |delta| over all 501 entries **0.000e+00**
+- whole document, cid-normalised, hashes to one md5
+
+**Five causes were found and fixed, all the same bug class — a decision
+seeded from Flower's cid, which comes from `os.urandom` every run:**
+
+1. cohort sampling (fixed earlier)
+2. the verification roll `_csprng_roll` — 25,000/25,000 client-rounds
+   differed between two runs; now 0/25,000
+3. the synthetic detector's verdicts (159 of 1,095 result files affected)
+4. `RandomSkipStrategy`'s Bernoulli draw order — the baseline arm
+5. the Phase-2 tie-break (`tiered` policy only)
+
+Plus client-side training was unseeded in Ray workers, and `aggregate_fit`
+summed over a **set of cids**, so float addition order varied.
+
+**What "closed" does and does not mean.** The evidence is **one probe
+pair** on **one config** (refall=True, seed 1). It does not establish
+determinism for the published arm (every probe ever run is refall=True),
+for other seeds, or for other attacks. And `det_probe_h` records
+`git_dirty_code: true` against `det_probe_g`'s `false` — the flag was
+itself broken at the time (item below), and code identity rests instead on
+`git diff` over the shas being empty outside `results/`.
+
+**Two sites remain OPEN** in `docs/REPRODUCIBILITY_REGISTER.md`:
+`promoted_weights` (built from a raw set of cids; `sum_p_i` divides every
+coordinate of the aggregate, and the promoted order differs between G and H
+in **492 of 500 rounds** — exhaustive enumeration of one round's weights
+gave 1 distinct sum, but that assumed `num_examples`, so it is a what-if,
+not a measurement) and `FedAvgStrategy.aggregate_fit`.
+
+So: the determinism defect that blocked item 6 is fixed and demonstrated.
+Determinism in general is not proven.
 
 ## Deliberately not doing
 

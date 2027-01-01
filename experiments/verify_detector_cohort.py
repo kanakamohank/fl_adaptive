@@ -162,6 +162,95 @@ def pooled_auc(atk_z, hon_z, pred=lambda k: True):
                [x for k in hon_z if pred(k) for x in hon_z[k]])
 
 
+def scored_rows(doc, keep_rounds=None, drop_zero_z=False):
+    """{(round, client_config_id): bvd_max_z} for one cell.
+
+    Keyed on the CONFIG id, never the Flower cid: the cid is redrawn from
+    os.urandom every run, so a cid-keyed comparison across runs reports
+    zero overlap (measured: 0 of 50 shared between two runs of the same
+    seed). `client_config_id` is stable.
+    """
+    m = doc["cid_to_client_config_id"]
+    osh = (doc.get("final_trust_state") or {}).get("oracle_signal_history") or {}
+    out = {}
+    for rnd, clients in osh.items():
+        r = int(rnd)
+        if keep_rounds is not None and r not in keep_rounds:
+            continue
+        for cid, rec in clients.items():
+            if not isinstance(rec, dict) or rec.get("bvd_max_z") is None:
+                continue
+            z = float(rec["bvd_max_z"])
+            if drop_zero_z and z == 0.0:
+                continue
+            out[(r, m.get(cid))] = z
+    return out
+
+
+def equal_cohort_rounds(doc_a, doc_b, n_rounds=500):
+    """Rounds where BOTH cells verified the same number of clients.
+
+    This is the only confound-free basis for comparing two arms whose
+    verification BUDGETS differ. Measured: --bvd-reference-all-sampled
+    cuts `sum(num_verified)` to 67-75% of the arm without it, and AUC
+    rises with cohort size in this data (0.5045 below 3 vs 0.5576 at >=5),
+    so a whole-pool contrast mixes a schedule change into a detector
+    claim.
+    """
+    sa, sb = doc_a["scheduling_history"], doc_b["scheduling_history"]
+    n = min(n_rounds, len(sa), len(sb))
+    return {i + 1 for i in range(n)
+            if int(sa[i].get("num_verified") or 0)
+            == int(sb[i].get("num_verified") or 0)}
+
+
+def arm_contrast(doc_a, doc_b, metric="budget"):
+    """AUC(a) - AUC(b) for one seed, under a NAMED restriction.
+
+    WHY THIS IS HERE AND NOT IN A SCRATCH SCRIPT. The headline of
+    docs/NEXT_DETECTOR.md was computed ad hoc, three readings of the same
+    English sentence produced three different numbers (-0.0013, -0.0018,
+    +0.0003) and one of them flipped the sign. A reviewer could not
+    reproduce any of them because no repo file implemented the metric.
+    Putting it here makes the definition executable, which is the only way
+    the dispute resolves.
+
+    metric:
+      "whole"   - every scored row in each cell
+      "matched" - rows scored in BOTH cells (post-treatment selection;
+                  reported for comparison, not as the primary estimand)
+      "budget"  - rows from rounds where both cells verified an equal
+                  cohort size. THE PRIMARY ESTIMAND.
+      "nozero"  - every scored row with max_z != 0, both cells
+    """
+    byz = set(doc_a["byzantine_client_config_ids"])
+    if metric == "budget":
+        keep = equal_cohort_rounds(doc_a, doc_b)
+        ra, rb = scored_rows(doc_a, keep_rounds=keep), scored_rows(doc_b, keep_rounds=keep)
+        keys = None
+    elif metric == "nozero":
+        ra, rb = scored_rows(doc_a, drop_zero_z=True), scored_rows(doc_b, drop_zero_z=True)
+        keys = None
+    else:
+        ra, rb = scored_rows(doc_a), scored_rows(doc_b)
+        keys = (set(ra) & set(rb)) if metric == "matched" else None
+
+    def pool(rows):
+        items = rows.items() if keys is None else (
+            (k, v) for k, v in rows.items() if k in keys)
+        pos, neg = [], []
+        for k, v in items:
+            (pos if k[1] in byz else neg).append(v)
+        return pos, neg
+
+    pa, na = pool(ra)
+    pb, nb = pool(rb)
+    if not (pa and na and pb and nb):
+        raise ValueError(f"metric={metric!r}: a class is empty "
+                         f"({len(pa)}/{len(na)} vs {len(pb)}/{len(nb)})")
+    return auc(pa, na) - auc(pb, nb)
+
+
 def score_path(glob_pattern):
     """Score an arbitrary results tree (a probe run) through this code.
 

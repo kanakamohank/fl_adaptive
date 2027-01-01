@@ -27,11 +27,19 @@ def test_it_reproduces_the_mde_already_in_the_docs():
         f"maths is wrong or the doc is -- resolve before using either.")
 
 
-def test_the_doc_still_says_what_this_anchors_against():
-    # If the doc changes, this test must be revisited rather than quietly
-    # anchoring against a number nobody states any more.
-    txt = (_REPO / "docs" / "TODO.md").read_text()
-    assert "0.0547" in txt and "0.0545" in txt
+def test_the_anchor_is_declared_as_frozen_history():
+    """The doc text this once anchored against was retired on 2027-01-01
+    when the arm was re-run at 10 seeds under determinism-fixed code. The
+    anchor is kept as a frozen check on the MATHS, not as a live claim --
+    and the module must say so, or a reader will go looking for 0.0547 in
+    TODO.md and not find it."""
+    src = (_REPO / "experiments" / "power_analysis.py").read_text()
+    assert "RETIRED" in src and "FROZEN" in src.upper(), (
+        "power_analysis.py must declare that its 0.0547 default is retired "
+        "history, not a current measurement")
+    assert "0.0398" in src, (
+        "it should also name the CURRENT measured sd so a reader is not "
+        "left with only the retired one")
 
 
 # ---- the quantile functions, against published values ----------------

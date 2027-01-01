@@ -105,6 +105,83 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > survives". At 10 seeds the pooled figure is **0.5311**. The 3-seed
 > number was not merely noisy — those three cells are the batch that
 > carries the entire effect, which is now the open question.
+>
+> ---
+>
+> ### ✅ RESOLVED 2027-01-01. The corollary is now SUPPORTED on clean data.
+>
+> Everything above describes cells produced before run-to-run
+> non-determinism was fixed. **Both arms have now been re-run from scratch
+> at 10 seeds under determinism-fixed code** (`results/z1_repair_*` and
+> `results/z1_published_*`, 2026-12-31), differing by exactly one flag.
+>
+> | contrast | mean change | seeds | exact p | floor |
+> |---|---|---|---|---|
+> | **budget-matched** (equal verified cohort; the only confound-free one) | **−0.0013** | 5/10 | **0.9238** | 0.0020 |
+> | matched client-rounds | −0.0042 | 3/10 | 0.7051 | 0.0020 |
+> | pooled, all scored rows | +0.0092 | 4/10 | 0.5195 | 0.0020 |
+> | dead ties (max_z = 0) dropped from both arms | +0.0025 | 6/10 | 0.8105 | 0.0020 |
+>
+> **The repair changes nothing at the campaign dose.** Two of the four
+> contrasts flip sign relative to the 7-seed interim, and the attainable
+> floor is now **0.0020**, so the exact test *can* reach significance and
+> does not.
+>
+> **Neither arm is distinguishable from chance:** repaired **0.5080**, 95%
+> CI **[0.4766, 0.5395]**; published **0.4989**, CI **[0.4828, 0.5150]**
+> (Student-*t*, df 9). Both contain 0.5 — but the repaired interval also
+> reaches 0.5395, which would be a usable detector, so this is "not
+> distinguishable from chance", **not** "at chance".
+>
+> **Three objections from the older text, re-examined. Two are closed,
+> one is not.**
+> (a) *Run noise.* Two runs of the same seed, same commit, same hash seed
+> are now **bit-identical** — `results/det_probe_g` vs `det_probe_h` agree
+> on all 791 scored rows, all 500 rounds of verified sets, and
+> `server_losses` to **0.000e+00** over all 501 entries. The 0.0539 gap
+> that blocked this question is gone.
+> (b) *Statistical power — partly.* The n=10 MDE is **0.0396**, smaller
+> than a 0.05 lift, so this is well powered against an effect worth acting
+> on. It is **not** powered against the effect actually on the table: §2.1
+> of `NEXT_DETECTOR.md` measures the available headroom at 0.0526 and the
+> part the repair captured at 0.0173, both at or below the MDE. Say "no
+> effect worth acting on", not "no effect".
+> (c) *The seed-1-3 batch effect — NOT closed; it reproduces.* On the new
+> data the repaired arm still scores higher on seeds 1–3: mean **0.5424**
+> against **0.4933** for seeds 4–10, a gap of **+0.0492** (it was +0.0931
+> before). Seeds 8, 9 and 10 all score below 0.5 (0.4839, 0.4618, 0.4644)
+> and the mean falls toward zero as seeds are added — but the split itself
+> survives. **Pairing by seed removes it from the test**, which is why the
+> paired contrast is the one that counts; it is not evidence that the
+> split went away.
+>
+> **Why, mechanistically** — see `NEXT_DETECTOR.md`. No single recorded
+> per-client signal separates attackers within a round above **AUC 0.5692**
+> at this dose, against 0.9396 at z=10. The repair captured ~33% of a
+> 0.0526 headroom; at z=10 the same code captured ~100% of 0.2107. **It had
+> almost nothing to win.**
+>
+> **Wording that is now defensible.** "Operates at chance" claims more than
+> the data supports — the repaired CI contains both 0.5 and 0.5395. Use
+> **"not distinguishable from chance at this dose, with a measured ceiling
+> of ~0.57 on any single recorded signal"**, which is both accurate and
+> stronger, because it supplies the reason.
+>
+> **§1's one-sentence claim above has NOT been reworded** — it still reads
+> "operates at chance (AUC 0.5151)". That figure still reproduces exactly
+> for the published configuration, so it is not wrong; but by the argument
+> in this box the wording overstates it. **Reword it before submission.**
+>
+> **Superseded above.** The pooled 0.5311 / +0.0142 / 6-of-10 / p 0.4336
+> and matched +0.0333 / 7-of-10 / p 0.0293 figures earlier in this box come
+> from cells produced *before* the determinism fixes and **must not be
+> pooled with the numbers here**. Likewise "adding seeds will not fix it"
+> and the pointers to `TODO.md` items 6 and 7: both items are now CLOSED.
+>
+> **Reproduce this block:**
+> `verify_detector_cohort.arm_contrast(repair_doc, published_doc, "budget")`
+> over seeds 1-10, with `src/tests/test_arm_contrast.py` (13 tests) pinning
+> the definition.
 
 The corollary is the part worth defending, because it generalises beyond
 this implementation: **the ceiling on any verification schedule is the

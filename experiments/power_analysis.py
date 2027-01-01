@@ -2,8 +2,12 @@
 r"""How many seeds does a paired comparison need, and how well do a few
 seeds pin down the spread?
 
-WHY THIS EXISTS. `docs/TODO.md:576` quotes "minimum detectable effect at
-80% power, n = 10 = 0.0545" with no code behind it. A number that lives
+WHY THIS EXISTS. `docs/TODO.md` once quoted "minimum detectable effect at
+80% power, n = 10 = 0.0545" with no code behind it. That text was retired
+on 2027-01-01 when the arm was re-run, so the anchor below is kept as a
+FROZEN historical check: sd 0.0547 at n=10 must still give 0.0545,
+because that is what the retired analysis reported. Do not look for it in
+TODO.md -- it is not there any more. A number that lives
 only in prose cannot be rechecked when the inputs change, and the inputs
 are about to change: run-to-run noise went from 0.0539 to 0.0000, so the
 sd of 0.0547 that produced that MDE has to be re-measured.
@@ -189,19 +193,23 @@ def seeds_needed(sd: float, effect: float, power: float = 0.80,
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sd", type=float, default=0.0547,
-                    help="measured sd of the paired per-seed differences "
-                         "(default 0.0547, docs/TODO.md:575)")
+                    help="sd of the paired per-seed differences. The "
+                         "default 0.0547 is the RETIRED pre-fix value, kept "
+                         "so the anchor check still runs. The current "
+                         "measured value is 0.0398 (budget-matched, n=10, "
+                         "verify_detector_cohort.arm_contrast).")
     ap.add_argument("--n", type=int, default=10,
                     help="number of seed pairs it was measured from")
     ap.add_argument("--effect", type=float, default=0.0142,
-                    help="the effect under test (default 0.0142, "
-                         "docs/TODO.md:574)")
+                    help="the effect under test. 0.0142 is the RETIRED "
+                         "pre-fix estimate; the current measured effect is "
+                         "-0.0013 (budget-matched, n=10).")
     ap.add_argument("--minutes-per-cell", type=float, default=68.2,
                     help="measured wall clock per cell "
                          "(total_time_seconds, median 67.5 over 152 cells)")
     a = ap.parse_args()
 
-    print("ANCHOR (must reproduce docs/TODO.md:576)")
+    print("ANCHOR (frozen historical check: the retired pre-fix analysis)")
     print("   sd=%.4f n=%d  ->  MDE at 80%% power = %.4f  (expected 0.0545)"
           % (a.sd, a.n, paired_mde(a.sd, a.n)))
     need = paired_mde(a.sd, a.n)
