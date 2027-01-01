@@ -1,6 +1,7 @@
 # What detector to build next
 
-**Opened 2027-01-01. Revision 2, after reviewer verification.** A new
+**Opened 2027-01-01. Revision 5, after four reviewer passes** (§15 =
+revision 2, §16 = revision 3, §17 = revision 4, §18 = revision 5). A new
 project, grounded in what the current campaign measured. Four parallel
 investigations ran into this page: a measurement arm over the stored results,
 a forensic arm on why the reference-set repair did not lift AUC, a formalism
@@ -24,7 +25,8 @@ statistic the cap does not cover) reaches **0.6261**. Either way, **no
 strategy in a 1,274-cell scan reaches a POOLED 0.70** (per-seed maxima do
 reach 0.70–0.76; see §3.2). And at the full 10 seeds the
 reference-set repair delivers **nothing**: budget-matched **−0.0013, 5/10,
-p = 0.9238**, with both arms' own AUC centred on chance. One hypothesis
+p = 0.9238**, with neither arm's own AUC distinguishable from chance
+(§2.2; the repaired interval also reaches 0.5395). One hypothesis
 survives: a **matched filter against the attack's known algebraic form**,
 which projects onto a direction rather than averaging over heterogeneity. It
 cannot be tested from stored data. If it fails, the honest contribution is
@@ -74,9 +76,19 @@ are stated**; the z=1 row is 7 seeds, the z=10 row is 10.
 | **z=10** | 10 | 0.9396 (`cosine_vs_simple_mean`) | 0.7289 | 0.9399 | **0.2107** | ~100% |
 | z=10 | 7 | 0.9406 | 0.7254 | 0.9382 | **0.2152** | **~99%** |
 
-Source: `scratchpad/bvd/s6_ceiling.py`; **reproduced exactly twice**, by me
-and by the verifier, using the within-round definition with `num_examples`
-and `cosine_vs_weighted_mean` excluded. **The repair worked — it simply had
+> ### ⚠ These four numbers are NOT reproducible from this repository
+>
+> Source: `scratchpad/bvd/s6_ceiling.py` — **a session scratchpad that is
+> not in the repository**, and no committed file implements a within-round
+> per-signal scorer. The two reproductions were both inside that session.
+> A reviewer on 2027-01-01 confirmed the arithmetic is internally
+> consistent (0.5692 − 0.5166 = 0.0526; 0.9396 − 0.7289 = 0.2107) but that
+> **the inputs cannot be checked by anyone**. Treat 0.5692, 0.9396, 0.0526
+> and 0.2107 as a working lead, not a result, and do not put them in a
+> claim sentence until the scorer is ported to `experiments/` with tests.
+> That port is the first item in §17. They are computed with the
+> within-round definition, `num_examples` and `cosine_vs_weighted_mean`
+> excluded. **The repair worked — it simply had
 almost nothing to win at z=1.** Only the available headroom differs, by 4×.
 
 ### 2.2 The repair delivers nothing — now at the full 10 seeds
@@ -116,16 +128,23 @@ Per seed:
 **The floor is now 0.0020**, so the exact test *can* reach significance and
 does not.
 
-**How well powered, precisely.** The n=10 MDE is **0.0396**. That is smaller
-than the z=10 effect (+0.2650) and smaller than a 0.05 lift, but **larger
-than the 0.0526 headroom §2.1 measures at this dose and far larger than the
-0.0173 the repair actually captured**. So this is a well-powered null
+**How well powered, precisely.** The n=10 MDE is **0.0396**. It is smaller
+than the z=10 effect (+0.2650), smaller than a 0.05 lift, and **smaller
+than the 0.0526 headroom §2.1 puts on this dose** — so a repair that
+delivered its full headroom would have shown up here. It is **larger than
+the 0.0173 the repair actually captured**, so against the effect really on
+the table the test cannot resolve it. So this is a well-powered null
 *against an effect worth acting on* and an underpowered one *against the
-effect that was really on the table*. Both statements are true and the
-second is the honest caveat. To detect 0.03 needs 16 seeds; 0.05 needs 8;
+effect that was really on the table*. **Correction (revision 4):
+revisions 2-3 of this section said the MDE was "larger than"/"above" the
+0.0526 headroom. 0.0396 < 0.0526; it is below it. Only the comparison
+against 0.0173 carries the underpowered reading.** Both statements are
+true and the second is the honest caveat. To detect 0.03 needs 16 seeds; 0.05 needs 8;
 0.10 needs 4.
 
-**Both arms are at chance:**
+**Neither arm is distinguishable from chance** (whole-pool AUC, one per
+seed — a different estimand from the budget-matched contrast above, so
+their difference is the pooled +0.0092, not −0.0013)**:**
 
 | arm | mean AUC | sd | 95% CI |
 |---|---|---|---|
@@ -163,7 +182,11 @@ cohort (3.465 vs 3.049) — **7-seed figures; at 10 seeds 31.85% / 6.07% and
 >
 > It is now `verify_detector_cohort.arm_contrast(doc_a, doc_b, "budget")`,
 > with `scored_rows` and `equal_cohort_rounds` beside it and 13 tests in
-> `src/tests/test_arm_contrast.py`. Run through that code the ten seeds give
+> `src/tests/test_arm_contrast.py`. From the command line (revision 4):
+> `python3 -I experiments/verify_detector_cohort.py --arm-contrast
+> results/z1_repair_20261231T090919Z
+> results/z1_published_20261231T090919Z`. Run through that code the ten
+> seeds give
 > **−0.0013, sd 0.0398, 5/10, p 0.9238, floor 0.0020** — reproducing the
 > figure quoted throughout. The other readings were other definitions, not
 > other answers. **Quote only what `arm_contrast` returns.**
@@ -799,7 +822,8 @@ PYTHONPATH=. python3 -I $SC/coverage.py $SC/z1_repair.json   # §8, §9
 > Widening the detector's reference set was the right fix and it acted as
 > designed, but at the campaign dose it changed nothing measurable: at 10
 > seeds the confound-free contrast is **−0.0013, 5/10, p = 0.9238**, and both
-> arms' AUC sits on chance (repaired 0.5080, CI [0.4766, 0.5395]). The reason
+> arms' AUC is indistinguishable from chance (repaired 0.5080, CI [0.4766,
+> 0.5395] — which also reaches a usable detector). The reason
 > is that no single recorded signal separates attackers within a round above
 > ~0.57, and accumulating over 500 rounds reaches only 0.6261 — nothing in a
 > 1,274-cell scan reaches a pooled 0.70 — because between-client heterogeneity
@@ -897,8 +921,11 @@ maxima of 0.7238, 0.7575, 0.7087 and 0.7000. Now qualified in all four.
 
 **Overclaims corrected.**
 - *"A well-powered null"* — only against an effect worth acting on. The
-  n=10 MDE is 0.0396, **above** the 0.0526 headroom §2.1 measures and far
-  above the 0.0173 the repair captured. Both framings now stated.
+  n=10 MDE is 0.0396, **below** the 0.0526 headroom §2.1 measures (so a
+  full-headroom effect was detectable) and **above** the 0.0173 the repair
+  captured (so the real effect was not). Both framings now stated.
+  *(The "above the 0.0526" wording here was itself wrong; corrected in
+  revision 4, §17/1.)*
 - *"Both arms sit on chance"* → *"not distinguishable from chance"*. The
   repaired interval reaches 0.5395, which would be a usable detector.
 - *"Three objections are now closed"* → **two are.** The seed-1–3 split
@@ -913,12 +940,175 @@ maxima of 0.7238, 0.7575, 0.7087 and 0.7000. Now qualified in all four.
 to `docs/TODO.md:576`, text retired when item 6 closed; its default sd is
 now declared as frozen history with the current 0.0398 named beside it, and
 its test checks that declaration instead of grepping TODO.md.
-`FINAL_POSITION.md` now marks its pre-fix figures as superseded and flags
-that §1's claim sentence still says "operates at chance" and needs
-rewording before submission.
+`FINAL_POSITION.md` now marks its pre-fix figures as superseded. **Its §1
+claim sentence, §4 bullet, and the same claim in `HEADLINE.md`,
+`docs/README.md`, `DEMO.md` and `FIGURES.md` were all reworded on
+2027-01-01** from "operates at chance" to "not distinguishable from chance
+at this dose", each carrying the repaired CI [0.4766, 0.5395]. `DEMO.md`'s pre-fix
++0.0142 / +0.0333 passage is marked superseded.
 
 **Seed counts labelled.** §1, §2.3 and §9 quoted 7-seed figures inside a
 10-seed revision. Each now carries both: zero-z rows 952/7,565 (12.58%) →
 **1,346/10,821 (12.44%)**; leak census 7,058/27,942 → **10,041/39,959**;
 `num_examples` 78.20 → **78.16**; matched-drop 31.9%/6.2% →
 **31.85%/6.07%**.
+
+
+## 17. Revision 4 (2027-01-01) — what the reviewer found in revision 3
+
+A reviewer recomputed all 21 numbers the rewording inserted. **17
+reproduce exactly through repo code, 4 are unverifiable, none is wrong.**
+What changed as a result:
+
+**1. The rewording's sweep was incomplete, and §16 above overstated it.**
+It claimed six documents; the claim in the rejected wording was still
+standing in five more places, **including eight lines below §2.2's own
+correction**: §0 ("centred on chance"), §2.2's table header ("Both arms
+are at chance"), §2.3 ("sits on chance"), `docs/TODO.md:483` ("Both on
+chance"), `docs/KETS_EXTENSION.md:171` ("where the detector is at chance,
+concentrating checks is strictly worse"), and `docs/MATH_TUTORIAL.md:127`
+("Ours is 0.5151. That is a coin flip with a rounding error") — a seventh
+and eighth document carrying the central claim. All eight now agree. The
+lesson is the repo's own sweep rule: **fixing one site means grepping
+every site of the same shape**, which the rewording did for
+"operates at chance" but not for "coin flip", "on chance" or
+"strictly worse".
+
+**2. `HEADLINE.md` softened a premise and left its conclusion.** It read
+"if the detector points nowhere we can measure … **then concentrating is
+strictly worse than spreading out**". "Strictly worse" does not follow
+from an interval that reaches 0.5395. Now: no measured reason to expect
+concentrating to win, plus the cost concentrating carries, plus the
+directly measured outcome (attackers drew **0.1954** of the budget against
+a 0.20 base rate, `verify_targeting_decomposition.py`). The same step is
+fixed in `KETS_EXTENSION.md`.
+
+**3. The documents leant on the weakest instrument.** They argued "cannot
+steer" from an AUC interval. The direct measurement is 0.1954 vs 0.20.
+`HEADLINE.md` and `docs/README.md` now lead with that.
+
+**4. "The test can reach significance and does not" is not a power
+claim.** The 0.0020 floor is the smallest *attainable* p, not power. The
+n=10 MDE is **0.0396**, above the ~0.0173 the repair captured, so the
+real effect was below resolution. Only this document said so;
+`HEADLINE.md` now does too, and
+`test_mde_exceeds_the_captured_effect_but_not_the_headroom` fails if
+either comparison flips.
+
+**5. `FINAL_POSITION.md` §1 contradicted its own §4.4.** Pairing "AUC
+0.5151 as published; 0.5080 … repaired" read as a measured drop. They are
+different populations **and** different estimators (`RUNG1B_B` pooled rows
+vs `z1_published_*` mean of per-seed AUCs). Pooled over the re-run
+published tree the figure is **0.4998**; the per-seed mean is **0.4989**.
+§1 now says so explicitly, as do `docs/README.md` and `DEMO.md`.
+
+**6. §2.1's four ceiling numbers were promoted into the headline
+sentence, and they come from a missing scratchpad script.** This is the
+exact defect `test_arm_contrast.py` was written to stop, repeated on a
+fresh set of numbers. §2.1 now carries a warning box and §1 no longer
+makes the claim.
+
+**7. The reproduce command the documents gave did not exist.** Four
+documents said to run
+`verify_detector_cohort.arm_contrast(repair, published, "budget")`; there
+was no `repair`, no `published`, no loader and no CLI, so the reviewer had
+to write its own 30-line loader — itself the hand-made copy the rules
+forbid. Added to `experiments/verify_detector_cohort.py`:
+`load_seeded()`, `arm_interval()`, `t_975()`, `paired_contrast()` and a
+`--arm-contrast` CLI. The documented command is now:
+
+```bash
+python3 -I experiments/verify_detector_cohort.py --arm-contrast \
+  results/z1_repair_20261231T090919Z results/z1_published_20261231T090919Z
+```
+
+which prints both intervals and all four metrics in one call.
+
+**8. No test pinned any of these numbers against the real trees.**
+`test_arm_contrast.py`'s 13 tests are synthetic fixtures; the CI method
+("Student-t, df 9") was implemented nowhere, and the reviewer had to
+supply t(0.975, 9) = 2.262 itself. Added
+`src/tests/test_arm_contrast_anchors.py` (11 tests, `slow`), which pins
+0.5080, both CIs, all four contrast means, their positive-seed counts,
+their p-values, the 0.0020 floor, the t-multiplier, the MDE, and the two
+properties the wording rests on (the interval contains 0.5 **and** reaches
+above 0.53). `t_975()` delegates to `power_analysis.t_ppf`, so there is
+one implementation.
+
+## 18. Revision 5 (2027-01-01) — the second reviewer pass on the fixes
+
+A second reviewer checked the revision-4 fixes and found **one of them
+stated something arithmetically false**, plus nine smaller defects. All ten
+are now fixed. Verdicts it gave: 3 landed, 5 partial, 0 wrong — except the
+one below, which revision 4 introduced.
+
+**1. The power claim was backwards, in four documents.** Revision 4 wrote
+"the n=10 MDE is 0.0396, larger than the 0.0526 headroom". **0.0396 is
+smaller than 0.0526.** The correct reading needs both comparisons: the MDE
+is *below* the headroom, so a repair that delivered its full headroom would
+have shown up here; it is *above* the ~0.0173 the repair actually
+captured, so the real effect was below resolution. Only the second supports
+"underpowered". §2.2, §16, §17, `HEADLINE.md` and `FINAL_POSITION.md`
+§4.4(b) are all corrected. It survived three reviewer passes because
+nothing executed the comparison; now
+`test_mde_exceeds_the_captured_effect_but_not_the_headroom` asserts both
+directions, and its two reference values are marked in the test as
+unverified literals rather than measurements.
+
+**2. The two arm AUCs and the −0.0013 are different estimands, printed
+side by side with no note.** `arm_interval` is whole-pool; the headline
+contrast is budget-matched. 0.5080 − 0.4989 = +0.0091 is the `whole` row
+(+0.0092), **not** the `budget` row. Five documents invited exactly the
+subtraction the project's own overlap rule forbids. Each now says so, and
+the CLI prints the warning itself. `DEMO.md` additionally attached the
+whole-pool 0.5080 to a sentence about full verification, whose figure is
+0.5220; now separated.
+
+**3. Both provenance paths added in revision 4 were wrong.** `results/RUNG1B_B`
+is not a directory — `RUNG1B_B` is a config selector
+(`verify_detector_cohort.py:376`) — and the tree is `z1_repair_*`, not
+`z1_repaired_*`. In the one paragraph whose job is naming populations.
+
+**4. `FINAL_POSITION.md` contradicted itself 150 lines apart.** §4.4 said §1
+carries "the 0.5692 per-round ceiling", and recommended wording containing
+"a measured ceiling of ~0.57", while §1 in the same diff had removed that
+claim as unreproducible. The recommendation is withdrawn and §4.4's
+mechanism paragraph is marked "a lead, not a result".
+
+**5. "Strictly worse" still stood in `FINAL_POSITION.md` §1's corollary.**
+Revision 4 appended a retraction after the sentence instead of rewording
+it. Now "can only lose to".
+
+**6. The new tests never ran by default.** They are marked `slow`, and
+`run_suite.sh`'s `SLOW_SRC` did not list the file, so the default run
+excluded them and, being untracked, the diff gate never fired either. Both
+the test and `verify_detector_cohort.py` are now in `SLOW_SRC`.
+
+**7. The one failure-path test was vacuous.** It built a fixture and never
+used it, then asserted `SystemExit` on a branch that raises `ValueError`,
+so neither branch it claimed to cover was tested. Replaced by four: empty
+glob, missing seed segment, duplicate seed, and a checkout path containing
+"seed1" (the regex now matches the path *relative to the repo root*, so a
+clone under `/home/user/seed1_work/` no longer reads every cell as seed 1).
+
+**8. `--arm-contrast` parsed each tree five times.** Measured 0.92 s +
+1.08 s per load against 0.019 s of actual computation, so ~8 s of a 9.8 s
+run was redundant. `paired_contrast` now takes an optional `loaded` pair;
+the CLI parses once. **Measured after: 2.52 s, down from 9.84 s (3.9x).**
+It grows linearly in cells, so this mattered before the seed count did.
+
+**9. The sweep had missed a ninth document.** `docs/PARAMETERS.md:148`
+reads 0.498 as "no information" from a point estimate with no interval —
+the same inferential step the rewording exists to remove, on a different
+dataset. Softened to "no information we can measure".
+
+**10. The test file's own docstring overclaimed.** It implied the tests
+pin the documents; they pin code against the trees on disk. Stated plainly
+now, with doc-text linting named as the gap that remains.
+
+**Open after this revision.** Port `s6_ceiling.py`, `growth.py` and
+`multiround.py` from the session scratchpad into `experiments/` with
+tests — §2.1 and §3 are not reproducible by anyone else until then. Redraw
+`fig5`'s right panel with the repaired arm: `make_figures.py:433`
+hardcodes the published arm only, and `FIGURES.md` now says so rather than
+describing a point the figure does not contain.

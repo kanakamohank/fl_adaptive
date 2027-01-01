@@ -70,7 +70,9 @@ echo
 # -- and `--all` forces them regardless. Never silently skipped: the run
 # prints which branch it took.
 SLOW_SRC="src/tests/test_cell_index.py src/tests/test_preflight_kets.py
-          experiments/verify_claims.py experiments/preflight_kets.py"
+          src/tests/test_arm_contrast_anchors.py
+          experiments/verify_claims.py experiments/preflight_kets.py
+          experiments/verify_detector_cohort.py"
 RUN_SLOW=${RUN_SLOW:-auto}
 if [ "$RUN_SLOW" = auto ]; then
   if [ "$FORCE_ALL" = "1" ]; then

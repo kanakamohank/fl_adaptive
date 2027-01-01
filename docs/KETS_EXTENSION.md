@@ -168,8 +168,9 @@ This is the cleanest thesis-level extension, because **our negative result
 makes a falsifiable prediction**.
 
 `FINAL_POSITION.md` §1 claims: *the ceiling on any verification schedule is
-the detector it schedules*; where the detector is at chance, concentrating
-checks is strictly worse than spreading them. We measured the turn: at
+the detector it schedules*; where the detector cannot be distinguished from
+chance, there is no measured reason to expect concentrating checks to beat
+spreading them, and concentrating carries a cost that spreading does not. We measured the turn: at
 synthetic recall 0.3 the schedule's advantage reverses sign and is carried
 by speed (RMTTD timing **−8.27** appearances, total −6.27, p = 0.0469).
 

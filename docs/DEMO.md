@@ -313,8 +313,17 @@ how many clients were verified.
 
 1. The detector is **not blind** to this attack — turn the dose up and it
    reaches 0.9881.
-2. At the dose we run, it sits at chance **even when every client is
-   verified**. So that weakness is **not** about rationing.
+2. At the dose we run, it is **not distinguishable from chance even when
+   every client is verified** — **0.5220** at cohort 10, which is the
+   full-verification figure. So that weakness is **not** about rationing.
+   *(Updated 2027-01-01: separately, with the reference-set defect
+   repaired and both arms re-run at 10 seeds, the repaired detector's
+   whole-pool AUC is 0.5080, 95% CI [0.4766, 0.5395] — all cohort sizes,
+   not just 10 — and the budget-matched paired contrast is −0.0013, 5/10,
+   p = 0.9238 against a floor of 0.0020. Three different populations; do
+   not subtract them from each other. The interval contains 0.5 but also
+   reaches 0.5395, so say "cannot tell it from chance", not "it is at
+   chance".)*
 
 ⚠️ **Expect this question: "cohort 10 is still 0.5220?"** Yes — and it is
 correct. With all 10 verified there is nothing to starve. The attack is
@@ -421,6 +430,17 @@ Saying these yourself is worth more than any extra experiment.
    pooled AUC **0.5311** vs 0.5151, seed-paired **+0.0142, 6/10,
    $p = 0.4336$** — but on the **2,492** client-rounds both arms actually
    scored, **+0.0333, 7/10, $p = 0.0293$**. The two contrasts disagree.
+
+   > **SUPERSEDED 2027-01-01.** Those cells predate the determinism fixes
+   > and must not be quoted. Both arms were re-run from scratch at 10 seeds
+   > under fixed code. The confound-free contrast — restricted to rounds
+   > where both arms verified an equal cohort — is **−0.0013, 5/10,
+   > $p = 0.9238$**, against an attainable floor of 0.0020. The other three
+   > readings: matched rows −0.0042 (3/10, 0.7051), pooled +0.0092 (4/10,
+   > 0.5195), dead ties dropped +0.0025 (6/10, 0.8105). **The repair
+   > changes nothing at this dose**, and the contrasts no longer disagree
+   > in a way that matters. Reproduce:
+   > `python3 -I experiments/verify_detector_cohort.py --arm-contrast results/z1_repair_20261231T090919Z results/z1_published_20261231T090919Z` (both arms' intervals and all four contrast metrics; pinned by `src/tests/test_arm_contrast_anchors.py`).
 
 3. **And the effect tracks the run batch.** Seeds 1–3 (run 21 Dec):
    **+0.0670**. Seeds 4–10 (run 29 Dec): **−0.0085**. Permutation

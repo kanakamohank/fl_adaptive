@@ -152,7 +152,7 @@ coin flip, 1.0 is perfect. Full population, all 10 seeds:
 | `pretrain_loss_var`, single check | **0.682** | 2716 | modest but real |
 | `pretrain_loss_var`, median per client | **0.801** | 500 | the EMA is what makes it work |
 | BVD max-z | **0.373** | 2716 | **below 0.5 — inverted** |
-| deviation at the most-anomalous block | **0.498** | 2716 | no information |
+| deviation at the most-anomalous block | **0.498** | 2716 | no information we can measure |
 
 And how often each defence on a *skipped* client actually fires, over all
 1284 promoted client-rounds:

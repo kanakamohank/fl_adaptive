@@ -224,7 +224,28 @@ The one real detector we have — block-variance detection on ESP-projected
 updates — scores **AUC 0.5151** pooled and **0.5220** even at full
 verification, where every client is checked and nothing is rationed at all
 (`verify_detector_cohort.py`). An AUC of 0.5 is a coin flip; 1.0 is perfect.
-Ours is a coin flip.
+**We cannot tell ours apart from a coin flip.**
+
+*That wording is deliberate (2027-01-01).* A reviewer's obvious objection was
+that the detector only looked useless because it was mis-configured — it
+compared each client against others *verified* that round, and under
+rationing there are often none. That objection was correct about the wiring,
+so the defect was fixed and **both arms were re-run from scratch at 10 seeds**
+under determinism-fixed code. The repaired detector scores **0.5080**, 95% CI
+**[0.4766, 0.5395]**, and the confound-free paired contrast is **−0.0013,
+5 of 10 seeds, p = 0.9238** against an attainable floor of 0.0020 — so the
+test *could* have come back significant at ten seeds and did not. That is a
+floor on the smallest reachable p-value, not a statement about power: the
+minimum detectable effect at n = 10 is **0.0396**. That is *below* the
+0.0526 headroom §2.1 puts on this dose, so had the repair delivered its
+full headroom this test would have found it; it is *above* the ~0.0173 the
+repair actually captured, so against the effect really on the table the
+test is underpowered. Read it as "no effect worth acting on", not "no
+effect". The interval contains 0.5, but it also
+reaches 0.5395, which would be a usable detector. So the honest claim is
+"**not distinguishable from chance at this dose**", not "it is at chance".
+Reproduce with
+`python3 -I experiments/verify_detector_cohort.py --arm-contrast results/z1_repair_20261231T090919Z results/z1_published_20261231T090919Z` (both arms' intervals and all four contrast metrics; pinned by `src/tests/test_arm_contrast_anchors.py`).
 
 **It is not that the detector cannot see this attack in principle.** The same
 detector reaches **AUC 0.9881** against a 10× stronger version of the same
@@ -238,11 +259,26 @@ the *shape* of the attack; it is swamped by noise at this *amplitude*.
 > **The schedule is not the bottleneck. The detector is.**
 >
 > A verification schedule can only concentrate checks on the clients a
-> detector points at. If the detector points nowhere — AUC 0.5151 — then
-> concentrating is strictly worse than spreading out, because concentrating
-> creates a blind spot and buys nothing to pay for it. **You cannot schedule
-> your way out of a detector that cannot tell attackers from honest
-> clients.**
+> detector points at. If we cannot tell where the detector points — AUC
+> 0.5151 pooled over the published campaign, 0.5080 CI [0.4766, 0.5395]
+> for the repaired arm over 10 seeds (different populations and different
+> estimators; not a before/after pair) — then we have no measured reason
+> to expect concentrating to beat spreading out, and concentrating carries
+> a cost that spreading does not: it creates a blind spot. At the top of
+> the interval, 0.5395, concentrating could still win; we cannot rule that
+> out at this sample size. What we measured directly is the outcome, not
+> the mechanism: **scheduling did not beat the cost-matched fixed rate**,
+> and attackers drew **0.1954** of the verification budget against a 0.20
+> base rate (`verify_targeting_decomposition.py`) — the steering the
+> argument needs does not show up.
+>
+> A working note also suggests the limit is the signal rather than the
+> wiring: no recorded per-client signal it scored separated attackers
+> within a round above **AUC 0.5692** at this dose, against **0.9396** at
+> ten times the dose (7 seeds, against the 10-seed figures above). Those
+> four numbers come from a session scratchpad, not from committed code, so
+> treat them as a lead, not a result, until the scorer is ported. See
+> `NEXT_DETECTOR.md` §2.1.
 >
 > That is why the one result in this campaign that is both pre-registered and
 > significant goes **against** the method: on the real detector, backoff

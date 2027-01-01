@@ -480,7 +480,10 @@ differing by exactly one flag (verified: 2 config keys differ, that flag and
 | dead ties dropped | +0.0025 | 6/10 | 0.8105 | 0.0020 |
 
 Repaired arm's own AUC **0.5080**, 95% CI **[0.4766, 0.5395]**; published
-**0.4989**, CI **[0.4828, 0.5150]**. Both on chance.
+**0.4989**, CI **[0.4828, 0.5150]** — both whole-pool, so their difference
+is the pooled row (+0.0092), not the budget-matched −0.0013 above. Neither is distinguishable from
+chance; the repaired interval also reaches 0.5395, so this is not "both on
+chance".
 
 Seeds 8, 9, 10 all score below 0.5 repaired (0.4839, 0.4618, 0.4644). The
 mean falls toward zero as seeds are added — the pattern of a true zero with

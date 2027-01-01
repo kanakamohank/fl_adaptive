@@ -24,7 +24,35 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > **Trust-adaptive verification scheduling does not beat a cost-matched
 > fixed rate in this setting — and the reason is not the schedule. A
 > schedule can only concentrate checks where a detector points, and ours
-> operates at chance (AUC 0.5151).**
+> is not distinguishable from chance at this attack dose: with the
+> reference-set defect repaired and both arms re-run at 10 seeds, the
+> repaired arm's AUC is 0.5080, 95% CI [0.4766, 0.5395], and the
+> defect-for-defect comparison between arms is −0.0013 (budget-matched,
+> 5/10 seeds positive, p = 0.9238).**
+
+**Reading the two AUC figures.** The campaign number quoted elsewhere is
+**0.5151**, pooled over all rows of the cells `VC.RUNG1B_B` selects
+(`verify_detector_cohort.py:376` — a config selector, not a directory).
+The number above is **0.5080**, the mean of ten per-seed whole-pool AUCs
+over `results/z1_repair_20261231T090919Z`. They are
+different populations *and* different estimators, so the pair is not a
+before/after: 0.5151 → 0.5080 is not a measured drop. Pooled over the
+re-run published tree the figure is **0.4998** (`score_path`); the
+published-arm mean of per-seed AUCs over the same ten seeds is **0.4989**,
+CI [0.4828, 0.5150]. The repair's measured effect is the contrast in §4.4,
+not the gap between 0.5151 and 0.5080.
+
+**The two arm AUCs and the −0.0013 are different estimands.** The arm means are whole-pool, one per seed; the headline contrast is budget-matched. So 0.5080 − 0.4989 = +0.0091 is the `whole` row (+0.0092), not the `budget` row. Do not subtract the two arm means and call it the repair's effect.
+
+**Why the sentence stops there.** An earlier draft added "no single
+recorded per-client signal separates attackers within a round above AUC
+0.5692 at this dose, against 0.9396 at ten times the dose". Those four
+numbers come from a session scratchpad script that is not in the
+repository and has no repo implementation, so nobody can reproduce them
+(`NEXT_DETECTOR.md` §2.1 carries them, flagged, with the port listed as
+open work). An absolute in the thesis's central sentence needs
+full-population proof from committed code; until the scorer is ported, the
+claim is not made here.
 
 > ### ⚠ The second sentence is weaker than it was (2026-12-29, updated 2026-12-30)
 >
@@ -143,9 +171,10 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > (b) *Statistical power — partly.* The n=10 MDE is **0.0396**, smaller
 > than a 0.05 lift, so this is well powered against an effect worth acting
 > on. It is **not** powered against the effect actually on the table: §2.1
-> of `NEXT_DETECTOR.md` measures the available headroom at 0.0526 and the
-> part the repair captured at 0.0173, both at or below the MDE. Say "no
-> effect worth acting on", not "no effect".
+> of `NEXT_DETECTOR.md` puts the available headroom at 0.0526 — *above* the
+> MDE, so a full-headroom effect would have shown — and the part the repair
+> actually captured at 0.0173, *below* it. Say "no effect worth acting on",
+> not "no effect".
 > (c) *The seed-1-3 batch effect — NOT closed; it reproduces.* On the new
 > data the repaired arm still scores higher on seeds 1–3: mean **0.5424**
 > against **0.4933** for seeds 4–10, a gap of **+0.0492** (it was +0.0931
@@ -155,22 +184,33 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > paired contrast is the one that counts; it is not evidence that the
 > split went away.
 >
-> **Why, mechanistically** — see `NEXT_DETECTOR.md`. No single recorded
-> per-client signal separates attackers within a round above **AUC 0.5692**
-> at this dose, against 0.9396 at z=10. The repair captured ~33% of a
-> 0.0526 headroom; at z=10 the same code captured ~100% of 0.2107. **It had
-> almost nothing to win.**
+> **Why, mechanistically — a lead, not a result.** A working note in
+> `NEXT_DETECTOR.md` §2.1 found no recorded per-client signal separating
+> attackers within a round above **AUC 0.5692** at this dose, against
+> 0.9396 at z=10, putting the repair at ~33% of a 0.0526 headroom and
+> ~100% of 0.2107 at z=10 — **it had almost nothing to win.** Those four
+> numbers come from `scratchpad/bvd/s6_ceiling.py`, which is not in the
+> repository, and no committed file implements the metric, so **nobody can
+> reproduce them.** They are the best explanation we have and they must not
+> be quoted as measured until the scorer is ported.
 >
 > **Wording that is now defensible.** "Operates at chance" claims more than
 > the data supports — the repaired CI contains both 0.5 and 0.5395. Use
-> **"not distinguishable from chance at this dose, with a measured ceiling
-> of ~0.57 on any single recorded signal"**, which is both accurate and
-> stronger, because it supplies the reason.
+> **"not distinguishable from chance at this dose"**. An earlier draft
+> added "with a measured ceiling of ~0.57 on any single recorded signal",
+> which would be stronger because it supplies the reason — but that
+> ceiling is not reproducible from this repository, so it cannot go in the
+> claim. See `NEXT_DETECTOR.md` §2.1.
 >
-> **§1's one-sentence claim above has NOT been reworded** — it still reads
-> "operates at chance (AUC 0.5151)". That figure still reproduces exactly
-> for the published configuration, so it is not wrong; but by the argument
-> in this box the wording overstates it. **Reword it before submission.**
+> **§1's one-sentence claim was reworded on 2027-01-01** to "is not
+> distinguishable from chance at this attack dose", carrying the repaired
+> 0.5080, CI [0.4766, 0.5395], and the budget-matched contrast. §4's
+> bullet was reworded to match. **It does *not* carry the 0.5692 ceiling:
+> a later pass removed that, because its source is a session scratchpad
+> that was never committed. The recommended wording two paragraphs above,
+> "with a measured ceiling of ~0.57", is withdrawn for the same reason —
+> see `NEXT_DETECTOR.md` §2.1's warning box. The old wording was not wrong about the number — it
+> overstated what an interval containing both 0.5 and 0.5395 can support.
 >
 > **Superseded above.** The pooled 0.5311 / +0.0142 / 6-of-10 / p 0.4336
 > and matched +0.0333 / 7-of-10 / p 0.0293 figures earlier in this box come
@@ -179,15 +219,23 @@ python3.13 experiments/make_figures.py                    # six figures, 13 anch
 > and the pointers to `TODO.md` items 6 and 7: both items are now CLOSED.
 >
 > **Reproduce this block:**
-> `verify_detector_cohort.arm_contrast(repair_doc, published_doc, "budget")`
-> over seeds 1-10, with `src/tests/test_arm_contrast.py` (13 tests) pinning
-> the definition.
+> `python3 -I experiments/verify_detector_cohort.py --arm-contrast
+> results/z1_repair_20261231T090919Z results/z1_published_20261231T090919Z`,
+> with `src/tests/test_arm_contrast.py` (13 tests) pinning the definition
+> and `src/tests/test_arm_contrast_anchors.py` (11 tests, `slow`) pinning
+> these values against the trees on disk.
 
 The corollary is the part worth defending, because it generalises beyond
 this implementation: **the ceiling on any verification schedule is the
 detector it schedules.** Where the detector cannot sort, concentrating
-checks is strictly worse than spreading them, because concentration creates
-a blind spot and buys nothing to pay for it.
+checks can only lose to spreading them, because concentration creates a
+blind spot and buys nothing to pay for it. Note the antecedent: *cannot
+sort*. What we measured is that we cannot tell whether ours sorts — its
+interval reaches 0.5395 — so in this campaign the corollary is applied to a
+detector we have not proved blind. What carries the result here is the
+direct measurement: the schedule did not steer (attackers drew **0.1954**
+of the budget against a 0.20 base rate,
+`verify_targeting_decomposition.py`).
 
 ---
 
@@ -271,12 +319,22 @@ exactly why `PREREGISTRATION.md` B2 declined it as primary.
 
 ## 4. What is MEASURED but carries no significance claim
 
-- **The detector operates at chance — as published.** AUC **0.5151**
-  pooled and **0.5220** at full verification, where nothing is rationed at
-  all. *(2026-12-29: with the reference-set repair of §4.4, the same arm
-  gives **0.5960** on the 3 seeds run so far — higher on all three, but
-  p = 0.2500 against a floor of 0.2500, so untestable at 3 seeds. The
-  "at chance" reading is about this configuration, not about the setup.)*
+- **The detector is not distinguishable from chance — as published.** AUC
+  **0.5151** pooled and **0.5220** at full verification, where nothing is
+  rationed at all.
+  *(Updated 2027-01-01. With the reference-set defect repaired and BOTH
+  arms re-run from scratch at 10 seeds under determinism-fixed code, the
+  repaired arm gives **0.5080**, 95% CI **[0.4766, 0.5395]**, and the
+  confound-free paired contrast is **−0.0013, 5/10, p = 0.9238** against
+  an attainable floor of 0.0020 — the test can reach significance and does
+  not. Reproduce with
+  `python3 -I experiments/verify_detector_cohort.py --arm-contrast results/z1_repair_20261231T090919Z results/z1_published_20261231T090919Z` (both arms' intervals and all four contrast metrics; pinned by `src/tests/test_arm_contrast_anchors.py`).
+  The earlier 3-seed figure of 0.5960 was the batch that carried the whole
+  effect; at 10 seeds it is gone.)*
+  **Wording matters here:** the interval contains 0.5 but also reaches
+  0.5395, which would be a usable detector. The data does not establish
+  that the detector IS at chance — it fails to distinguish it from
+  chance, which is a weaker and defensible claim.
 - **It is not blind to the attack in principle.** Same detector, same honest
   pool, dose curve **0.5555 → 0.8486 → 0.9881** at z = 1 → 5 → 10. At the
   dose we run, the attack sits below honest heterogeneity.

@@ -125,10 +125,14 @@ tie, it counts as half.)
 
 - 0.50 = a coin flip.
 - 1.00 = perfect.
-- **Ours is 0.5151.**
+- **Ours is 0.5151**, and we cannot tell it apart from a coin flip. Even
+  where nothing is rationed and every client is checked, it is **0.5220**.
 
-That is a coin flip with a rounding error. Even where nothing is rationed
-and every client is checked, it is **0.5220**.
+*Say it that way round.* With the reference-set defect repaired and both
+arms re-run at 10 seeds the repaired arm is **0.5080, 95% CI [0.4766,
+0.5395]** — that interval contains 0.5, but it also reaches 0.5395, which
+would be a usable detector. "We cannot distinguish it from chance" is what
+the data supports; "it *is* chance" claims more than we measured.
 
 **One honest caveat you should repeat:** the score only exists where a
 client was actually **checked**. So this is not "how well BVD separates

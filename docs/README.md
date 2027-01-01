@@ -76,11 +76,29 @@ front-loading. The mechanism, measured: **backoff trades tail coverage for
 speed.** That is a finding about the detector, not a positive result for the
 schedule.
 
-**Why backoff loses.** The detector carries almost no information: AUC
-**0.5151** pooled, **0.5220** even at full verification where nothing is
-rationed. So the schedule has nothing to steer by — attackers receive
-**19.5%** of the verification budget against a 20% population base rate,
-i.e. no targeting at all.
+**Why backoff loses.** We cannot measure any information in the detector.
+AUC **0.5151** pooled over the published campaign and **0.5220** at full
+verification, where nothing is rationed; separately, with the reference-set
+defect repaired and both arms re-run at 10 seeds, **0.5080**, 95% CI
+**[0.4766, 0.5395]** (mean of per-seed AUCs), against a published arm of
+**0.4989**, CI [0.4828, 0.5150] on the same ten seeds. The 0.5151 and the
+0.5080 are different populations *and* different estimators, so the pair is
+not a before/after; the repair's measured effect is the paired contrast,
+**−0.0013, 5/10, p = 0.9238**, floor 0.0020 — which is *budget-matched*,
+while the two arm means above are *whole-pool*, so 0.5080 − 0.4989 is the
+`whole` contrast (+0.0092), not this one. The minimum detectable effect at
+n = 10 is 0.0396, above the ~0.0173 the repair captured, so this is "no
+effect found", not "no effect".
+What is measured directly is that the schedule does not steer: attackers
+receive **19.5%** of the verification budget against a 20% population base
+rate.
+
+A working note suggests the limit is the signal rather than the wiring: no
+recorded per-client signal it scored separated attackers within a round
+above **AUC 0.5692** at this dose, against **0.9396** at ten times the dose
+(7 seeds, not the 10 above). Those numbers come from a session scratchpad,
+not committed code, so they are a lead rather than a result until the
+scorer is ported — see `docs/NEXT_DETECTOR.md` §2.1.
 
 **Does the attack matter? Yes, and it is established.** Against a no-attack
 control differing in exactly one setting: whole run 1-500 **−0.0116**; mean of last 20 rounds **−0.0171** (95% CI [−0.0207, −0.0135]); final round **−0.0174** (95% CI [−0.0200, −0.0148]) — each at exact **p = 0.0020** against a floor of 0.0020, with **10 of 10 seeds** agreeing. Each p sits

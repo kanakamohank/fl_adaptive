@@ -251,6 +251,113 @@ def arm_contrast(doc_a, doc_b, metric="budget"):
     return auc(pa, na) - auc(pb, nb)
 
 
+def load_seeded(glob_pattern):
+    """{seed: doc} for one arm's results tree.
+
+    The seed comes from the `...seed<N>` path segment, which is how the
+    runner names cells; nothing inside the document records it. Raises if
+    two cells claim the same seed, because a silent overwrite would make a
+    paired test compare a seed against itself.
+    """
+    import glob as _g
+    import json as _j
+    import re as _re
+    out = {}
+    for p in sorted(_g.glob(os.path.join(_ROOT, glob_pattern),
+                            recursive=True)):
+        # Search the path RELATIVE to the repo root, never the absolute
+        # path: a checkout under /home/user/seed1_work/ would otherwise
+        # read every cell as seed 1. The duplicate check below catches
+        # that loudly, but the relative path removes the hazard.
+        rel = os.path.relpath(p, _ROOT)
+        m = _re.search(r"seed(\d+)", rel)
+        if not m:
+            raise ValueError("no seed segment in path: %s" % rel)
+        s = int(m.group(1))
+        if s in out:
+            raise ValueError("two cells for seed %d under %s" % (s, glob_pattern))
+        with open(p) as fh:
+            out[s] = _j.load(fh)
+    if not out:
+        raise SystemExit("no pipeline_results.json under %s" % glob_pattern)
+    return out
+
+
+def t_975(df):
+    """Two-sided 95% Student-t quantile. Delegates to power_analysis.
+
+    The 95% intervals in docs/FINAL_POSITION.md are Student-t with df =
+    n-1, NOT normal: at n = 10 the multiplier is 2.262, not 1.96, and the
+    normal would understate the interval by 13%. One implementation, here,
+    so the documents and the tests cannot drift apart.
+    """
+    import power_analysis as PA
+    return PA.t_ppf(0.975, df)
+
+
+def arm_interval(docs_by_seed, byz=None):
+    """(mean, sd, lo, hi, n) over per-seed whole-pool AUCs for one arm.
+
+    Each seed contributes ONE AUC (mean of per-seed AUCs), not a pooled
+    row count, so seeds with more scored rows do not dominate. 95%
+    Student-t interval on the mean, df = n-1.
+    """
+    vals = []
+    for s in sorted(docs_by_seed):
+        doc = docs_by_seed[s]
+        b = set(doc["byzantine_client_config_ids"]) if byz is None else byz
+        rows = scored_rows(doc)
+        pos = [v for k, v in rows.items() if k[1] in b]
+        neg = [v for k, v in rows.items() if k[1] not in b]
+        vals.append(auc(pos, neg))
+    n = len(vals)
+    mean = sum(vals) / n
+    sd = (sum((v - mean) ** 2 for v in vals) / (n - 1)) ** 0.5 if n > 1 else 0.0
+    h = t_975(n - 1) * sd / n ** 0.5 if n > 1 else 0.0
+    return mean, sd, mean - h, mean + h, n, vals
+
+
+def paired_contrast(glob_a, glob_b, metric="budget", loaded=None):
+    """Paired per-seed arm_contrast between two results trees.
+
+    THIS IS THE COMMAND THE DOCUMENTS CITE. It existed only as a
+    session scratch script once, which is how the headline ended up
+    unreproducible; see `arm_contrast`.
+
+    Returns a dict with the per-seed gaps, their mean/sd, the count of
+    positive seeds, the exact sign-flip p-value and its attainable floor.
+    Seeds present in only one tree are reported, not silently dropped.
+    """
+    import verify_targeting_decomposition as VTD
+    # `loaded` lets a caller that asks for several metrics parse each tree
+    # once. Measured: loading the two z=1 trees costs 0.92 s + 1.08 s,
+    # while the contrast itself costs 0.019 s for ten seeds, so four
+    # metrics without this argument spend ~8 s of a ~10 s run re-parsing
+    # JSON it already had.
+    a, b = loaded if loaded is not None else (load_seeded(glob_a),
+                                             load_seeded(glob_b))
+    shared = sorted(set(a) & set(b))
+    if not shared:
+        raise SystemExit("no seed is present in both trees")
+    gaps = [arm_contrast(a[s], b[s], metric) for s in shared]
+    n = len(gaps)
+    mean = sum(gaps) / n
+    sd = (sum((g - mean) ** 2 for g in gaps) / (n - 1)) ** 0.5 if n > 1 else 0.0
+    return {
+        "metric": metric,
+        "seeds": shared,
+        "only_a": sorted(set(a) - set(b)),
+        "only_b": sorted(set(b) - set(a)),
+        "gaps": gaps,
+        "mean": mean,
+        "sd": sd,
+        "pos": sum(1 for g in gaps if g > 0),
+        "n": n,
+        "p": VTD.exact_sign_flip(gaps)[2],
+        "floor": VTD.attainable_floor(gaps),
+    }
+
+
 def score_path(glob_pattern):
     """Score an arbitrary results tree (a probe run) through this code.
 
@@ -430,7 +537,41 @@ if __name__ == "__main__":
              "pipeline_results.json'. Repeat to compare trees; with two "
              "or more, the gap between the first two is printed. Exits 1 "
              "if two trees that should be identical are not.")
+    _ap.add_argument(
+        "--arm-contrast", nargs=2, default=None, metavar=("TREE_A", "TREE_B"),
+        help="Paired per-seed AUC contrast between two results trees, "
+             "e.g. --arm-contrast results/z1_repair_20261231T090919Z "
+             "results/z1_published_20261231T090919Z. Prints each arm's "
+             "mean AUC with its 95%% Student-t interval and all four "
+             "contrast metrics. This is the command the documents cite.")
     _a = _ap.parse_args()
+    if _a.arm_contrast:
+        _ta, _tb = _a.arm_contrast
+        _pat = "%s/**/pipeline_results.json"
+        _cache = {}
+        for _label, _tree in (("A", _ta), ("B", _tb)):
+            _cache[_tree] = load_seeded(_pat % _tree.rstrip("/"))
+            _m, _sd, _lo, _hi, _n, _vals = arm_interval(_cache[_tree])
+            print("%s %-44s mean AUC %.4f sd %.4f  95%% CI [%.4f, %.4f]  n=%d"
+                  % (_label, os.path.basename(_tree.rstrip("/")),
+                     _m, _sd, _lo, _hi, _n))
+        _only_a = sorted(set(_cache[_ta]) - set(_cache[_tb]))
+        _only_b = sorted(set(_cache[_tb]) - set(_cache[_ta]))
+        if _only_a or _only_b:
+            print("   seeds only in A: %s; only in B: %s" % (_only_a, _only_b))
+        print("   (arm AUCs above are WHOLE-POOL, one per seed. The "
+              "contrasts below are\n    separate estimands: the headline "
+              "-0.0013 is BUDGET-MATCHED, so the gap\n    between the two "
+              "arm means is the `whole` row, not the `budget` row.)\n")
+        _loaded = (_cache[_ta], _cache[_tb])
+        for _met in ("budget", "matched", "whole", "nozero"):
+            _r = paired_contrast(_pat % _ta.rstrip("/"),
+                                 _pat % _tb.rstrip("/"), _met,
+                                 loaded=_loaded)
+            print("%-8s mean %+.4f sd %.4f  %d/%d positive  p=%.4f  "
+                  "floor=%.4f" % (_met, _r["mean"], _r["sd"], _r["pos"],
+                                  _r["n"], _r["p"], _r["floor"]))
+        sys.exit(0)
     if not _a.score_path:
         sys.exit(main())
     _res = []
