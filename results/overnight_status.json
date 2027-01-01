@@ -187,7 +187,13 @@
       "state": "done",
       "note": "10 complete pair(s) so far",
       "at": "2027-01-01T07:44:53.573045+00:00"
+    },
+    {
+      "step": "all",
+      "state": "done",
+      "note": "every seed attempted; see per-seed states above",
+      "at": "2027-01-01T07:44:53.778725+00:00"
     }
   ],
-  "updated": "2027-01-01T07:44:53.573045+00:00"
+  "updated": "2027-01-01T07:44:53.778725+00:00"
 }
