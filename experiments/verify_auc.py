@@ -63,6 +63,70 @@ def collect():
     return atk, hon, files
 
 
+def collect_by_seed():
+    """{seed: (atk_by_dose, honest)} -- the same collection, per seed.
+
+    WHY. `collect()` pools every cell, which gives three point estimates
+    and no way to ask whether the dose curve is statistically resolved.
+    This returns the same records grouped by the seed in the cell path, so
+    a per-seed AUC can be computed for each dose and the spread reported.
+    The bucketing rule is identical to `collect()` (attack_intensity in
+    {1,5,10} for attackers, is_attacker false for the honest pool), so the
+    pooled numbers must be recoverable from these records exactly, which
+    `src/tests/test_dose_intervals.py` asserts value-by-value rather than
+    to a tolerance.
+    """
+    import re
+    out = {}
+    for path in glob.glob(GLOB, recursive=True):
+        m = re.search(r"seed(\d+)", os.path.relpath(path, _ROOT))
+        if not m:
+            raise ValueError("no seed segment in path: %s" % path)
+        s = int(m.group(1))
+        atk, hon = out.setdefault(s, (defaultdict(list), []))
+        doc = json.load(open(path))
+        hist = (doc.get("final_trust_state") or {}).get(
+            "oracle_signal_history") or {}
+        for _rnd, clients in hist.items():
+            for _cid, rec in clients.items():
+                if not isinstance(rec, dict):
+                    continue
+                z = rec.get("bvd_max_z")
+                if z is None:
+                    continue
+                dose = rec.get("attack_intensity")
+                if dose in (1, 5, 10):
+                    atk[dose].append(float(z))
+                elif not rec.get("is_attacker"):
+                    hon.append(float(z))
+    return out
+
+
+def dose_intervals():
+    """Per-seed AUC at each dose, with mean, sd and a 95% Student-t CI.
+
+    Answers "is the dose curve resolved, or is it three point estimates?".
+    Each seed contributes one AUC per dose against ITS OWN honest pool, so
+    the seeds are independent draws and the interval is meaningful.
+    """
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import power_analysis as PA
+    by_seed = collect_by_seed()
+    rows = {}
+    for dose in (1, 5, 10):
+        vals = []
+        for s in sorted(by_seed):
+            atk, hon = by_seed[s]
+            if atk[dose] and hon:
+                vals.append(auc(atk[dose], hon))
+        n = len(vals)
+        mean = sum(vals) / n
+        sd = (sum((v - mean) ** 2 for v in vals) / (n - 1)) ** 0.5 if n > 1 else 0.0
+        h = PA.t_ppf(0.975, n - 1) * sd / n ** 0.5 if n > 1 else 0.0
+        rows[dose] = (mean, sd, mean - h, mean + h, n, vals)
+    return rows
+
+
 def auc(pos, neg):
     """Mann-Whitney AUC with explicit tie handling (ties count 0.5).
     Written out rather than taken from a library so the tie convention is
@@ -109,4 +173,28 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import argparse
+    _ap = argparse.ArgumentParser(description=__doc__)
+    _ap.add_argument(
+        "--by-seed", action="store_true",
+        help="Per-seed AUC at each dose with a 95%% Student-t interval, "
+             "instead of the pooled anchors. Answers whether the dose "
+             "curve is statistically resolved.")
+    _a = _ap.parse_args()
+    if not _a.by_seed:
+        sys.exit(main())
+    _rows = dose_intervals()
+    print("== BVD AUC by dose, PER SEED ==\n")
+    print("   dose   n seeds      mean      sd          95% CI        min    max")
+    for _d in (1, 5, 10):
+        _m, _sd, _lo, _hi, _n, _vals = _rows[_d]
+        print("   z=%-4d %6d    %8.4f  %8.4f  [%.4f, %.4f]  %.4f %.4f"
+              % (_d, _n, _m, _sd, _lo, _hi, min(_vals), max(_vals)))
+    print("\n   Gaps between adjacent doses (do the intervals overlap?):")
+    for _a_, _b_ in ((1, 5), (5, 10)):
+        _ma, _, _loa, _hia, _, _ = _rows[_a_]
+        _mb, _, _lob, _hib, _, _ = _rows[_b_]
+        _ov = not (_hia < _lob or _hib < _loa)
+        print("   z=%d -> z=%d  gap %+.4f   intervals %s"
+              % (_a_, _b_, _mb - _ma, "OVERLAP" if _ov else "DISJOINT"))
+    sys.exit(0)
