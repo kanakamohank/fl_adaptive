@@ -43,7 +43,97 @@
       "state": "done",
       "note": "2 complete pair(s) so far",
       "at": "2026-12-31T13:40:46.425129+00:00"
+    },
+    {
+      "step": "z1_repair_seed3",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T14:49:31.499573+00:00"
+    },
+    {
+      "step": "z1_published_seed3",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T15:57:25.218056+00:00"
+    },
+    {
+      "step": "pair_seed3",
+      "state": "done",
+      "note": "3 complete pair(s) so far",
+      "at": "2026-12-31T15:57:25.504251+00:00"
+    },
+    {
+      "step": "z1_repair_seed4",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T17:04:49.357134+00:00"
+    },
+    {
+      "step": "z1_published_seed4",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T18:12:47.428406+00:00"
+    },
+    {
+      "step": "pair_seed4",
+      "state": "done",
+      "note": "4 complete pair(s) so far",
+      "at": "2026-12-31T18:12:47.688410+00:00"
+    },
+    {
+      "step": "z1_repair_seed5",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T19:21:13.344378+00:00"
+    },
+    {
+      "step": "z1_published_seed5",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T20:29:20.009420+00:00"
+    },
+    {
+      "step": "pair_seed5",
+      "state": "done",
+      "note": "5 complete pair(s) so far",
+      "at": "2026-12-31T20:29:20.251363+00:00"
+    },
+    {
+      "step": "z1_repair_seed6",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T21:36:33.736420+00:00"
+    },
+    {
+      "step": "z1_published_seed6",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T22:44:37.064386+00:00"
+    },
+    {
+      "step": "pair_seed6",
+      "state": "done",
+      "note": "6 complete pair(s) so far",
+      "at": "2026-12-31T22:44:37.326039+00:00"
+    },
+    {
+      "step": "z1_repair_seed7",
+      "state": "done",
+      "note": "",
+      "at": "2026-12-31T23:51:38.891962+00:00"
+    },
+    {
+      "step": "z1_published_seed7",
+      "state": "done",
+      "note": "",
+      "at": "2027-01-01T00:59:13.472385+00:00"
+    },
+    {
+      "step": "pair_seed7",
+      "state": "done",
+      "note": "7 complete pair(s) so far",
+      "at": "2027-01-01T00:59:13.755457+00:00"
     }
   ],
-  "updated": "2026-12-31T13:40:46.425129+00:00"
+  "updated": "2027-01-01T00:59:13.755457+00:00"
 }
