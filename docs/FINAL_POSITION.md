@@ -184,15 +184,16 @@ claim is not made here.
 > paired contrast is the one that counts; it is not evidence that the
 > split went away.
 >
-> **Why, mechanistically — a lead, not a result.** A working note in
-> `NEXT_DETECTOR.md` §2.1 found no recorded per-client signal separating
-> attackers within a round above **AUC 0.5692** at this dose, against
-> 0.9396 at z=10, putting the repair at ~33% of a 0.0526 headroom and
-> ~100% of 0.2107 at z=10 — **it had almost nothing to win.** Those four
-> numbers come from `scratchpad/bvd/s6_ceiling.py`, which is not in the
-> repository, and no committed file implements the metric, so **nobody can
-> reproduce them.** They are the best explanation we have and they must not
-> be quoted as measured until the scorer is ported.
+> **Why, mechanistically.** `NEXT_DETECTOR.md` §2.1, now ported to
+> `experiments/verify_signal_ceiling.py` with 16 tests, scores every
+> per-client scalar the pipeline logs as its own detector within a round.
+> The best deployable one reaches **AUC 0.5496** at this dose against
+> **0.9396** at z=10, putting the repair at 65% of a **0.0471** headroom
+> here and 100% of 0.2107 at z=10 — **it had almost nothing to win.** The
+> absolute gain is 0.0306; the paired arm contrast is still −0.0013,
+> p = 0.9238. *(The 7-seed figures 0.5692 / 0.0526 / ~33% that this
+> paragraph carried until 2027-01-02 are superseded; see §2.1's
+> correction.)*
 >
 > **Wording that is now defensible.** "Operates at chance" claims more than
 > the data supports — the repaired CI contains both 0.5 and 0.5395. Use

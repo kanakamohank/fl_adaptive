@@ -93,12 +93,14 @@ What is measured directly is that the schedule does not steer: attackers
 receive **19.5%** of the verification budget against a 20% population base
 rate.
 
-A working note suggests the limit is the signal rather than the wiring: no
-recorded per-client signal it scored separated attackers within a round
-above **AUC 0.5692** at this dose, against **0.9396** at ten times the dose
-(7 seeds, not the 10 above). Those numbers come from a session scratchpad,
-not committed code, so they are a lead rather than a result until the
-scorer is ported — see `docs/NEXT_DETECTOR.md` §2.1.
+The limit is the signal rather than the wiring. Of every per-client
+scalar the pipeline logs, scored as its own detector within a round, the
+best deployable one separates attackers at **AUC 0.5496** at this dose
+against **0.9396** at ten times the dose — both 10 seeds
+(`experiments/verify_signal_ceiling.py`, ALL ANCHORS REPRODUCED, 16
+tests). "Deployable" excludes `num_examples`, which scores 0.9572
+identically at both doses because it names the attacker partitions rather
+than measuring behaviour. See `docs/NEXT_DETECTOR.md` §2.1.
 
 **Does the attack matter? Yes, and it is established.** Against a no-attack
 control differing in exactly one setting: whole run 1-500 **−0.0116**; mean of last 20 rounds **−0.0171** (95% CI [−0.0207, −0.0135]); final round **−0.0174** (95% CI [−0.0200, −0.0148]) — each at exact **p = 0.0020** against a floor of 0.0020, with **10 of 10 seeds** agreeing. Each p sits

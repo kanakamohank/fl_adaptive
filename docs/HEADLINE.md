@@ -272,13 +272,13 @@ the *shape* of the attack; it is swamped by noise at this *amplitude*.
 > base rate (`verify_targeting_decomposition.py`) — the steering the
 > argument needs does not show up.
 >
-> A working note also suggests the limit is the signal rather than the
-> wiring: no recorded per-client signal it scored separated attackers
-> within a round above **AUC 0.5692** at this dose, against **0.9396** at
-> ten times the dose (7 seeds, against the 10-seed figures above). Those
-> four numbers come from a session scratchpad, not from committed code, so
-> treat them as a lead, not a result, until the scorer is ported. See
-> `NEXT_DETECTOR.md` §2.1.
+> And the limit is the signal rather than the wiring. Every per-client
+> scalar the pipeline logs was scored as its own detector within a round:
+> the best deployable one reaches **AUC 0.5496** at this dose against
+> **0.9396** at ten times the dose, both at 10 seeds
+> (`experiments/verify_signal_ceiling.py`, 16 tests). So the schedule is
+> being asked to steer by something that is barely there at this
+> amplitude. See `NEXT_DETECTOR.md` §2.1.
 >
 > That is why the one result in this campaign that is both pre-registered and
 > significant goes **against** the method: on the real detector, backoff

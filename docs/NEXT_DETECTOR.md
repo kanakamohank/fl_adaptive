@@ -1,7 +1,7 @@
 # What detector to build next
 
-**Opened 2027-01-01. Revision 5, after four reviewer passes** (§15 =
-revision 2, §16 = revision 3, §17 = revision 4, §18 = revision 5). A new
+**Opened 2027-01-01. Revision 6.** (§15 = revision 2, §16 = 3, §17 = 4,
+§18 = 5, §19 = 6.) A new
 project, grounded in what the current campaign measured. Four parallel
 investigations ran into this page: a measurement arm over the stored results,
 a forensic arm on why the reference-set repair did not lift AUC, a formalism
@@ -68,28 +68,54 @@ already differ from each other by more.
 
 Scoring every recorded per-client signal as a detector in its own right,
 within round, on the rows BVD scored. **Seed counts differ between rows and
-are stated**; the z=1 row is 7 seeds, the z=10 row is 10.
+are stated.** Ported to `experiments/verify_signal_ceiling.py` on
+2027-01-02 with 16 tests; reproduce with
+`python3 -I experiments/verify_signal_ceiling.py` (ALL ANCHORS REPRODUCED).
 
-| dose | seeds | best legitimate signal | BVD published | BVD repaired | headroom | captured |
+| dose | seeds | best deployable signal | BVD published | BVD repaired | headroom | captured |
 |---|---|---|---|---|---|---|
-| **z=1** | 7 | 0.5692 (`update_norm`) | 0.5166 | 0.5339 | **0.0526** | ~33% |
-| **z=10** | 10 | 0.9396 (`cosine_vs_simple_mean`) | 0.7289 | 0.9399 | **0.2107** | ~100% |
-| z=10 | 7 | 0.9406 | 0.7254 | 0.9382 | **0.2152** | **~99%** |
+| **z=1** | **10** | **0.5496** (`update_norm`) | **0.5025** | **0.5331** | **0.0471** | **65%** |
+| **z=10** | 10 | 0.9396 (`cosine_vs_simple_mean`) | 0.7289 | 0.9399 | **0.2107** | 100% |
+| *z=1 (superseded, 7 seeds)* | 7 | *0.5692* | *0.5166* | *0.5339* | *0.0526* | *~33%* |
+| *z=10 (superseded, 7 seeds)* | 7 | *0.9406* | *0.7254* | *0.9382* | *0.2152* | *~99%* |
 
-> ### ⚠ These four numbers are NOT reproducible from this repository
+> ### Correction, 2027-01-02: the z=1 row moved when the port ran at 10 seeds
 >
-> Source: `scratchpad/bvd/s6_ceiling.py` — **a session scratchpad that is
-> not in the repository**, and no committed file implements a within-round
-> per-signal scorer. The two reproductions were both inside that session.
-> A reviewer on 2027-01-01 confirmed the arithmetic is internally
-> consistent (0.5692 − 0.5166 = 0.0526; 0.9396 − 0.7289 = 0.2107) but that
-> **the inputs cannot be checked by anyone**. Treat 0.5692, 0.9396, 0.0526
-> and 0.2107 as a working lead, not a result, and do not put them in a
-> claim sentence until the scorer is ported to `experiments/` with tests.
-> That port is the first item in §17. They are computed with the
-> within-round definition, `num_examples` and `cosine_vs_weighted_mean`
-> excluded. **The repair worked — it simply had
-almost nothing to win at z=1.** Only the available headroom differs, by 4×.
+> The scorer is now committed and every figure above is reproducible. Two
+> things came out of porting it.
+>
+> **The z=1 row was a 7-seed figure and does not survive the full sample.**
+> Ceiling **0.5692 → 0.5496**, BVD published **0.5166 → 0.5025**, headroom
+> **0.0526 → 0.0471**, captured **~33% → 65%**. The z=10 row reproduces
+> *exactly* (0.9396 / 0.7289 / 0.2107) because it was always 10 seeds.
+> The conclusion is unchanged and slightly strengthened: the z=1 ceiling
+> is **lower** than published, so there was even less for the repair to
+> win. The captured share rose only because its denominator shrank — the
+> absolute gain is 0.0306, and the paired test on the arms still returns
+> −0.0013, p = 0.9238.
+>
+> **The ceiling is the PUBLISHED arm's, not the max of the two.** Headroom
+> means "what BVD as published had available", so the reference point must
+> come from the arm it ran in. Measured, the two arms' ceilings differ by
+> **0.0078** at z=10 (0.9396 against 0.9474) because the repair changes
+> which client-rounds get scored; taking the max would fold an arm's own
+> gain into its own headroom. `test_headroom_uses_the_published_arms_ceiling_not_the_max`
+> pins this.
+>
+> **What "deployable" excludes, and why** — each reason is in the code and
+> a test requires one: `num_examples` (**0.9572, identical at z=1 and
+> z=10** — no attack-strength signal can be dose-invariant; it names the
+> attacker partitions), `cosine_vs_weighted_mean` (circular: the weights
+> come from trust, which the detector drives), and the three `bvd_*`
+> fields (the detector cannot bound itself). Without those exclusions the
+> "ceiling" is 0.9572 at both doses, which measures the leak, not the
+> signal.
+>
+> **Estimand note.** BVD here is 0.5025 *within round*, not the 0.4989 /
+> 0.5080 whole-pool figures in §2.2. Different stratification, different
+> number; do not subtract across the two. **The repair worked — it simply
+> had almost nothing to win at z=1.** Only the available headroom differs,
+> by 4.5×.
 
 ### 2.2 The repair delivers nothing — now at the full 10 seeds
 
@@ -1106,9 +1132,29 @@ dataset. Softened to "no information we can measure".
 pin the documents; they pin code against the trees on disk. Stated plainly
 now, with doc-text linting named as the gap that remains.
 
-**Open after this revision.** Port `s6_ceiling.py`, `growth.py` and
-`multiround.py` from the session scratchpad into `experiments/` with
-tests — §2.1 and §3 are not reproducible by anyone else until then. Redraw
+## 19. Revision 6 (2027-01-02) — `s6_ceiling.py` ported
+
+**The scratch files were not lost.** Revisions 3–5 said the scratchpad was
+"wiped" or "gone". It is not: the files are in the session scratchpad at
+its absolute path, and a reviewer's `ls scratchpad/bvd/` failed only
+because that path is relative to the repo root, where the folder has never
+existed. They could not be *reproduced* by anyone outside the session,
+which was the real problem — but they were always portable.
+
+`s6_ceiling.py` is now `experiments/verify_signal_ceiling.py`, with 16
+tests (14 of them on synthetic fixtures, so the definition is pinned
+without a results tree). What porting it found is in §2.1's correction
+box: the z=1 row was a 7-seed figure and moved at 10 seeds
+(ceiling 0.5692 → **0.5496**, headroom 0.0526 → **0.0471**), while the z=10
+row reproduces exactly. The conclusion is unchanged and slightly stronger.
+
+**Still open.** `growth.py` and `multiround.py` (394 lines plus a shared
+`common.py`, depending on `experiments/analysis/oracle/_signals`) are not
+ported. **§3's accumulation numbers — 0.6261 at T=500, the +0.33–0.38
+growth exponent, σ²_b = 0.1732 and Δ = 0.1392 — remain unreproducible from
+this repository** and must not be quoted as measured. They are the same
+class of defect §2.1 just had fixed, and the files exist, so this is work
+not a rewrite. Redraw
 `fig5`'s right panel with the repaired arm: `make_figures.py:433`
 hardcodes the published arm only, and `FIGURES.md` now says so rather than
 describing a point the figure does not contain.
