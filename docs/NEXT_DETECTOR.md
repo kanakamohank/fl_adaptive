@@ -237,12 +237,16 @@ count-in-top-decile), z=1 repair arm, 7 seeds, **pooled**:
 |---|---|---|---|---|---|---|---|---|---|
 | AUC | 0.4945 | 0.4848 | 0.5382 | 0.5474 | 0.5681 | 0.5752 | 0.6050 | 0.6249 | **0.6261** |
 
-Growth exponent `p`: **+0.33** (update_norm leak-free), **+0.38** (cosine
-leak-free), **+0.20** (update_norm raw). √T would be +0.50.
+Growth exponent `p`: **+0.41** (update_norm leak-free at 10 seeds; was
++0.33 at 7), **+0.35** (update_norm raw; was +0.20). √T would be +0.50.
 
 **No strategy reaches pooled AUC 0.70, 0.80 or 0.90 at any T.** A full scan
-of **14 signals × 7 accumulators × 13 values of T = 1,274 cells**; maximum
-oriented pooled AUC **0.6261** leak-free, **0.6785** raw. **"Pooled" is
+of **14 signals × 7 accumulators × 13 values of T = 1,274 cells**, of which
+**1,270 scored** (4 return no AUC because a class is empty at T=1). Maximum
+oriented pooled AUC **0.6112** at 10 seeds (`bvd_sigma_sq`, `cusum_z`,
+T=500); it was 0.6261 at 7 seeds. **Cells at or above 0.70: 0. Above 0.80:
+0. Above 0.90: 0** — a count over every scored cell, not a sample
+(`python3 -I experiments/verify_accumulation.py --full-scan`). **"Pooled" is
 load-bearing:** per-seed maxima reach 0.7238, 0.7575, 0.7087 and 0.7000 — the
 pooled figure is the right summary because effective units are 10 vs 40 (§8),
 but the claim is about the pooled statistic, not about every seed.
@@ -280,28 +284,50 @@ the other.**
 
 Variance decomposition of the per-round statistic, `update_norm`:
 
-| quantity | leak-free | raw |
-|---|---|---|
-| Δ (attacker − honest offset, z-units) | +0.1392 | +0.2186 |
-| σ²_w (within-client, round-to-round) | 0.7609 | 0.7417 |
-| **σ²_b (between-client heterogeneity)** | **0.1732** | **0.1877** |
-| predicted asymptote `Φ(Δ/√(2σ²_b))` | **0.5935** | **0.6394** |
-| measured at T=500 | 0.5857 | 0.6362 |
+| quantity | leak-free (10 seeds) | raw (10 seeds) | *leak-free (7)* | *raw (7)* |
+|---|---|---|---|---|
+| Δ (attacker − honest offset, z-units) | **+0.0749** | **+0.1529** | *+0.1392* | *+0.2186* |
+| σ²_w (within-client, round-to-round) | 0.7581 | 0.7406 | *0.7609* | *0.7417* |
+| **σ²_b (between-client heterogeneity)** | **0.1778** | **0.1927** | *0.1732* | *0.1877* |
+| predicted asymptote `Φ(Δ/√(2σ²_b))` | **0.5500** | **0.5973** | *0.5935* | *0.6394* |
+| measured at T=500 | 0.5466 | 0.5971 | *0.5857* | *0.6362* |
 
-All ten cells reproduced independently, twice. Prediction matches
+> ### Ported 2027-01-02, and the sample changed the numbers
+>
+> `scratchpad/mr/{extract,multiround,growth}.py` are now
+> `experiments/verify_accumulation.py` with 28 tests. **Restricted to
+> seeds 1–7 the port reproduces all ten published cells exactly**
+> (`--seeds 1,2,3,4,5,6,7` → ALL ANCHORS REPRODUCED), which is what shows
+> it is the same computation and not a look-alike. The published figures
+> were a 7-seed sample of this same tree; the 10-seed columns above are
+> the current sample.
+>
+> **The conclusion is unchanged and strictly stronger.** √σ²_b / Δ is
+> **0.422 / 0.0749 = 5.6** at 10 seeds against 0.416 / 0.139 = 3.0 at 7.
+> The attack offset is *smaller* relative to honest heterogeneity than
+> published, so accumulation saturates further below usefulness, not
+> closer to it. Prediction still tracks measurement closely: 0.5500
+> against 0.5466 leak-free, 0.5973 against 0.5971 raw.
+>
+> **Autocorrelation of the per-round residual** (`update_norm`,
+> leak-free, 10 seeds): lag-1 median **+0.1348** attacker / **+0.1658**
+> honest; lag-5 **+0.0667** / **+0.0998**. Rounds are close to
+> independent, which is the assumption the 1/n term rests on. Prediction matches
 measurement to 0.008 and 0.003.
 
 **In plain words.** Averaging over rounds cancels the *round-to-round* noise
 (σ²_w). It cannot cancel σ²_b — every honest client has permanently different
 data and therefore a fixed personal offset. The spread of those offsets is
-**√0.1732 = 0.416**, three times the attack's offset of 0.139. Average for a
+**√0.1778 = 0.422**, *5.6 times* the attack's offset of 0.0749 at 10 seeds
+(it was 3.0× on the 7-seed figures). Average for a
 million rounds and the attacker is still inside the honest cloud.
 
 > **SCOPE — this is the correction that matters most.** The asymptote is
 > derived for **mean-type accumulators**, and it is per-signal: `update_norm`
 > 0.5935, `cosine_vs_simple_mean` 0.5833, `bvd_max_z` 0.5318. The best
 > measured accumulator, `count_topdec`, is a **tail-count statistic the model
-> does not cover**, and it reaches 0.6261 — **above** both relevant
+> does not cover**, and at 10 seeds it reaches 0.5736 against a mean-type
+> asymptote of 0.5500 (0.6261 against 0.5935 at 7 seeds) — **above** both relevant
 > asymptotes. So σ²_b caps *averaging*, not *all accumulation*. The
 > operative empirical bound is the scan result: **nothing in 1,274 cells
 > reaches a pooled 0.70.** Revision 1 stated the 0.5935 figure as a cap on "any
@@ -670,7 +696,7 @@ Runner-up: **CHAMP**, as the adaptive-attacker stress test.
 - **"Best statistic" is a max over 98 strategies** with orientation fixed
   from the same data — both bias **upward**, strengthening the negative.
 - **Residualisation removes only the *linear* `num_examples` component** and
-  may remove genuine signal: raw 0.6785 is an upper bound, leak-free 0.6261
+  may remove genuine signal: the raw figure is an upper bound, leak-free
   the lower end. Both below 0.70.
 
 ---
@@ -851,9 +877,9 @@ PYTHONPATH=. python3 -I $SC/coverage.py $SC/z1_repair.json   # §8, §9
 > arms' AUC is indistinguishable from chance (repaired 0.5080, CI [0.4766,
 > 0.5395] — which also reaches a usable detector). The reason
 > is that no single recorded signal separates attackers within a round above
-> ~0.57, and accumulating over 500 rounds reaches only 0.6261 — nothing in a
+> ~0.55, and accumulating over 500 rounds reaches only 0.6112 — nothing in a
 > 1,274-cell scan reaches a pooled 0.70 — because between-client heterogeneity
-> (σ²_b = 0.1732) never averages away while the attack offset is only 0.139.
+> (σ²_b = 0.1778) never averages away while the attack offset is only 0.0749.
 > The one untested idea is a matched filter against the attack's known
 > algebraic form. If that fails, the detectability curve itself is the
 > contribution, and the literature has not published it.
@@ -1148,13 +1174,16 @@ box: the z=1 row was a 7-seed figure and moved at 10 seeds
 (ceiling 0.5692 → **0.5496**, headroom 0.0526 → **0.0471**), while the z=10
 row reproduces exactly. The conclusion is unchanged and slightly stronger.
 
-**Still open.** `growth.py` and `multiround.py` (394 lines plus a shared
-`common.py`, depending on `experiments/analysis/oracle/_signals`) are not
-ported. **§3's accumulation numbers — 0.6261 at T=500, the +0.33–0.38
-growth exponent, σ²_b = 0.1732 and Δ = 0.1392 — remain unreproducible from
-this repository** and must not be quoted as measured. They are the same
-class of defect §2.1 just had fixed, and the files exist, so this is work
-not a rewrite. Redraw
+`growth.py`, `multiround.py` and `extract.py` are now
+`experiments/verify_accumulation.py` with 28 tests (24 on synthetic
+fixtures with known answers — a sqrt(T) curve must return p = 0.50, an
+all-noise fixture must return σ²_b ≈ 0). **Both scratch scripts are
+ported; none remains.** §3's figures moved at 10 seeds exactly as §2.1's
+did, and §3.2/§3.3 now carry both columns with the 7-seed reproduction as
+the fidelity check.
+
+**Nothing in §2.1 or §3 is now unreproducible.** Every figure in this
+document comes from committed code with anchors. Redraw
 `fig5`'s right panel with the repaired arm: `make_figures.py:433`
 hardcodes the published arm only, and `FIGURES.md` now says so rather than
 describing a point the figure does not contain.

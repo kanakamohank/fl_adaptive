@@ -73,6 +73,7 @@ SLOW_SRC="src/tests/test_cell_index.py src/tests/test_preflight_kets.py
           src/tests/test_arm_contrast_anchors.py src/tests/test_dose_intervals.py
           src/tests/test_plan_z10_inputs.py experiments/plan_z10_inputs.py
           src/tests/test_signal_ceiling.py experiments/verify_signal_ceiling.py
+          src/tests/test_accumulation.py experiments/verify_accumulation.py
           experiments/verify_claims.py experiments/preflight_kets.py
           experiments/verify_detector_cohort.py experiments/verify_auc.py"
 RUN_SLOW=${RUN_SLOW:-auto}
