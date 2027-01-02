@@ -105,6 +105,24 @@ def cell_key(doc):
             # tag protects --skip-completed; it does NOT protect the
             # filters, because they read the config, not the path.
             "kets": bool(tavs.get("log_kets_temporal", False)),
+            # THE FIXED-RATE ARM'S TRUST FLOOR. `--uniform-apply-trust-floor`
+            # gives the uniform comparator the same theta_low floor backoff
+            # has. It changes WHO the comparator verifies, so a uniform arm
+            # with the floor and one without are different experiments --
+            # and until 2027-01-02 they shared a cell_key, so a later arm
+            # would have pooled silently into an earlier one's numbers.
+            #
+            # Added BEFORE any cell with it exists, found while smoke-testing
+            # docs/PLAN_Z10_SCHEDULING_ARM.md's command. That makes it the
+            # FIRST of these five caught before the data landed: `atk`,
+            # `refall`, `kets` and `z` were all found afterwards, and the
+            # first three had already moved a published number.
+            #
+            # DEFAULT FALSE below and in `load`, so every existing filter
+            # constant keeps selecting exactly the cells it selected before.
+            # It is meaningful only with policy="uniform"; a backoff cell
+            # carries False and the field is inert there.
+            "unif_tlow": bool(tavs.get("uniform_apply_trust_floor", False)),
             # ATTACK DOSE. For ALIE this is z in u = delta - z * sigma_hat,
             # i.e. how many of the client's OWN per-coordinate standard
             # deviations the poison is worth. It changes the attack's
@@ -201,13 +219,15 @@ def load(**want):
     """Cells matching an exact configuration. Every filter is explicit:
     a claim that does not state its filter cannot be checked."""
     # Fields the caller did not pin take their DEFAULT, not "any value".
-    # Two such fields: `kets` (unpinned means the pre-instrumentation
-    # cells) and `z` (unpinned means the campaign's dose of 1.0). Every
+    # Three such fields: `kets` (unpinned means the pre-instrumentation
+    # cells), `z` (unpinned means the campaign's dose of 1.0) and
+    # `unif_tlow` (unpinned means a pure fixed-rate comparator). Every
     # published claim was computed from those defaults, so leaving a filter
     # alone must keep selecting exactly the same cells.
     want = dict(want)
     want.setdefault("kets", False)
     want.setdefault("z", 1.0)
+    want.setdefault("unif_tlow", False)
 
     use_index = not os.environ.get("FL_NO_CELL_INDEX")
     idx = _index() if use_index else {}

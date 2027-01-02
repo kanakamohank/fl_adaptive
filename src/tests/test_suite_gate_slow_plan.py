@@ -273,5 +273,20 @@ def test_an_unrecognised_plan_word_runs_everything():
     """Fail safe: only NONE and SOME may take the cheap path."""
     sh = (_REPO / "experiments" / "run_suite.sh").read_text()
     i = sh.index("case \"$PLAN_HEAD\" in")
-    block = sh[i:i + 700]
-    assert "*)" in block and "RUN_SLOW=1" in block.split("*)")[1]
+    j = sh.index("esac", i)
+    tail = sh[i:j].split("*)")[-1]
+    assert "RUN_SLOW=1" in tail, "the default branch must run everything"
+
+
+def test_promoting_most_of_the_slow_set_falls_back_to_one_full_pass():
+    """Measured: 5 of 7 promoted cost 8m55s against 452 s for --all.
+
+    The targeted pass re-runs each promoted file WHOLE, duplicating the
+    fast tests the first pass just ran, so past about half the set two
+    passes are more expensive than one.
+    """
+    sh = (_REPO / "experiments" / "run_suite.sh").read_text()
+    assert '"${#EXTRA_SLOW[@]}" -ge 4' in sh
+    i = sh.index('"${#EXTRA_SLOW[@]}" -ge 4')
+    block = sh[i:i + 400]
+    assert "RUN_SLOW=1" in block and "EXTRA_SLOW=()" in block

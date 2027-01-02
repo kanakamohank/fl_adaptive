@@ -122,7 +122,21 @@ if [ "$RUN_SLOW" = auto ]; then
       SOME) RUN_SLOW=0
             while IFS= read -r _f; do
               [ -n "$_f" ] && [ "${_f:0:1}" != "#" ] && EXTRA_SLOW+=("$_f")
-            done < <(tail -n +2 <<<"$PLAN") ;;
+            done < <(tail -n +2 <<<"$PLAN")
+            # MEASURED 2027-01-02, and it inverted the optimisation. A
+            # change to verify_claims.py promoted 5 of the 7 slow files;
+            # the targeted second invocation re-runs each WHOLE file, fast
+            # tests included, so the run cost 182 s + 351 s = 8m55s against
+            # 452 s for --all. Past about half the slow set, one --all pass
+            # is cheaper than a fast pass plus a targeted pass, because the
+            # targeted pass duplicates work the fast pass just did.
+            if [ "${#EXTRA_SLOW[@]}" -ge 4 ]; then
+              echo "${#EXTRA_SLOW[@]} of 7 slow files promoted: running"
+              echo "everything in ONE pass instead, which is cheaper than"
+              echo "a fast pass plus a targeted pass that repeats it."
+              RUN_SLOW=1
+              EXTRA_SLOW=()
+            fi ;;
       *)    # ALL, empty, or anything unrecognised -> run everything.
             RUN_SLOW=1
             grep '^#' <<<"$PLAN" | sed 's/^/  /' ;;

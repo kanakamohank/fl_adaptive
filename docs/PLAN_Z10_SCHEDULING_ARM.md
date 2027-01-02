@@ -169,7 +169,7 @@ for sd in 1 2 3 4 5 6 7 8 9 10; do
     --verification-policy uniform --uniform-verify-p 0.232 \
     --uniform-apply-trust-floor \
     --theta-low 0.0 --deterministic-strict \
-    --bvd-reference-all-sampled --kets \
+    --bvd-reference-all-sampled --log-kets-temporal \
     --seeds "$sd" --results-dir results/z10_uniform_refall
 done
 ```
@@ -187,9 +187,50 @@ existing arms were produced from. The four that change, and why:
    floor as well as the policy. Here both arms run `--theta-low 0.0`, so
    the floor is inert in both and the comparison isolates the decay curve,
    which is what the flag's help text says this setting is for.
-4. `--bvd-reference-all-sampled --kets` — match the partner exactly. The
-   partner is instrumented, so this arm must be too, or the pair differs
-   in two things at once (`SESSION_RULES.md` rule 6).
+4. `--bvd-reference-all-sampled --log-kets-temporal` — match the partner
+   exactly. The partner is instrumented, so this arm must be too, or the
+   pair differs in two things at once (`SESSION_RULES.md` rule 6).
+
+## 5b. The command was SMOKE-TESTED, and it was wrong
+
+**2027-01-02.** Run at `--rounds 2 --local-epochs 1` before committing any
+of the 11.4 hours, per `SESSION_RULES.md` ("the credential a long job will
+need is tested at minute 0, not discovered at minute 68"). Two findings,
+both of which would have cost a run:
+
+1. **The flag was `--kets`, which does not exist.** It is
+   `--log-kets-temporal`. The command above would have failed in the first
+   second with an argparse error. Corrected.
+2. **`uniform_apply_trust_floor` was not part of a cell's identity.** A
+   uniform arm with the trust floor and one without shared a `cell_key`,
+   so this arm would have pooled silently into `RUNG1B_U`'s numbers.
+   `verify_claims.cell_key` now carries `unif_tlow`, defaulting to False so
+   every published filter keeps selecting exactly what it did
+   (`src/tests/test_cell_identity_unif_tlow.py`, 5 tests). This is the
+   fifth time that field has been missed — after `atk`, `refall`, `kets`
+   and `z` — and **the first caught before the data landed**; the first
+   three were found only after they had moved a published number.
+
+Verified working: flwr 1.45.0 / torch 2.6.0+cpu in this container,
+`data/cifar10n/CIFAR-10_human.pt` present, the run completed and wrote
+`pilot_results.json`. The cell tag it produced is
+`..._pol-uniform_..._atk-alie_refall_kets_unif0232_unif-tlow_tlow000_ai-100_naive`,
+which differs from the backoff partner only in `pol-uniform` and the two
+`unif*` segments — every other segment matches.
+
+**The selector to analyse it with**, confirmed by running `cell_key` on
+the smoke cell:
+
+```python
+Z10_UNIFORM = dict(detector="bvd", det_recall=1.0, policy="uniform",
+                   p=0.232, tlow=0.0, noise=0.0, rs_hi=20.0, byz=0.2,
+                   refall=True, atk="alie", kets=True, z=10.0,
+                   unif_tlow=True)
+```
+
+*(The smoke run's own numbers are meaningless — 2 rounds, 1 epoch, late
+accuracy 0.113. It tested that the command runs and is analysable, not
+what it measures.)*
 
 **Runtime: 10 × 68.2 min ≈ 11.4 h**, not the ~23 h an arms-pair would
 cost. Only one arm is missing.
