@@ -208,3 +208,46 @@ chained to control flow, and `NO_PUSH` skips the push but still commits.
 **Diagnostic lesson.** "No change" from the outside is not evidence of
 progress. When a long job reports nothing for more than ~1.5× its expected
 step time, the next question is "is it blocked on input?", not "is it slow?"
+
+---
+
+## Rule 11 — A gate nobody can afford is a gate nobody runs
+
+**Measured 2027-01-02.** Five `run_suite.sh --all` runs in one session cost
+414–460 s each, ~37 minutes of a day's wall clock. The fast subset covers
+903 of the 915 runnable tests in 90 s–4.5 min. So why was `--all` being
+run at all?
+
+**Because a fast run was FORBIDDEN from recording a green state.** The
+recording rule read "this run excluded the slow integration tests, so it
+cannot stand behind one. Use `--all`." Every turn that needed the gate
+therefore had to pay full price, and editing any file listed in
+`SLOW_SRC` promoted the *entire* slow set rather than the part whose
+inputs had moved. The incentive pointed at the expensive branch, so the
+cheap branch was never taken and the saving existed only on paper.
+
+**Rule.** The cheap path must be able to satisfy the gate, or it will not
+be used. When a check is skipped for cost, state the condition under which
+the last full check still stands, and let the cheap run record against
+that condition — rather than barring it and hoping the expensive run gets
+paid for.
+
+**What that condition is here.** A fast run may record a green state when
+`results/` is unchanged since the last recorded green, because the slow
+tests all read that tree and the recorded green already stands behind them
+on the same inputs. A change to `results/` still promotes the whole slow
+set. A change to a slow test's own source, or to the `experiments/` module
+it exercises, runs *that* file in a second invocation which must return
+zero failures before anything is recorded. The narrowing is from "all slow
+tests" to "the slow tests whose inputs moved" — not from "checked" to
+"unchecked".
+
+**Check.** `experiments/run_suite.sh` prints which branch it took on every
+run, and names each slow file it added back.
+
+**Cost lesson, separate from the rule.** Review is not where to save time.
+The adversarial passes in this session caught an inverted inequality
+(`MDE 0.0396 "larger than" the 0.0526 headroom`), a tolerance that the
+data already breached (±0.02 against a measured 0.0221), two fabricated
+file paths and a claim sentence resting on an unported script. The suite
+is where the waste was.

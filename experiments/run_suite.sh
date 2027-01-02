@@ -12,9 +12,14 @@
 # happened the first time this was set up: the state was recorded from a
 # suite run that predated the gate's own tests.
 #
-#   ./experiments/run_suite.sh              # gate, then suite if needed
+#   ./experiments/run_suite.sh              # gate, then the FAST subset
+#   ./experiments/run_suite.sh --all        # everything, ~7.5 min
 #   ./experiments/run_suite.sh --force      # always run, then record
 #   ./experiments/run_suite.sh --explain    # just say what changed
+#
+# THE DEFAULT IS THE FAST SUBSET (measured 90 s - 4.5 min against ~7.5 min
+# for --all). It can record a green state; see the note above RUN_SLOW for
+# the condition and what it does not weaken.
 #
 # Anything after the flags is passed to pytest, e.g.
 #   ./experiments/run_suite.sh -k detector
@@ -76,22 +81,52 @@ SLOW_SRC="src/tests/test_cell_index.py src/tests/test_preflight_kets.py
           src/tests/test_accumulation.py experiments/verify_accumulation.py
           experiments/verify_claims.py experiments/preflight_kets.py
           experiments/verify_detector_cohort.py experiments/verify_auc.py"
+# WHY THE DEFAULT IS THE FAST SUBSET, AND WHY IT MAY STILL RECORD GREEN.
+#
+# Measured over five runs on 2027-01-02: `--all` costs ~7.5 min of wall
+# clock (414-460 s), the fast subset ~3 min. The old rule made that saving
+# unreachable: a fast run was BARRED from recording a green state, so every
+# gated turn had to pay for `--all`, and editing any file in SLOW_SRC
+# promoted the WHOLE slow set rather than the part that changed.
+#
+# The rule now: a fast run may record a green state when nothing the slow
+# tests READ has changed since the last recorded green -- because that green
+# already stands behind those same slow tests on the same inputs. When
+# something has changed, only the affected slow files are added back.
+#
+# THE GUARD ASKS THE GATE, NOT GIT. The first version of this asked
+# `git diff HEAD -- <paths>`, and a reviewer broke it three ways on the day
+# it was written:
+#   * a COMMITTED change to a slow test is invisible to `git diff HEAD`,
+#     so edit-commit-run recorded a green no slow test stood behind;
+#   * `git diff` never sees UNTRACKED paths, so a new results cell -- the
+#     exact case this gate exists for -- read as "results/ unchanged";
+#   * a typo in a pathspec exits 0, so a misspelled entry was a permanent
+#     silent no-op.
+# `suite_gate.py --slow-plan` compares CONTENT hashes against the recorded
+# green for every source the slow tests depend on (SLOW_DEPS, which lists
+# the transitive modules too, not just the paired one), and uses the gate's
+# own data_key for results/, which stats every file on disk including
+# untracked and gitignored ones. A missing file hashes as "MISSING", so a
+# typo is a permanent MISMATCH instead of a permanent pass.
 RUN_SLOW=${RUN_SLOW:-auto}
+EXTRA_SLOW=()
 if [ "$RUN_SLOW" = auto ]; then
   if [ "$FORCE_ALL" = "1" ]; then
     RUN_SLOW=1
-  elif ! $GATE --check >/dev/null 2>&1; then
-    # The gate already said the state moved. If what moved touches the
-    # results tree or the slow tests' own sources, run them.
-    # shellcheck disable=SC2086
-    if ! git diff --quiet HEAD -- $SLOW_SRC results/ 2>/dev/null \
-       || ! git diff --quiet --cached -- $SLOW_SRC results/ 2>/dev/null; then
-      RUN_SLOW=1
-    else
-      RUN_SLOW=0
-    fi
   else
-    RUN_SLOW=0
+    PLAN=$($PY experiments/suite_gate.py --slow-plan 2>/dev/null)
+    PLAN_HEAD=$(head -1 <<<"$PLAN")
+    case "$PLAN_HEAD" in
+      NONE) RUN_SLOW=0 ;;
+      SOME) RUN_SLOW=0
+            while IFS= read -r _f; do
+              [ -n "$_f" ] && [ "${_f:0:1}" != "#" ] && EXTRA_SLOW+=("$_f")
+            done < <(tail -n +2 <<<"$PLAN") ;;
+      *)    # ALL, empty, or anything unrecognised -> run everything.
+            RUN_SLOW=1
+            grep '^#' <<<"$PLAN" | sed 's/^/  /' ;;
+    esac
   fi
 fi
 MARK_ARGS=()
@@ -104,7 +139,13 @@ else
   # and ran the FULL suite while printing "excluding" -- 893 passed, the
   # same count as a full run, which is how it was caught.
   MARK_ARGS=(-m "not slow")
-  echo "excluding SLOW integration tests (~643 CPU-s). RUN_SLOW=1 to force."
+  if [ "${#EXTRA_SLOW[@]}" -gt 0 ]; then
+    echo "fast subset, PLUS the slow tests whose inputs changed:"
+    printf '  %s\n' "${EXTRA_SLOW[@]}"
+  else
+    echo "fast subset only (~643 CPU-s of slow tests skipped; nothing they"
+    echo "guard has changed). --all or RUN_SLOW=1 to force them."
+  fi
 fi
 
 XDIST=""
@@ -147,11 +188,56 @@ if [ "$#" -gt 0 ]; then
   exit 0
 fi
 
-if [ "$RUN_SLOW" != "1" ]; then
+if [ "$RUN_SLOW" != "1" ] && [ "${#EXTRA_SLOW[@]}" -gt 0 ]; then
   echo
-  echo "NOT recording a green state: this run EXCLUDED the slow integration"
-  echo "tests, so it cannot stand behind one. Use --all."
-  exit 0
+  echo "running the ${#EXTRA_SLOW[@]} slow test file(s) whose inputs changed"
+  LOG2=$(mktemp)
+  # shellcheck disable=SC2086
+  # `-m slow` selects ONLY the slow tests, so an all-skipped or
+  # nothing-collected run is visible as "0 passed" instead of being hidden
+  # behind the file's fast tests passing.
+  $PY -m pytest "${EXTRA_SLOW[@]}" -q -m slow $XDIST 2>&1 | tee "$LOG2"
+  S2=$(grep -E "[0-9]+ (passed|failed|error)" "$LOG2" | tail -1)
+  F2=$(sed -n 's/^\(.*[^0-9]\)\?\([0-9]\+\) failed.*/\2/p' <<<"$S2")
+  # ERRORS ARE NOT FAILURES to pytest's summary line: "1 passed, 1 error"
+  # parses to F2="" and ${F2:-0}=0, which recorded a green on a collection
+  # error. Same class as the bug documented above. Count them.
+  E2=$(sed -n 's/^\(.*[^0-9]\)\?\([0-9]\+\) errors\?.*/\2/p' <<<"$S2")
+  P2=$(sed -n 's/^\(.*[^0-9]\)\?\([0-9]\+\) passed.*/\2/p' <<<"$S2")
+  rm -f "$LOG2"
+  if [ -z "$S2" ]; then
+    echo
+    echo "NOT recording: no pytest summary from the targeted slow run."
+    exit 1
+  fi
+  if [ "${F2:-0}" -gt 0 ] || [ "${E2:-0}" -gt 0 ]; then
+    echo
+    echo "NOT recording: $S2 in the targeted slow run."
+    exit 1
+  fi
+  if [ "${P2:-0}" -eq 0 ]; then
+    echo
+    echo "NOT recording: the targeted slow run passed NO slow test"
+    echo "($S2). A skipif that hides every slow test is not coverage."
+    exit 1
+  fi
+  SUMMARY="$SUMMARY; targeted slow: $S2"
+fi
+
+if [ "$RUN_SLOW" != "1" ]; then
+  # Re-ask the gate rather than trusting the plan read before pytest ran:
+  # a results file could have landed during the run.
+  RECHECK=$(head -1 < <($PY experiments/suite_gate.py --slow-plan 2>/dev/null))
+  if [ "$RECHECK" != "NONE" ] && [ "$RECHECK" != "SOME" ]; then
+    echo
+    echo "NOT recording a green state: the gate now says '$RECHECK' -- the"
+    echo "state moved during this run. Use --all."
+    exit 0
+  fi
+  echo
+  echo "fast run: recording is allowed. Every source the skipped slow tests"
+  echo "read is byte-identical to the last recorded green, and any slow file"
+  echo "whose dependencies moved was run above."
 fi
 
 if [ "$FAILED" -le "$EXPECTED_FAILS" ] && [ -n "$SUMMARY" ]; then

@@ -133,6 +133,90 @@ def data_key():
     return h.hexdigest(), n
 
 
+# The slow-marked test files, each with every source whose change could
+# alter its result: its own file, the experiments module it drives, and the
+# modules those import. Listed explicitly because an import closure computed
+# at runtime would itself be a thing that can silently go wrong, and a
+# reviewer on 2027-01-02 found the first version of this list complete by
+# NAME but missing 16 transitively reachable modules.
+SLOW_DEPS = {
+    "src/tests/test_cell_index.py": [
+        "experiments/verify_claims.py", "experiments/cell_identity.py"],
+    "src/tests/test_preflight_kets.py": [
+        "experiments/preflight_kets.py", "experiments/pilot_skip_comparison.py",
+        "experiments/verify_claims.py", "experiments/cell_identity.py"],
+    "src/tests/test_arm_contrast_anchors.py": [
+        "experiments/verify_detector_cohort.py", "experiments/power_analysis.py",
+        "experiments/verify_targeting_decomposition.py",
+        "experiments/verify_claims.py", "experiments/cell_identity.py"],
+    "src/tests/test_dose_intervals.py": [
+        "experiments/verify_auc.py", "experiments/power_analysis.py"],
+    "src/tests/test_plan_z10_inputs.py": [
+        "experiments/plan_z10_inputs.py", "experiments/verify_claims.py",
+        "experiments/verify_targeting_decomposition.py",
+        "experiments/cell_identity.py"],
+    "src/tests/test_signal_ceiling.py": [
+        "experiments/verify_signal_ceiling.py",
+        "experiments/verify_detector_cohort.py", "experiments/verify_claims.py",
+        "experiments/cell_identity.py", "experiments/power_analysis.py",
+        "experiments/verify_targeting_decomposition.py"],
+    "src/tests/test_accumulation.py": [
+        "experiments/verify_accumulation.py", "experiments/power_analysis.py",
+        "experiments/analysis/oracle/_signals.py"],
+}
+
+
+def slow_src_key():
+    """{path: sha256} for every source the slow tests depend on.
+
+    CONTENT hashes, not `git diff`. The first version of the fast-path
+    guard asked `git diff HEAD`, which cannot see a COMMITTED change -- so
+    editing a slow test, committing, and running the fast suite recorded a
+    green no slow test stood behind. A missing file is recorded as
+    "MISSING" rather than skipped, so a typo in this table shows up as a
+    permanent mismatch instead of a permanent no-op.
+    """
+    out = {}
+    for deps in SLOW_DEPS.values():
+        for rel in deps:
+            if rel in out:
+                continue
+            path = os.path.join(_ROOT, rel)
+            try:
+                with open(path, "rb") as f:
+                    out[rel] = hashlib.sha256(f.read()).hexdigest()
+            except OSError:
+                out[rel] = "MISSING"
+    for rel in SLOW_DEPS:
+        path = os.path.join(_ROOT, rel)
+        try:
+            with open(path, "rb") as f:
+                out[rel] = hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            out[rel] = "MISSING"
+    return out
+
+
+def changed_slow_files(old, cur):
+    """Slow TEST FILES whose own source or any dependency moved.
+
+    Returns None when the comparison cannot be made at all (no recorded
+    state, or a state recorded before this field existed), which the caller
+    must treat as "run everything" rather than "nothing changed".
+    """
+    if not old or "slow_src" not in old:
+        return None
+    o, c = old["slow_src"], cur["slow_src"]
+    moved = {k for k in set(o) | set(c) if o.get(k) != c.get(k)}
+    if not moved:
+        return []
+    out = []
+    for test, deps in SLOW_DEPS.items():
+        if test in moved or any(d in moved for d in deps):
+            out.append(test)
+    return sorted(out)
+
+
 def env_key():
     try:
         import pytest
@@ -146,7 +230,8 @@ def env_key():
 def current():
     src = source_key()
     dat, n = data_key()
-    return {"source": src, "data": dat, "result_files": n, "env": env_key()}
+    return {"source": src, "data": dat, "result_files": n, "env": env_key(),
+            "slow_src": slow_src_key()}
 
 
 def load_state():
@@ -166,6 +251,11 @@ def main() -> int:
                    help="store the current state as the last GREEN run")
     g.add_argument("--explain", action="store_true",
                    help="say what changed, and exit 0 either way")
+    g.add_argument("--slow-plan", action="store_true",
+                   help="print what a FAST run must do before it may record "
+                        "a green state. First line is ALL, NONE, or SOME; "
+                        "any further lines name slow test files to run. "
+                        "Exit 0 always; read the first line.")
     ap.add_argument("--summary", default="",
                     help="with --record: the pytest summary line to store, so "
                          "a later skip can quote what it is standing on")
@@ -173,6 +263,36 @@ def main() -> int:
 
     cur = current()
     old = load_state()
+
+    if a.slow_plan:
+        # ALL  -> the fast path may not record; run everything.
+        # NONE -> the fast path may record as-is.
+        # SOME -> the fast path may record after running the files listed.
+        if cur["data"] is None or cur["slow_src"] is None:
+            print("ALL")
+            print("# could not read the repository state")
+            return 0
+        if old is None or "slow_src" not in old:
+            print("ALL")
+            print("# no green state recorded with slow-dependency hashes")
+            return 0
+        if old.get("data") != cur["data"]:
+            print("ALL")
+            print("# the results tree moved (%s -> %s files); every slow "
+                  "test reads it" % (old.get("result_files"),
+                                     cur["result_files"]))
+            return 0
+        files = changed_slow_files(old, cur)
+        if files is None:
+            print("ALL")
+            return 0
+        if not files:
+            print("NONE")
+            return 0
+        print("SOME")
+        for f in files:
+            print(f)
+        return 0
 
     if a.record:
         cur["summary"] = a.summary
